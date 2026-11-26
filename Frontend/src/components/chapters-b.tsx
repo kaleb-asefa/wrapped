@@ -1,0 +1,1031 @@
+import { Link } from "@tanstack/react-router";
+import {
+  Award,
+  CalendarHeart,
+  Clock3,
+  Compass,
+  Disc3,
+  Flag,
+  Globe2,
+  Hourglass,
+  Laptop,
+  Milestone,
+  MousePointerClick,
+  Music4,
+  Repeat,
+  Rocket,
+  Shuffle,
+  SkipForward,
+  Sparkles,
+  Sun,
+  Moon,
+  Timer,
+  Users,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import { ChapterBody, MiniStat, Pop, useChapter } from "@/components/chapters-a";
+import {
+  BigWord,
+  ChapterHeader,
+  Cover,
+  EntityLink,
+  EntityRow,
+  HBar,
+  NeedsMeta,
+  Panel,
+  Spectrum,
+  SplitBar,
+} from "@/components/kit";
+import { axis, C, SERIES, tip } from "@/components/viz";
+import type { AnyRow } from "@/lib/api";
+import { countryName, date, dateTime, duration, flag, fmt, monthLabel, pct } from "@/lib/format";
+
+const tr = (t: AnyRow) => ({ ...t, id: t.k ?? t.id });
+
+/* ================================================================== 05 How you listen */
+
+export function BehaviorChapter() {
+  const q = useChapter("/api/explore/behavior");
+  return (
+    <section className="space-y-4">
+      <ChapterHeader
+        id="behavior"
+        n="05"
+        title="How You Listen"
+        sub="Shuffle or hand-picked, restless or locked in."
+      />
+      <ChapterBody q={q}>
+        {(d) => (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Panel
+              title="How you press play"
+              icon={<Shuffle className="size-4" />}
+              info="The share of plays that started in shuffle mode. 60%+ makes you a shuffler, under 35% a curator."
+            >
+              <BigWord>{d.shuffle.label}</BigWord>
+              <div className="mt-5">
+                <SplitBar a={d.shuffle.rate} aLabel="shuffle" bLabel="in order" />
+              </div>
+            </Panel>
+            <Panel
+              title="Restless or locked in?"
+              icon={<SkipForward className="size-4" />}
+              info="Your skip rate: tracks you skipped (or bailed on within 30s) out of everything you started. Under 20% is locked in, 40%+ restless."
+            >
+              <BigWord sub={`You skip ${pct(d.skip.rate)} of tracks`}>{d.skip.label}</BigWord>
+              <div className="mt-5">
+                <Spectrum left="Locked in" right="Restless" value={(d.skip.rate ?? 0) * 166} />
+              </div>
+            </Panel>
+            <Panel
+              title="Sessions"
+              icon={<Timer className="size-4" />}
+              sub="A gap of 30+ minutes starts a new session"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <MiniStat label="Typical session" value={duration(d.sessions.median_minutes)} />
+                <MiniStat label="Sessions" value={fmt(d.sessions.count)} />
+              </div>
+              {d.longest_session && (
+                <div className="mt-3 rounded-2xl bg-primary/10 p-3 text-sm">
+                  <div className="text-xs font-semibold text-primary">Longest binge</div>
+                  <div className="font-bold">
+                    {duration(d.longest_session.wall_minutes, "long")} ·{" "}
+                    {fmt(d.longest_session.plays)} tracks
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {dateTime(d.longest_session.started)}, mostly {d.longest_session.top_artist}
+                  </div>
+                </div>
+              )}
+            </Panel>
+            <Panel title="How long you stick around" sub="Session length distribution">
+              <div className="h-48">
+                <ResponsiveContainer>
+                  <BarChart data={d.session_buckets} margin={{ left: -24 }}>
+                    <XAxis dataKey="label" {...axis} />
+                    <YAxis {...axis} hide />
+                    <Tooltip {...tip} formatter={(v) => [fmt(Number(v)), "Sessions"]} />
+                    <Bar dataKey="count" radius={[8, 8, 0, 0]} fill="var(--chart-2)" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Panel>
+            <Panel
+              title="On repeat"
+              sub="Songs you looped back-to-back"
+              icon={<Repeat className="size-4" />}
+            >
+              {d.on_repeat.slice(0, 5).map((t: AnyRow) => (
+                <EntityRow
+                  key={t.k}
+                  item={tr(t)}
+                  kind="tracks"
+                  compact
+                  right={
+                    <span className="text-xs font-bold whitespace-nowrap text-primary">
+                      {t.loops}× · best {t.best}
+                    </span>
+                  }
+                />
+              ))}
+            </Panel>
+            <Panel title="Why tracks start" icon={<MousePointerClick className="size-4" />}>
+              <ReasonBars rows={d.reason_start} />
+              {d.hand_picked_rate != null && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {pct(d.hand_picked_rate)} of plays were picked by hand.
+                </p>
+              )}
+            </Panel>
+            <Panel title="Why tracks end">
+              <ReasonBars rows={d.reason_end} />
+              <p className="mt-3 text-xs text-muted-foreground">
+                Completion rate {pct(d.completion_rate)}
+              </p>
+            </Panel>
+            <Panel title="Devices" icon={<Laptop className="size-4" />}>
+              <div className="flex items-center gap-4">
+                <div className="size-36 shrink-0">
+                  <ResponsiveContainer>
+                    <PieChart>
+                      <Pie
+                        data={d.platforms}
+                        dataKey="minutes"
+                        nameKey="name"
+                        innerRadius="60%"
+                        outerRadius="100%"
+                        paddingAngle={2}
+                        stroke="none"
+                      >
+                        {d.platforms.map((_: AnyRow, i: number) => (
+                          <Cell key={i} fill={SERIES[i % SERIES.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip {...tip} formatter={(v, n) => [duration(Number(v)), String(n)]} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="flex-1 space-y-1.5 text-sm">
+                  {d.platforms.slice(0, 6).map((p: AnyRow, i: number) => (
+                    <div key={p.name} className="flex items-center gap-2">
+                      <span
+                        className="size-2.5 rounded-full"
+                        style={{ background: SERIES[i % SERIES.length] }}
+                      />
+                      <span className="flex-1 capitalize">{p.name}</span>
+                      <span className="text-xs text-muted-foreground">{duration(p.minutes)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <MiniStat label="Offline" value={pct(d.offline_rate, 1)} />
+                <MiniStat label="Private session" value={`${fmt(d.incognito_plays)} plays`} />
+              </div>
+            </Panel>
+            <Panel
+              title="Where you listened"
+              icon={<Globe2 className="size-4" />}
+              className="lg:col-span-3"
+            >
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {d.countries.slice(0, 8).map((c: AnyRow) => (
+                  <div
+                    key={c.code}
+                    className="flex items-center gap-3 rounded-2xl bg-background/40 p-3"
+                  >
+                    <span className="text-2xl">{flag(c.code)}</span>
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{countryName(c.code)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {duration(c.minutes)} · {date(c.first, { year: "2-digit" })} –{" "}
+                        {date(c.last, { year: "2-digit" })}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          </div>
+        )}
+      </ChapterBody>
+    </section>
+  );
+}
+
+function ReasonBars({ rows }: { rows: AnyRow[] }) {
+  const total = rows.reduce((a, r) => a + r.plays, 0) || 1;
+  return (
+    <div className="space-y-2.5">
+      {rows.slice(0, 5).map((r) => (
+        <div key={r.reason}>
+          <div className="mb-1 flex justify-between text-xs">
+            <span className="font-semibold">{r.label}</span>
+            <span className="text-muted-foreground">{pct(r.plays / total)}</span>
+          </div>
+          <HBar value={r.plays} max={rows[0]?.plays ?? 1} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ================================================================== 06 Discovery & loyalty */
+
+export function DiscoveryChapter() {
+  const q = useChapter("/api/explore/discovery");
+  return (
+    <section className="space-y-4">
+      <ChapterHeader
+        id="discovery"
+        n="06"
+        title="Discovery & Loyalty"
+        sub="New finds, comebacks and the artists who never left."
+      />
+      <ChapterBody q={q}>
+        {(d) => (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Panel
+              title="Your listening mix"
+              icon={<Compass className="size-4" />}
+              info="The share of your plays that went to artists you'd first heard within the previous 30 days. 45%+ is an explorer, under 25% a loyalist."
+            >
+              <BigWord>{d.label ?? "—"}</BigWord>
+              <div className="mt-5">
+                <SplitBar a={d.new_artist_share} aLabel="new artists" bLabel="familiar" />
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <MiniStat
+                  label="New artists"
+                  value={fmt(d.avg_new_artists_per_month, 1)}
+                  sub="per month"
+                />
+                <MiniStat
+                  label="One-off plays"
+                  value={fmt(d.one_offs.count)}
+                  sub={`${pct(d.one_offs.count / (d.one_offs.total || 1))} of tracks`}
+                />
+              </div>
+            </Panel>
+            <Panel title="New artists per month" className="lg:col-span-2">
+              <div className="h-60">
+                <ResponsiveContainer>
+                  <BarChart data={d.new_artists_per_month} margin={{ left: -24 }}>
+                    <XAxis
+                      dataKey="month"
+                      {...axis}
+                      tickFormatter={(m) => monthLabel(m)}
+                      minTickGap={18}
+                    />
+                    <YAxis {...axis} />
+                    <Tooltip
+                      {...tip}
+                      labelFormatter={(m) => monthLabel(String(m), true)}
+                      formatter={(v) => [fmt(Number(v)), "New artists"]}
+                    />
+                    <Bar dataKey="artists" radius={[6, 6, 0, 0]} fill="var(--chart-2)" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Panel>
+            <ArtistList
+              title="Best discoveries"
+              sub="New-to-you artists you played most"
+              icon={<Sparkles className="size-4" />}
+              rows={d.best_discoveries}
+              right={(r) => `since ${date(r.first_played, { year: "2-digit" })}`}
+            />
+            <ArtistList
+              title="Back in rotation"
+              sub="Old favourites you returned to after 6+ months"
+              icon={<Repeat className="size-4" />}
+              rows={d.back_in_rotation}
+              right={(r) => `${Math.round(r.gap_days / 30)} mo gap`}
+            />
+            <ArtistList
+              title="Gaining momentum"
+              sub="Biggest growth over the last 90 days"
+              icon={<Rocket className="size-4" />}
+              rows={d.gaining_momentum}
+              right={(r) => `×${fmt(r.growth, 1)}`}
+            />
+            <ArtistList
+              title="Ride or die"
+              sub="Artists you played in the most different months"
+              icon={<Award className="size-4" />}
+              rows={d.ride_or_die}
+              right={(r) => `${r.months}/${d.total_months} mo`}
+              className="lg:col-span-3"
+              grid
+            />
+          </div>
+        )}
+      </ChapterBody>
+    </section>
+  );
+}
+
+function ArtistList({
+  title,
+  sub,
+  icon,
+  rows,
+  right,
+  className,
+  grid,
+}: {
+  title: string;
+  sub: string;
+  icon: React.ReactNode;
+  rows: AnyRow[];
+  right: (r: AnyRow) => string;
+  className?: string;
+  grid?: boolean;
+}) {
+  return (
+    <Panel title={title} sub={sub} icon={icon} className={className}>
+      {rows.length ? (
+        <div className={grid ? "grid gap-1 sm:grid-cols-2 lg:grid-cols-4" : ""}>
+          {rows.slice(0, grid ? 8 : 5).map((r) => (
+            <EntityRow
+              key={r.name}
+              item={{ ...r, id: r.artist }}
+              kind="artists"
+              compact
+              sub={`${fmt(r.streams ?? r.recent)} plays`}
+              right={
+                <span className="text-xs font-bold whitespace-nowrap text-primary">{right(r)}</span>
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">Nothing to show for this period.</p>
+      )}
+    </Panel>
+  );
+}
+
+/* ================================================================== 07 Your listening life */
+
+export function LifeChapter() {
+  const q = useChapter("/api/explore/life");
+  return (
+    <section className="space-y-4">
+      <ChapterHeader
+        id="life"
+        n="07"
+        title="Your Listening Life"
+        sub="The big days, the marathons and the milestones."
+      />
+      <ChapterBody q={q}>
+        {(d) => (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Panel
+              title="Biggest moments"
+              sub="Your heaviest listening days"
+              icon={<CalendarHeart className="size-4" />}
+              className="lg:col-span-2"
+            >
+              <div className="grid gap-2 sm:grid-cols-2">
+                {d.biggest_days.map((m: AnyRow, i: number) => (
+                  <div
+                    key={m.d}
+                    className="flex items-center gap-3 rounded-2xl bg-background/40 p-3"
+                  >
+                    <span className="font-mono text-sm font-bold text-muted-foreground">
+                      {i + 1}
+                    </span>
+                    <Cover src={m.image} name={m.track} className="size-11" />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold">{date(m.d, { weekday: "short" })}</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {duration(m.minutes)} · on repeat: {m.track}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+            <Panel title="Session pace" icon={<Clock3 className="size-4" />}>
+              <BigWord sub="typical session">{duration(d.sessions.typical)}</BigWord>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <MiniStat label="Longest" value={duration(d.sessions.longest, "long")} />
+                <MiniStat label="Tracks / session" value={fmt(d.sessions.avg_tracks, 1)} />
+              </div>
+              {d.first_ever && (
+                <div className="mt-4 rounded-2xl bg-primary/10 p-3 text-sm">
+                  <div className="text-xs font-semibold text-primary">Where it all started</div>
+                  <div className="truncate font-bold">{d.first_ever.track}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {d.first_ever.artist} · {dateTime(d.first_ever.at)}
+                  </div>
+                </div>
+              )}
+            </Panel>
+            <Panel
+              title="Milestones"
+              sub="Every big stream count, and the song that hit it"
+              icon={<Milestone className="size-4" />}
+              className="lg:col-span-3"
+            >
+              <div className="no-scrollbar -mx-2 flex gap-3 overflow-x-auto px-2 pb-2">
+                {[
+                  ...d.milestones.map((m: AnyRow) => ({ ...m, label: `Stream #${fmt(m.n)}` })),
+                  ...d.hour_milestones.map((m: AnyRow) => ({
+                    ...m,
+                    label: `${fmt(m.hours)} hours`,
+                  })),
+                ]
+                  .sort((a: AnyRow, b: AnyRow) => String(a.at).localeCompare(String(b.at)))
+                  .map((m: AnyRow) => (
+                    <div key={m.label} className="w-48 shrink-0 rounded-2xl bg-background/40 p-3">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                        <Flag className="size-3" /> {m.label}
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <Cover src={m.image} name={m.track} className="size-10" />
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold">{m.track}</div>
+                          <div className="truncate text-xs text-muted-foreground">{m.artist}</div>
+                        </div>
+                      </div>
+                      <div className="mt-2 text-[11px] text-muted-foreground">{date(m.at)}</div>
+                    </div>
+                  ))}
+              </div>
+            </Panel>
+          </div>
+        )}
+      </ChapterBody>
+    </section>
+  );
+}
+
+/* ================================================================== 08 Your music, over time */
+
+export function OverTimeChapter() {
+  const q = useChapter("/api/explore/over-time");
+  return (
+    <section className="space-y-4">
+      <ChapterHeader
+        id="over-time"
+        n="08"
+        title="Your Music, Over Time"
+        sub="Year by year, and how old your music really is."
+      />
+      <ChapterBody q={q}>
+        {(d) => (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Panel title="Your years" className="lg:col-span-3">
+              <div className="no-scrollbar -mx-2 flex gap-3 overflow-x-auto px-2 pb-2">
+                {d.years.map((y: AnyRow) => (
+                  <div key={y.year} className="w-60 shrink-0 rounded-3xl bg-background/40 p-4">
+                    <div className="text-brand-gradient text-3xl font-black">{y.year}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {duration(y.minutes)} · {fmt(y.artists)} artists · {fmt(y.tracks)} tracks
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <Cover
+                        src={y.top_artist_image}
+                        name={y.top_artist ?? "?"}
+                        round
+                        className="size-10"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-semibold text-muted-foreground uppercase">
+                          Top artist
+                        </div>
+                        <EntityLink
+                          kind="artists"
+                          id={y.top_artist}
+                          className="block truncate text-sm font-bold"
+                        >
+                          {y.top_artist}
+                        </EntityLink>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <Cover
+                        src={y.top_track_image}
+                        name={y.top_track ?? "?"}
+                        className="size-10"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-semibold text-muted-foreground uppercase">
+                          Top track
+                        </div>
+                        <div className="truncate text-sm font-bold">{y.top_track}</div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+            <Panel
+              title="Music age"
+              icon={<Hourglass className="size-4" />}
+              info="Release years come from Deezer. A play counts as a new release if the song came out in the same or previous year you played it."
+            >
+              <NeedsMeta coverage={d.music_age.coverage}>
+                <BigWord
+                  sub={`Songs are ~${fmt(d.music_age.avg_age, 1)} years old when you play them`}
+                >
+                  {d.music_age.label}
+                </BigWord>
+                <div className="mt-5">
+                  <SplitBar a={d.music_age.new_share} aLabel="new releases" bLabel="catalogue" />
+                </div>
+                <div className="mt-4">
+                  <MiniStat
+                    label="Average release year"
+                    value={
+                      d.music_age.avg_release_year
+                        ? String(Math.round(d.music_age.avg_release_year))
+                        : "—"
+                    }
+                  />
+                </div>
+              </NeedsMeta>
+            </Panel>
+            <TimeMachine title="Oldest songs you play" rows={d.time_machine.oldest} />
+            <TimeMachine title="Newest songs you play" rows={d.time_machine.newest} />
+          </div>
+        )}
+      </ChapterBody>
+    </section>
+  );
+}
+
+function TimeMachine({ title, rows }: { title: string; rows: AnyRow[] }) {
+  return (
+    <Panel title={title} sub="Time machine">
+      {rows.length ? (
+        rows.map((t) => (
+          <EntityRow
+            key={t.k}
+            item={tr(t)}
+            kind="tracks"
+            compact
+            right={<Pop v={t.release_year} />}
+          />
+        ))
+      ) : (
+        <p className="text-sm text-muted-foreground">Release dates are still loading.</p>
+      )}
+    </Panel>
+  );
+}
+
+/* ================================================================== 09 How your taste changes */
+
+export function EvolutionChapter() {
+  const q = useChapter("/api/explore/evolution");
+  return (
+    <section className="space-y-4">
+      <ChapterHeader
+        id="evolution"
+        n="09"
+        title="How Your Taste Changes"
+        sub="Genre shifts, mood drift and day-versus-night you."
+      />
+      <ChapterBody q={q}>
+        {(d) => {
+          const years = [...new Set(d.genre_mix.map((r: AnyRow) => r.year))] as number[];
+          const mix = years.map((y) => {
+            const row: AnyRow = { year: y };
+            d.genre_mix
+              .filter((r: AnyRow) => r.year === y)
+              .forEach((r: AnyRow) => (row[r.genre] = r.share));
+            const shown = d.genres.reduce((a: number, g: string) => a + (row[g] ?? 0), 0);
+            row.other = Math.max(0, 1 - shown);
+            return row;
+          });
+          const day = d.day_night.find((x: AnyRow) => x.part === "day");
+          const night = d.day_night.find((x: AnyRow) => x.part === "night");
+          return (
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Panel
+                title="Genre mix"
+                sub="Share of your top genres, per year"
+                className="lg:col-span-2"
+              >
+                <NeedsMeta coverage={mix.length ? 1 : 0}>
+                  <div className="h-64">
+                    <ResponsiveContainer>
+                      <BarChart data={mix} margin={{ left: -20 }}>
+                        <XAxis dataKey="year" {...axis} />
+                        <YAxis {...axis} tickFormatter={(v) => pct(v)} />
+                        <Tooltip {...tip} formatter={(v, n) => [pct(Number(v)), String(n)]} />
+                        {d.genres.map((g: string, i: number) => (
+                          <Bar
+                            key={g}
+                            dataKey={g}
+                            stackId="g"
+                            fill={SERIES[i % SERIES.length]}
+                            radius={0}
+                          />
+                        ))}
+                        <Bar
+                          dataKey="other"
+                          stackId="g"
+                          fill="var(--muted)"
+                          radius={[6, 6, 0, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                    {d.genres.map((g: string, i: number) => (
+                      <span key={g} className="flex items-center gap-1.5 capitalize">
+                        <span
+                          className="size-2.5 rounded-full"
+                          style={{ background: SERIES[i % SERIES.length] }}
+                        />{" "}
+                        {g}
+                      </span>
+                    ))}
+                  </div>
+                </NeedsMeta>
+              </Panel>
+              <Panel title="Day vs night" sub="How your sound changes after dark">
+                <NeedsMeta coverage={day?.valence != null ? 1 : 0}>
+                  <div className="space-y-4">
+                    {(["energy", "valence", "danceability", "acousticness"] as const).map((k) => (
+                      <div key={k}>
+                        <div className="mb-1 text-xs font-semibold capitalize">
+                          {k === "valence" ? "positivity" : k}
+                        </div>
+                        <div className="flex items-center gap-2 text-xs">
+                          <Sun className="size-3.5 text-chart-3" />
+                          <HBar value={day?.[k] ?? 0} max={1} className="bg-chart-3" />
+                          <span className="w-8 text-right tabular-nums">
+                            {fmt((day?.[k] ?? 0) * 100)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-2 text-xs">
+                          <Moon className="size-3.5 text-chart-5" />
+                          <HBar value={night?.[k] ?? 0} max={1} className="bg-chart-5" />
+                          <span className="w-8 text-right tabular-nums">
+                            {fmt((night?.[k] ?? 0) * 100)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </NeedsMeta>
+              </Panel>
+              <Panel
+                title="Mood drift"
+                sub={`Positivity & energy by ${d.mood_granularity}`}
+                className="lg:col-span-2"
+              >
+                <NeedsMeta coverage={d.mood_drift.length ? 1 : 0}>
+                  <div className="h-56">
+                    <ResponsiveContainer>
+                      <LineChart data={d.mood_drift} margin={{ left: -20 }}>
+                        <CartesianGrid vertical={false} stroke="var(--border)" />
+                        <XAxis
+                          dataKey="period"
+                          {...axis}
+                          tickFormatter={(m) => monthLabel(m)}
+                          minTickGap={20}
+                        />
+                        <YAxis
+                          {...axis}
+                          domain={[0, 1]}
+                          tickFormatter={(v) => `${Math.round(v * 100)}`}
+                        />
+                        <Tooltip
+                          {...tip}
+                          labelFormatter={(m) => monthLabel(String(m), true)}
+                          formatter={(v, n) => [
+                            fmt(Number(v) * 100),
+                            n === "valence" ? "Positivity" : "Energy",
+                          ]}
+                        />
+                        <Line
+                          dataKey="valence"
+                          stroke="var(--chart-3)"
+                          strokeWidth={2.5}
+                          dot={false}
+                          type="monotone"
+                        />
+                        <Line
+                          dataKey="energy"
+                          stroke="var(--chart-4)"
+                          strokeWidth={2.5}
+                          dot={false}
+                          type="monotone"
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </NeedsMeta>
+              </Panel>
+              <Panel title="Mainstream & variety" sub="Popularity and artist count per year">
+                <div className="h-56">
+                  <ResponsiveContainer>
+                    <AreaChart
+                      data={d.diversity.map((x: AnyRow) => ({
+                        ...x,
+                        popularity: d.mainstream_trend.find((m: AnyRow) => m.year === x.year)
+                          ?.popularity,
+                      }))}
+                      margin={{ left: -20 }}
+                    >
+                      <XAxis dataKey="year" {...axis} />
+                      <YAxis {...axis} />
+                      <Tooltip
+                        {...tip}
+                        formatter={(v, n) => [
+                          fmt(Number(v)),
+                          n === "artists" ? "Artists" : "Avg popularity",
+                        ]}
+                      />
+                      <Area
+                        dataKey="artists"
+                        stroke="var(--chart-2)"
+                        fill="var(--chart-2)"
+                        fillOpacity={0.25}
+                      />
+                      <Area
+                        dataKey="popularity"
+                        stroke="var(--chart-1)"
+                        fill="var(--chart-1)"
+                        fillOpacity={0.2}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </Panel>
+            </div>
+          );
+        }}
+      </ChapterBody>
+    </section>
+  );
+}
+
+/* ================================================================== 10 The detail in your sound */
+
+export function SoundDetailChapter() {
+  const q = useChapter("/api/explore/sound-detail");
+  return (
+    <section className="space-y-4">
+      <ChapterHeader
+        id="sound-detail"
+        n="10"
+        title="The Detail In Your Sound"
+        sub="Tempo, keys and what gets you moving."
+      />
+      <ChapterBody q={q}>
+        {(d) => (
+          <NeedsMeta coverage={d.tempo_histogram.length ? 1 : 0}>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Panel
+                title="How fast you listen"
+                sub="Listening time by tempo"
+                className="lg:col-span-2"
+              >
+                <div className="h-56">
+                  <ResponsiveContainer>
+                    <BarChart data={d.tempo_histogram} margin={{ left: -24 }}>
+                      <XAxis dataKey="bpm" {...axis} tickFormatter={(v) => `${v}`} />
+                      <YAxis {...axis} hide />
+                      <Tooltip
+                        {...tip}
+                        labelFormatter={(v) => `${v}–${Number(v) + 9} BPM`}
+                        formatter={(v) => [duration(Number(v)), "Listening"]}
+                      />
+                      <Bar dataKey="minutes" radius={[6, 6, 0, 0]}>
+                        {d.tempo_histogram.map((_: AnyRow, i: number) => (
+                          <Cell key={i} fill={C[i % 2 === 0 ? 0 : 1]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Average {fmt(d.avg_tempo)} BPM: <b className="text-foreground">{d.pace}</b>
+                </p>
+              </Panel>
+              <Panel
+                title="Major or minor"
+                icon={<Music4 className="size-4" />}
+                info="Major keys tend to sound brighter, minor keys darker. 55%+ major is mostly major."
+              >
+                <BigWord>{d.mode_label}</BigWord>
+                <div className="mt-5">
+                  <SplitBar a={d.major_share} aLabel="major" bLabel="minor" />
+                </div>
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {d.keys.slice(0, 6).map((k: AnyRow) => (
+                    <span
+                      key={k.label}
+                      className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold"
+                    >
+                      {k.label}
+                    </span>
+                  ))}
+                </div>
+              </Panel>
+              <Panel title="Workout or wind-down" icon={<Users className="size-4" />}>
+                <div className="space-y-3">
+                  <MiniStat
+                    label="Workout-ready (high energy, 118+ BPM)"
+                    value={pct(d.workout_split.workout)}
+                  />
+                  <MiniStat label="Wind-down (low energy)" value={pct(d.workout_split.wind_down)} />
+                </div>
+              </Panel>
+              <TrackList title="Most danceable" rows={d.most_danceable} />
+              <TrackList title="Highest energy" rows={d.most_energetic} />
+              <TrackList title="Happiest songs" rows={d.happiest} />
+              <TrackList title="Saddest songs" rows={d.saddest} />
+            </div>
+          </NeedsMeta>
+        )}
+      </ChapterBody>
+    </section>
+  );
+}
+
+function TrackList({ title, rows }: { title: string; rows: AnyRow[] }) {
+  return (
+    <Panel title={title}>
+      {rows.slice(0, 5).map((t) => (
+        <EntityRow
+          key={t.k}
+          item={tr(t)}
+          kind="tracks"
+          compact
+          right={<Pop v={Math.round(t.value * 100)} />}
+        />
+      ))}
+    </Panel>
+  );
+}
+
+/* ================================================================== 11 Your deep cuts */
+
+export function DeepCutsChapter() {
+  const q = useChapter("/api/explore/deep-cuts");
+  return (
+    <section className="space-y-4">
+      <ChapterHeader
+        id="deep-cuts"
+        n="11"
+        title="Your Deep Cuts"
+        sub="Your inner circle, your album habits and your true obsessions."
+      />
+      <ChapterBody q={q}>
+        {(d) => (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Panel title="Your inner circle" icon={<Users className="size-4" />}>
+              <BigWord sub="of all plays go to your top 10 artists">
+                {pct(d.inner_circle.top10_share)}
+              </BigWord>
+              <div className="mt-5">
+                <SplitBar a={d.inner_circle.top10_share} aLabel="top 10" bLabel="everyone else" />
+              </div>
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {(d.inner_circle.artists ?? []).map((a: string) => (
+                  <EntityLink
+                    key={a}
+                    kind="artists"
+                    id={a}
+                    className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold"
+                  >
+                    {a}
+                  </EntityLink>
+                ))}
+              </div>
+            </Panel>
+            <Panel
+              title="Album commitment"
+              icon={<Disc3 className="size-4" />}
+              info="A full-album session is a run of 5+ different tracks from one album, back to back."
+            >
+              <BigWord sub={`${fmt(d.album_commitment.full_album_runs)} full-album sessions`}>
+                {d.album_commitment.label}
+              </BigWord>
+              <div className="mt-5">
+                <SplitBar
+                  a={d.album_commitment.full_album_share}
+                  aLabel="in full albums"
+                  bLabel="singles & mixes"
+                />
+              </div>
+            </Panel>
+            <Panel title="Albums you sit through">
+              {d.most_committed_albums.length ? (
+                d.most_committed_albums.map((a: AnyRow) => (
+                  <EntityRow
+                    key={a.k}
+                    item={a}
+                    kind="albums"
+                    compact
+                    right={<span className="text-xs font-bold text-primary">{a.value}×</span>}
+                  />
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground">No full-album sessions yet.</p>
+              )}
+            </Panel>
+            {d.most_in_one_day && (
+              <Panel title="Most in one day" icon={<Repeat className="size-4" />}>
+                <div className="flex items-center gap-4">
+                  <Cover
+                    src={d.most_in_one_day.image}
+                    name={d.most_in_one_day.name}
+                    className="size-20"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-brand-gradient text-4xl font-black">
+                      {d.most_in_one_day.streams}×
+                    </div>
+                    <EntityLink
+                      kind="tracks"
+                      id={d.most_in_one_day.k}
+                      className="block truncate font-bold"
+                    >
+                      {d.most_in_one_day.name}
+                    </EntityLink>
+                    <div className="text-xs text-muted-foreground">
+                      {date(d.most_in_one_day.date)}
+                    </div>
+                  </div>
+                </div>
+                {d.most_in_one_day_artist && (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Biggest artist day:{" "}
+                    <b className="text-foreground">{d.most_in_one_day_artist.name}</b> for{" "}
+                    {duration(d.most_in_one_day_artist.minutes)} on{" "}
+                    {date(d.most_in_one_day_artist.date)}.
+                  </p>
+                )}
+              </Panel>
+            )}
+            <Panel title="Couldn't skip" sub="5+ plays, zero skips">
+              {d.couldnt_skip.map((t: AnyRow) => (
+                <EntityRow
+                  key={t.k}
+                  item={tr(t)}
+                  kind="tracks"
+                  compact
+                  right={<span className="text-xs font-bold">{t.plays}×</span>}
+                />
+              ))}
+            </Panel>
+            <Panel title="Deepest cuts" sub="Your least-popular favourites">
+              {d.deepest_cuts.length ? (
+                d.deepest_cuts.map((t: AnyRow) => (
+                  <EntityRow
+                    key={t.k}
+                    item={tr(t)}
+                    kind="tracks"
+                    compact
+                    right={<Pop v={t.popularity} />}
+                  />
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground">Popularity data is still loading.</p>
+              )}
+            </Panel>
+          </div>
+        )}
+      </ChapterBody>
+      <div className="glass mt-8 flex flex-col items-center rounded-[2rem] p-10 text-center">
+        <Sparkles className="size-8 text-primary" />
+        <h3 className="mt-3 text-2xl font-black">That's your story, so far.</h3>
+        <p className="mt-1 text-muted-foreground">
+          See it all as a story, with your listening personality.
+        </p>
+        <Link
+          to="/wrapped"
+          className="mt-5 rounded-full bg-primary px-7 py-3 font-bold text-primary-foreground shadow-glow"
+        >
+          Play my Wrapped
+        </Link>
+      </div>
+    </section>
+  );
+}

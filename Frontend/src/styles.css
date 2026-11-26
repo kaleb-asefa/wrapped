@@ -7,6 +7,7 @@
 @theme inline {
   --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -75,9 +76,9 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.16 0 0);
+  --background: oklch(0.145 0.005 160);
   --foreground: oklch(0.97 0 0);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.2 0.006 160);
   --card-foreground: oklch(0.97 0 0);
   --elevated: oklch(0.25 0 0);
   --popover: oklch(0.22 0 0);
@@ -145,5 +146,55 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+}
+
+@utility glass {
+  background-color: color-mix(in oklab, var(--card) 78%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+@utility bg-app {
+  background-image:
+    radial-gradient(
+      60rem 30rem at 0% -10%,
+      color-mix(in oklab, var(--chart-1) 14%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50rem 30rem at 100% 0%,
+      color-mix(in oklab, var(--chart-5) 10%, transparent),
+      transparent 70%
+    );
+  background-attachment: fixed;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@utility animate-marquee {
+  animation: marquee 40s linear infinite;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 40%, transparent);
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }

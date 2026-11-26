@@ -1,0 +1,261 @@
+"""DuckDB storage.
+
+One process-wide database file holds every session's plays (keyed by `sid`) plus the
+shared enrichment caches. Each request gets its own cursor (an independent DuckDB
+connection) and materialises two temp tables scoped to that session:
+
+  pa — every music play of the session (all time)
+  p  — the plays inside the requested period
+
+so analytics SQL never has to repeat the session/period filter.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any
+
+import duckdb
+
+from .config import settings
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS sessions (
+    id VARCHAR PRIMARY KEY,
+    tz VARCHAR,
+    source VARCHAR,
+    created TIMESTAMP DEFAULT current_timestamp,
+    updated TIMESTAMP DEFAULT current_timestamp
+);
+CREATE TABLE IF NOT EXISTS plays (
+    sid VARCHAR NOT NULL,
+    ts TIMESTAMP NOT NULL,      -- UTC end of play
+    lts TIMESTAMP NOT NULL,     -- local end of play (session timezone)
+    ms INTEGER NOT NULL,
+    kind VARCHAR NOT NULL,      -- track | episode | audiobook
+    track VARCHAR,
+    artist VARCHAR,
+    album VARCHAR,
+    track_id VARCHAR,
+    show_name VARCHAR,
+    episode VARCHAR,
+    platform VARCHAR,
+    country VARCHAR,
+    reason_start VARCHAR,
+    reason_end VARCHAR,
+    shuffle BOOLEAN,
+    skipped BOOLEAN,
+    offline BOOLEAN,
+    incognito BOOLEAN
+);
+CREATE TABLE IF NOT EXISTS track_meta (
+    track_id VARCHAR PRIMARY KEY,
+    isrc VARCHAR,
+    popularity INTEGER,
+    release_date VARCHAR,
+    release_year INTEGER,
+    duration_ms INTEGER,
+    image VARCHAR,
+    preview VARCHAR,
+    danceability DOUBLE,
+    energy DOUBLE,
+    valence DOUBLE,
+    tempo DOUBLE,
+    "key" INTEGER,
+    "mode" INTEGER,
+    acousticness DOUBLE,
+    instrumentalness DOUBLE,
+    speechiness DOUBLE,
+    liveness DOUBLE,
+    loudness DOUBLE,
+    recco_done BOOLEAN DEFAULT false,
+    release_done BOOLEAN DEFAULT false,
+    fetched TIMESTAMP DEFAULT current_timestamp
+);
+CREATE TABLE IF NOT EXISTS artist_meta (
+    artist VARCHAR PRIMARY KEY,   -- lower-cased artist name
+    image VARCHAR,
+    genres VARCHAR[],
+    fans INTEGER,
+    country VARCHAR,
+    fetched TIMESTAMP DEFAULT current_timestamp
+);
+CREATE TABLE IF NOT EXISTS image_cache (
+    "key" VARCHAR PRIMARY KEY,
+    url VARCHAR,
+    fetched TIMESTAMP DEFAULT current_timestamp
+);
+"""
+
+_lock = threading.Lock()
+_con: duckdb.DuckDBPyConnection | None = None
+
+
+def connection() -> duckdb.DuckDBPyConnection:
+    global _con
+    with _lock:
+        if _con is None:
+            settings.data_dir.mkdir(parents=True, exist_ok=True)
+            _con = duckdb.connect(str(settings.db_path))
+            _con.execute(SCHEMA)
+        return _con
+
+
+def cursor() -> duckdb.DuckDBPyConnection:
+    return connection().cursor()
+
+
+def close() -> None:
+    global _con
+    with _lock:
+        if _con is not None:
+            _con.close()
+            _con = None
+
+
+SID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+def valid_sid(sid: str | None) -> bool:
+    return bool(sid and SID_RE.match(sid))
+
+
+# --------------------------------------------------------------------------- periods
+
+
+@dataclass(frozen=True)
+class Period:
+    key: str
+    label: str
+    start: date | None
+    end: date | None
+    prev_start: date | None = None
+    prev_end: date | None = None
+
+    @property
+    def is_all(self) -> bool:
+        return self.start is None
+
+
+def data_bounds(cur: duckdb.DuckDBPyConnection, sid: str) -> tuple[date | None, date | None]:
+    row = cur.execute(
+        "SELECT min(lts)::DATE, max(lts)::DATE FROM plays WHERE sid = ? AND kind = 'track'", [sid]
+    ).fetchone()
+    return (row[0], row[1]) if row else (None, None)
+
+
+def parse_period(key: str | None, first: date | None, last: date | None) -> Period:
+    """Period keys: all | YYYY | last30 | last90 | last180 | last365 | YYYY-MM-DD_YYYY-MM-DD.
+
+    Relative windows are anchored on the last day with data, not today, so an old
+    export still shows something meaningful.
+    """
+    key = (key or "all").strip().lower()
+    anchor = last or date.today()
+    if key in ("", "all") or first is None:
+        return Period("all", "All time", None, None)
+    if re.fullmatch(r"\d{4}", key):
+        y = int(key)
+        return Period(key, key, date(y, 1, 1), date(y, 12, 31), date(y - 1, 1, 1), date(y - 1, 12, 31))
+    m = re.fullmatch(r"last(\d{1,4})", key)
+    if m:
+        n = int(m.group(1))
+        start = anchor - timedelta(days=n - 1)
+        return Period(
+            key,
+            f"Last {n} days",
+            start,
+            anchor,
+            start - timedelta(days=n),
+            start - timedelta(days=1),
+        )
+    m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})", key)
+    if m:
+        s, e = date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2))
+        if e < s:
+            s, e = e, s
+        n = (e - s).days + 1
+        return Period(
+            key,
+            f"{s:%b %d, %Y} – {e:%b %d, %Y}",
+            s,
+            e,
+            s - timedelta(days=n),
+            s - timedelta(days=1),
+        )
+    return Period("all", "All time", None, None)
+
+
+# --------------------------------------------------------------------------- query context
+
+PLAY_COLUMNS = """
+    *,
+    coalesce(track_id, lower(artist) || '::' || lower(track)) AS tkey,
+    lower(artist) || '::' || lower(coalesce(album, '')) AS akey,
+    lower(artist) AS artist_key,
+    ms / 60000.0 AS mins,
+    ms >= 30000 AS counted,
+    coalesce(skipped, false) OR (reason_end = 'fwdbtn' AND ms < 30000) AS skip,
+    CAST(lts AS DATE) AS d,
+    hour(lts) AS h,
+    isodow(lts) AS dow
+"""
+
+
+class Ctx:
+    """A cursor with `pa` (all-time) and `p` (period) temp tables for one session."""
+
+    def __init__(self, cur: duckdb.DuckDBPyConnection, sid: str, period: Period, first, last):
+        self.cur = cur
+        self.sid = sid
+        self.period = period
+        self.first = first
+        self.last = last
+
+    def rows(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
+        res = self.cur.execute(sql, params or [])
+        cols = [c[0] for c in res.description]
+        return [dict(zip(cols, r, strict=True)) for r in res.fetchall()]
+
+    def row(self, sql: str, params: list[Any] | None = None) -> dict[str, Any]:
+        r = self.rows(sql, params)
+        return r[0] if r else {}
+
+    def val(self, sql: str, params: list[Any] | None = None) -> Any:
+        r = self.cur.execute(sql, params or []).fetchone()
+        return r[0] if r else None
+
+    def scoped(self, start: date | None, end: date | None, name: str) -> None:
+        """Materialise another period table (e.g. the previous period) as `name`."""
+        if start is None:
+            self.cur.execute(f"CREATE OR REPLACE TEMP TABLE {name} AS SELECT * FROM pa")
+        else:
+            self.cur.execute(
+                f"CREATE OR REPLACE TEMP TABLE {name} AS SELECT * FROM pa WHERE d BETWEEN ? AND ?",
+                [start, end],
+            )
+
+
+@contextmanager
+def session_ctx(sid: str, period_key: str | None = None) -> Iterator[Ctx]:
+    if not valid_sid(sid):
+        raise ValueError("invalid session id")
+    cur = cursor()
+    try:
+        first, last = data_bounds(cur, sid)
+        period = parse_period(period_key, first, last)
+        cur.execute(
+            f"CREATE OR REPLACE TEMP TABLE pa AS SELECT {PLAY_COLUMNS} FROM plays "
+            "WHERE sid = ? AND kind = 'track' AND track IS NOT NULL ORDER BY ts",
+            [sid],
+        )
+        ctx = Ctx(cur, sid, period, first, last)
+        ctx.scoped(period.start, period.end, "p")
+        yield ctx
+    finally:
+        cur.close()

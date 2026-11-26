@@ -1,0 +1,5 @@
+# Personal Spotify export — never commit
+Data_Spotify/
+
+.DS_Store
+.env
