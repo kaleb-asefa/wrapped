@@ -17,7 +17,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) and Node.js 20+.
 ```
 
 Open http://localhost:3000, then upload your export (the `.zip` or the
-`Streaming_History_Audio_*.json` files) or click **Try the demo**.
+`Streaming_History_Audio_*.json` files).
 
 Run them separately if you prefer:
 
@@ -34,12 +34,11 @@ Interactive API docs: http://localhost:8000/docs
 | Page | What's in it |
 | --- | --- |
 | **Overview** | Hours, streams, unique tracks/artists, active days with % change vs. the previous period · top artist / track / album / genre · calendar heatmap per year · monthly trend · hour & weekday charts · biggest day, longest streak, most-skipped artist & track · fun facts · podcasts |
-| **Charts** | Top artists, tracks, albums and genres by minutes or streams · ▲▼ rank moves and NEW badges · podium · search & paging · share-card PNG · CSV export · 8 superlatives (obsession of the day, binges, most / never skipped, late-night anthems, day starters, one-song wonders, weekend mode) |
-| **Explore** | 11 chapters: rank-velocity chart & animated bar race · listening clock, chronotype, week×hour fingerprint, streaks · mood map, pace & vibe · genres, mainstream score, taste range, release decades, hidden gems · shuffle/skip personality, sessions, on repeat, why tracks start/end, devices, countries · discovery, comebacks, momentum, ride-or-dies · biggest days & milestones · year cards, music age, time machine · genre mix, mood drift, day vs night · tempo, keys, danceable/energetic/happy/sad · inner circle, album commitment, deepest cuts |
+| **Charts** | Top artists, tracks, albums and genres by minutes or streams · Top 10/20/50/100/All list sizes (All streams in as you scroll) · ▲▼ rank moves and NEW badges · podium · search & paging · share-card PNG · CSV export · 8 superlatives (obsession of the day, binges, most / never skipped, late-night anthems, day starters, one-song wonders, weekend mode) |
+| **Explore** | 11 chapters (each loads only when scrolled to): animated rank-velocity race with a sliding camera & smoothly eased bar race · listening clock, chronotype, week×hour fingerprint, streaks · mood map, pace & vibe · genres, mainstream score, taste range, release decades, hidden gems · shuffle/skip personality, sessions, on repeat, why tracks start/end, devices, countries · discovery, comebacks, momentum, ride-or-dies · biggest days & milestones · year cards, music age, time machine · genre mix, mood drift, day vs night · tempo, keys, danceable/energetic/happy/sad · inner circle, album commitment, deepest cuts |
 | **Wrapped** | Story-mode slides with listening personality (5 spectrums + archetype), downloadable summary card |
 | **Artist / Album / Track** | Rank, share, first/last play, monthly timeline, hour & weekday patterns, top tracks/albums, genres, audio features, 30s preview |
 | **Compare** | Any two periods side by side: totals with deltas, top 10s, listening clock, overlap |
-| **On this day** | What you played on a date across every past year |
 | **Search** | ⌘K / `/` command palette across your whole library |
 
 Every page respects the period picker: all time, last 30/90/180/365 days, or any year.
@@ -74,5 +73,6 @@ cd Backend  && uv run pytest && uv run ruff check app tests
 cd Frontend && npm test && npm run lint && npx tsc --noEmit
 ```
 
-Put your own export in `Data_Spotify/` (git-ignored) and the backend test suite also runs every
-endpoint against it.
+Tests use a small generated history. To also run every endpoint against a real export:
+`WRAPPED_TEST_EXPORT=/path/to/export-folder uv run pytest`. Keep personal exports out of git
+(`Data_Spotify/` is ignored).

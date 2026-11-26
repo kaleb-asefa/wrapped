@@ -1,5 +1,4 @@
-import { useInView } from "motion/react";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -37,33 +36,24 @@ import {
   Segmented,
   Spectrum,
 } from "@/components/kit";
-import {
-  axis,
-  BarRace,
-  BumpChart,
-  ListeningClock,
-  MoodMap,
-  tip,
-  WeekHourMatrix,
-} from "@/components/viz";
-import { useApi, type AnyRow, type Kind } from "@/lib/api";
+import { axis, ListeningClock, MoodMap, tip, WeekHourMatrix } from "@/components/viz";
+import { BarRace, RankVelocity } from "@/components/animated";
+import { type AnyRow, type Kind } from "@/lib/api";
+import { useLazyApi } from "@/lib/lazy";
 import { date, duration, fmt, hourLabel, pct } from "@/lib/format";
 import { usePeriod } from "@/lib/session";
 
 /** Lazily fetch a chapter once it scrolls near the viewport. */
 export function useChapter<T = AnyRow>(path: string, extra?: Record<string, string>) {
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, margin: "600px 0px" });
   const { period } = usePeriod();
-  const q = useApi<T>(path, { period, ...extra }, { enabled: inView });
-  return { ref, ...q };
+  return useLazyApi<T>(path, { period, ...extra }, "600px 0px");
 }
 
 export function ChapterBody({
   q,
   children,
 }: {
-  q: { ref: React.RefObject<HTMLDivElement | null>; data?: unknown; error: unknown };
+  q: { ref: React.Ref<HTMLDivElement>; data?: unknown; error: unknown };
   children: (d: AnyRow) => ReactNode;
 }) {
   return (
@@ -81,7 +71,7 @@ export function ClimbChapter() {
   const climb = useChapter("/api/explore/climb", { kind });
   const race = useChapter("/api/explore/race", { kind: raceKind });
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="climb"
         n="01"
@@ -90,7 +80,7 @@ export function ClimbChapter() {
       />
       <Panel
         title="Rank velocity"
-        sub="Monthly rank of your top 8. Hover a name to follow its line"
+        sub="Press play and watch your top 8 battle for the #1 spot over time"
         icon={<TrendingUp className="size-4" />}
         action={
           <Segmented
@@ -106,12 +96,20 @@ export function ClimbChapter() {
         }
       >
         <ChapterBody q={climb}>
-          {(d) => <BumpChart months={d.months} series={d.series} />}
+          {(d) => (
+            <RankVelocity
+              periods={d.periods}
+              items={d.items}
+              slots={d.slots}
+              granularity={d.granularity}
+              kind={kind}
+            />
+          )}
         </ChapterBody>
       </Panel>
       <Panel
         title="All-time bar race"
-        sub="Cumulative listening time, month by month. The last frame is your all-time #1"
+        sub="Cumulative listening time. Press play to watch it build; the final frame is your #1"
         icon={<Activity className="size-4" />}
         action={
           <Segmented
@@ -127,7 +125,14 @@ export function ClimbChapter() {
         }
       >
         <ChapterBody q={race}>
-          {(d) => <BarRace frames={d.frames} entities={d.entities} kind={raceKind} />}
+          {(d) => (
+            <BarRace
+              periods={d.periods}
+              items={d.items}
+              kind={raceKind}
+              granularity={d.granularity}
+            />
+          )}
         </ChapterBody>
       </Panel>
     </section>
@@ -139,7 +144,7 @@ export function ClimbChapter() {
 export function RhythmChapter() {
   const q = useChapter("/api/explore/rhythm");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="rhythm"
         n="02"
@@ -148,9 +153,9 @@ export function RhythmChapter() {
       />
       <ChapterBody q={q}>
         {(d) => (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
             <Panel title="Your listening clock" icon={<Clock className="size-4" />}>
-              <ListeningClock hours={d.clock} />
+              <ListeningClock hours={d.clock} size={320} />
               <div className="mt-4 text-center">
                 <div className="text-xs text-muted-foreground">Peak hour</div>
                 <div className="text-2xl font-black">{hourLabel(d.peak_hour)}</div>
@@ -189,7 +194,7 @@ export function RhythmChapter() {
               </div>
             </Panel>
             <Panel title="Weekday rhythm" sub="Average minutes on days you listened">
-              <div className="h-56">
+              <div className="h-72">
                 <ResponsiveContainer>
                   <BarChart data={d.weekday} margin={{ left: -24 }}>
                     <XAxis dataKey="label" {...axis} />
@@ -208,7 +213,7 @@ export function RhythmChapter() {
               sub="Total listening by month"
               icon={<CalendarRange className="size-4" />}
             >
-              <div className="h-48">
+              <div className="h-64">
                 <ResponsiveContainer>
                   <BarChart data={d.months} margin={{ left: -24 }}>
                     <XAxis
@@ -273,7 +278,7 @@ const QUAD = [
 export function SoundChapter() {
   const q = useChapter("/api/explore/sound");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="sound"
         n="03"
@@ -283,7 +288,7 @@ export function SoundChapter() {
       <ChapterBody q={q}>
         {(d) => (
           <NeedsMeta coverage={d.coverage}>
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
               <Panel
                 title="Your music moods"
                 sub="Each dot is a top track, sized by listening time"
@@ -329,7 +334,7 @@ export function SoundChapter() {
                 </div>
               </Panel>
               <Panel title="Sound profile">
-                <div className="h-56">
+                <div className="h-72">
                   <ResponsiveContainer>
                     <RadarChart
                       data={[
@@ -372,7 +377,7 @@ export function SoundChapter() {
 export function TasteChapter() {
   const q = useChapter("/api/explore/taste");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="taste"
         n="04"
@@ -381,7 +386,7 @@ export function TasteChapter() {
       />
       <ChapterBody q={q}>
         {(d) => (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
             <Panel
               title="Your top genres"
               icon={<Tags className="size-4" />}
@@ -443,7 +448,7 @@ export function TasteChapter() {
               className="lg:col-span-2"
             >
               <NeedsMeta coverage={d.decades.length ? 1 : 0}>
-                <div className="h-52">
+                <div className="h-72">
                   <ResponsiveContainer>
                     <BarChart data={d.decades} margin={{ left: -24 }}>
                       <XAxis

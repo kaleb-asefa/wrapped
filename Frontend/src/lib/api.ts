@@ -107,7 +107,7 @@ export interface SessionInfo {
   last: string | null;
   years: number[];
   tz: string | null;
-  source: "upload" | "demo" | null;
+  source: "upload" | null;
   enrichment: Enrichment;
 }
 

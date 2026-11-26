@@ -41,6 +41,7 @@ import {
 } from "@/components/kit";
 import { axis, CalendarHeatmap, tip } from "@/components/viz";
 import { useApi, type AnyRow, type Entity, type Totals } from "@/lib/api";
+import { useLazyApi } from "@/lib/lazy";
 import { date, DOW, duration, fmt, hourLabel, hours, monthLabel, pct } from "@/lib/format";
 import { usePeriod } from "@/lib/session";
 
@@ -73,9 +74,10 @@ interface OverviewData {
 function Overview() {
   const { period, label } = usePeriod();
   const { data, error, isLoading } = useApi<OverviewData>("/api/overview", { period });
-  const artists = useApi<{ items: Entity[] }>("/api/top/artists", { period, limit: 5 });
-  const tracks = useApi<{ items: Entity[] }>("/api/top/tracks", { period, limit: 5 });
-  const pods = useApi<{ totals: AnyRow; shows: AnyRow[] }>("/api/podcasts", { period });
+  // Below-the-fold sections load only when scrolled near.
+  const artists = useLazyApi<{ items: Entity[] }>("/api/top/artists", { period, limit: 5 });
+  const tracks = useLazyApi<{ items: Entity[] }>("/api/top/tracks", { period, limit: 5 });
+  const pods = useLazyApi<{ totals: AnyRow; shows: AnyRow[] }>("/api/podcasts", { period });
 
   if (error) return <ErrorBlock error={error} />;
   if (isLoading || !data) return <SkeletonGrid n={8} />;
@@ -303,10 +305,12 @@ function Overview() {
         </Panel>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div ref={artists.ref} className="grid gap-4 lg:grid-cols-2">
         <QuickList title="Top artists" kind="artists" items={artists.data?.items} />
         <QuickList title="Top tracks" kind="tracks" items={tracks.data?.items} />
       </div>
+      <div ref={tracks.ref} />
+      <div ref={pods.ref} />
 
       {pods.data && pods.data.totals.plays > 0 && (
         <Panel

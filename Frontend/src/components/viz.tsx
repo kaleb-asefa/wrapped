@@ -1,10 +1,7 @@
-import { Maximize2, Pause, Play, RotateCcw } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
-  Line,
-  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -15,9 +12,9 @@ import {
   ZAxis,
 } from "recharts";
 
-import { Cover, Empty } from "@/components/kit";
+import { Empty } from "@/components/kit";
 import { imgSrc, type AnyRow } from "@/lib/api";
-import { DOW, date, duration, fmt, hourLabel, monthLabel } from "@/lib/format";
+import { DOW, date, duration, hourLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const C = [
@@ -289,235 +286,12 @@ export function WeekHourMatrix({ cells }: { cells: AnyRow[] }) {
   );
 }
 
-/* ------------------------------------------------------------------ bump chart (rank climb) */
-
-export function BumpChart({ months, series }: { months: string[]; series: AnyRow[] }) {
-  const [focus, setFocus] = useState<number | null>(null);
-  const data = months.map((m, i) => {
-    const row: AnyRow = { month: m };
-    series.forEach(
-      (s, j) => (row[`s${j}`] = s.ranks[i] != null && s.ranks[i] <= 20 ? s.ranks[i] : null),
-    );
-    return row;
-  });
-  const maxRank = 20;
-  if (!months.length) return <Empty />;
-  return (
-    <div>
-      <div className="h-80">
-        <ResponsiveContainer>
-          <LineChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="month" {...axis} tickFormatter={(m) => monthLabel(m)} minTickGap={24} />
-            <YAxis
-              reversed
-              domain={[1, maxRank]}
-              {...axis}
-              allowDecimals={false}
-              tickFormatter={(v) => `#${v}`}
-            />
-            <Tooltip
-              {...tip}
-              labelFormatter={(m) => monthLabel(String(m), true)}
-              formatter={(v, k) => [`#${v}`, series[Number(String(k).slice(1))]?.name]}
-              itemSorter={(i) => Number(i.value)}
-            />
-            {series.map((s, j) => (
-              <Line
-                key={s.k}
-                dataKey={`s${j}`}
-                stroke={SERIES[j % SERIES.length]}
-                strokeWidth={focus === null || focus === j ? 3 : 1.5}
-                strokeOpacity={focus === null || focus === j ? 1 : 0.15}
-                dot={{ r: focus === j ? 4 : 2.5, strokeWidth: 0, fill: SERIES[j % SERIES.length] }}
-                connectNulls={false}
-                type="linear"
-                isAnimationActive
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {series.map((s, j) => (
-          <button
-            key={s.k}
-            onMouseEnter={() => setFocus(j)}
-            onMouseLeave={() => setFocus(null)}
-            onClick={() => setFocus(focus === j ? null : j)}
-            className={cn(
-              "flex items-center gap-2 rounded-2xl p-2 text-left transition hover:bg-foreground/5",
-              focus === j && "bg-foreground/5",
-            )}
-          >
-            <span
-              className="size-2.5 shrink-0 rounded-full"
-              style={{ background: SERIES[j % SERIES.length] }}
-            />
-            <Cover src={s.image} name={s.name} className="size-8" round={!s.album && !s.track_id} />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold">{s.name}</div>
-              {s.artist && s.artist !== s.name && (
-                <div className="truncate text-xs text-muted-foreground">{s.artist}</div>
-              )}
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ bar race */
-
-export function BarRace({
-  frames,
-  entities,
-  kind,
-}: {
-  frames: AnyRow[];
-  entities: Record<string, AnyRow>;
-  kind: string;
-}) {
-  const [i, setI] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    setI(frames.length ? frames.length - 1 : 0);
-    setPlaying(false);
-  }, [frames]);
-  useEffect(() => {
-    if (!playing) return;
-    if (i >= frames.length - 1) {
-      setPlaying(false);
-      return;
-    }
-    const t = setTimeout(() => setI((x) => x + 1), 700 / speed);
-    return () => clearTimeout(t);
-  }, [playing, i, frames.length, speed]);
-  if (!frames.length) return <Empty />;
-  const frame = frames[i]!;
-  const max = Math.max(...frame.items.map((x: AnyRow) => x.value));
-  const ROW = 44;
-  return (
-    <div ref={box} className="rounded-3xl bg-background/40 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="font-mono text-2xl font-bold tracking-tight text-primary">
-          {monthLabel(frame.month, true)}
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => {
-              if (i >= frames.length - 1) setI(0);
-              setPlaying((p) => !p);
-            }}
-            className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground"
-            aria-label={playing ? "Pause" : "Play"}
-          >
-            {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
-          </button>
-          <button
-            onClick={() => {
-              setI(0);
-              setPlaying(true);
-            }}
-            className="grid size-9 place-items-center rounded-full bg-secondary"
-            aria-label="Restart"
-          >
-            <RotateCcw className="size-4" />
-          </button>
-          {[0.5, 1, 2].map((s) => (
-            <button
-              key={s}
-              onClick={() => setSpeed(s)}
-              className={cn(
-                "rounded-full px-2.5 py-1.5 text-xs font-bold",
-                speed === s
-                  ? "bg-foreground text-background"
-                  : "bg-secondary text-muted-foreground",
-              )}
-            >
-              {s}×
-            </button>
-          ))}
-          <button
-            onClick={() => box.current?.requestFullscreen?.()}
-            className="grid size-9 place-items-center rounded-full bg-secondary"
-            aria-label="Fullscreen"
-          >
-            <Maximize2 className="size-4" />
-          </button>
-        </div>
-      </div>
-      <div className="relative" style={{ height: frame.items.length * ROW }}>
-        <AnimatePresence initial={false}>
-          {frame.items.map((it: AnyRow, rank: number) => {
-            const e = entities[it.k] ?? { name: it.k };
-            return (
-              <motion.div
-                key={it.k}
-                layout
-                initial={{ opacity: 0, y: frame.items.length * ROW }}
-                animate={{ opacity: 1, y: rank * ROW }}
-                exit={{ opacity: 0 }}
-                transition={{ type: "spring", stiffness: 120, damping: 20 }}
-                className="absolute inset-x-0 flex items-center gap-2"
-                style={{ height: ROW - 6 }}
-              >
-                <span className="w-5 text-right font-mono text-xs text-muted-foreground">
-                  {rank + 1}
-                </span>
-                <div className="relative h-full flex-1">
-                  <motion.div
-                    animate={{ width: `${Math.max(8, (it.value / max) * 100)}%` }}
-                    transition={{ duration: 0.6, ease: "easeOut" }}
-                    className="flex h-full items-center gap-2 overflow-hidden rounded-xl pr-3 pl-1"
-                    style={{
-                      background: `linear-gradient(90deg, color-mix(in oklab, ${SERIES[rank % SERIES.length]} 85%, transparent), color-mix(in oklab, ${SERIES[rank % SERIES.length]} 45%, transparent))`,
-                    }}
-                  >
-                    <Cover
-                      src={e.image}
-                      name={e.name}
-                      round={kind === "artists"}
-                      className="size-8"
-                    />
-                    <span className="truncate text-sm font-bold text-white drop-shadow">
-                      {e.name}
-                    </span>
-                  </motion.div>
-                </div>
-                <span className="w-16 text-right font-mono text-xs font-bold tabular-nums">
-                  {fmt(it.value / 60, 1)}h
-                </span>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-      </div>
-      <input
-        type="range"
-        min={0}
-        max={frames.length - 1}
-        value={i}
-        onChange={(e) => {
-          setPlaying(false);
-          setI(Number(e.target.value));
-        }}
-        className="mt-4 w-full accent-[var(--primary)]"
-        aria-label="Timeline"
-      />
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ mood map */
 
 export function MoodMap({ points }: { points: AnyRow[] }) {
   if (!points.length) return <Empty />;
   return (
-    <div className="relative h-80">
+    <div className="relative h-96">
       <div className="pointer-events-none absolute inset-0 z-10 grid grid-cols-2 grid-rows-2 p-8 text-[11px] font-bold tracking-widest text-muted-foreground/70 uppercase">
         <span>Intense</span>
         <span className="text-right">Pumped</span>

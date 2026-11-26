@@ -63,7 +63,7 @@ const tr = (t: AnyRow) => ({ ...t, id: t.k ?? t.id });
 export function BehaviorChapter() {
   const q = useChapter("/api/explore/behavior");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="behavior"
         n="05"
@@ -72,7 +72,7 @@ export function BehaviorChapter() {
       />
       <ChapterBody q={q}>
         {(d) => (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
             <Panel
               title="How you press play"
               icon={<Shuffle className="size-4" />}
@@ -116,7 +116,7 @@ export function BehaviorChapter() {
               )}
             </Panel>
             <Panel title="How long you stick around" sub="Session length distribution">
-              <div className="h-48">
+              <div className="h-64">
                 <ResponsiveContainer>
                   <BarChart data={d.session_buckets} margin={{ left: -24 }}>
                     <XAxis dataKey="label" {...axis} />
@@ -252,7 +252,7 @@ function ReasonBars({ rows }: { rows: AnyRow[] }) {
 export function DiscoveryChapter() {
   const q = useChapter("/api/explore/discovery");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="discovery"
         n="06"
@@ -261,7 +261,7 @@ export function DiscoveryChapter() {
       />
       <ChapterBody q={q}>
         {(d) => (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
             <Panel
               title="Your listening mix"
               icon={<Compass className="size-4" />}
@@ -285,7 +285,7 @@ export function DiscoveryChapter() {
               </div>
             </Panel>
             <Panel title="New artists per month" className="lg:col-span-2">
-              <div className="h-60">
+              <div className="h-80">
                 <ResponsiveContainer>
                   <BarChart data={d.new_artists_per_month} margin={{ left: -24 }}>
                     <XAxis
@@ -388,7 +388,7 @@ function ArtistList({
 export function LifeChapter() {
   const q = useChapter("/api/explore/life");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="life"
         n="07"
@@ -397,7 +397,7 @@ export function LifeChapter() {
       />
       <ChapterBody q={q}>
         {(d) => (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
             <Panel
               title="Biggest moments"
               sub="Your heaviest listening days"
@@ -484,7 +484,7 @@ export function LifeChapter() {
 export function OverTimeChapter() {
   const q = useChapter("/api/explore/over-time");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="over-time"
         n="08"
@@ -493,7 +493,7 @@ export function OverTimeChapter() {
       />
       <ChapterBody q={q}>
         {(d) => (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
             <Panel title="Your years" className="lg:col-span-3">
               <div className="no-scrollbar -mx-2 flex gap-3 overflow-x-auto px-2 pb-2">
                 {d.years.map((y: AnyRow) => (
@@ -599,7 +599,7 @@ function TimeMachine({ title, rows }: { title: string; rows: AnyRow[] }) {
 export function EvolutionChapter() {
   const q = useChapter("/api/explore/evolution");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="evolution"
         n="09"
@@ -621,14 +621,14 @@ export function EvolutionChapter() {
           const day = d.day_night.find((x: AnyRow) => x.part === "day");
           const night = d.day_night.find((x: AnyRow) => x.part === "night");
           return (
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
               <Panel
                 title="Genre mix"
                 sub="Share of your top genres, per year"
                 className="lg:col-span-2"
               >
                 <NeedsMeta coverage={mix.length ? 1 : 0}>
-                  <div className="h-64">
+                  <div className="h-80">
                     <ResponsiveContainer>
                       <BarChart data={mix} margin={{ left: -20 }}>
                         <XAxis dataKey="year" {...axis} />
@@ -667,7 +667,7 @@ export function EvolutionChapter() {
               </Panel>
               <Panel title="Day vs night" sub="How your sound changes after dark">
                 <NeedsMeta coverage={day?.valence != null ? 1 : 0}>
-                  <div className="space-y-4">
+                  <div className="space-y-6">
                     {(["energy", "valence", "danceability", "acousticness"] as const).map((k) => (
                       <div key={k}>
                         <div className="mb-1 text-xs font-semibold capitalize">
@@ -698,7 +698,7 @@ export function EvolutionChapter() {
                 className="lg:col-span-2"
               >
                 <NeedsMeta coverage={d.mood_drift.length ? 1 : 0}>
-                  <div className="h-56">
+                  <div className="h-72">
                     <ResponsiveContainer>
                       <LineChart data={d.mood_drift} margin={{ left: -20 }}>
                         <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -741,7 +741,7 @@ export function EvolutionChapter() {
                 </NeedsMeta>
               </Panel>
               <Panel title="Mainstream & variety" sub="Popularity and artist count per year">
-                <div className="h-56">
+                <div className="h-72">
                   <ResponsiveContainer>
                     <AreaChart
                       data={d.diversity.map((x: AnyRow) => ({
@@ -789,7 +789,7 @@ export function EvolutionChapter() {
 export function SoundDetailChapter() {
   const q = useChapter("/api/explore/sound-detail");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="sound-detail"
         n="10"
@@ -799,13 +799,13 @@ export function SoundDetailChapter() {
       <ChapterBody q={q}>
         {(d) => (
           <NeedsMeta coverage={d.tempo_histogram.length ? 1 : 0}>
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
               <Panel
                 title="How fast you listen"
                 sub="Listening time by tempo"
                 className="lg:col-span-2"
               >
-                <div className="h-56">
+                <div className="h-72">
                   <ResponsiveContainer>
                     <BarChart data={d.tempo_histogram} margin={{ left: -24 }}>
                       <XAxis dataKey="bpm" {...axis} tickFormatter={(v) => `${v}`} />
@@ -889,7 +889,7 @@ function TrackList({ title, rows }: { title: string; rows: AnyRow[] }) {
 export function DeepCutsChapter() {
   const q = useChapter("/api/explore/deep-cuts");
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <ChapterHeader
         id="deep-cuts"
         n="11"
@@ -898,7 +898,7 @@ export function DeepCutsChapter() {
       />
       <ChapterBody q={q}>
         {(d) => (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3 2xl:gap-7">
             <Panel title="Your inner circle" icon={<Users className="size-4" />}>
               <BigWord sub="of all plays go to your top 10 artists">
                 {pct(d.inner_circle.top10_share)}

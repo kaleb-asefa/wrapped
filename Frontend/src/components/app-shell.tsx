@@ -7,7 +7,6 @@ import {
   ChevronDown,
   Compass,
   GitCompareArrows,
-  History,
   LayoutDashboard,
   Menu,
   Search,
@@ -45,7 +44,6 @@ const NAV = [
   { to: "/charts", label: "Charts", icon: BarChart3 },
   { to: "/wrapped", label: "Wrapped", icon: Sparkles },
   { to: "/compare", label: "Compare", icon: GitCompareArrows },
-  { to: "/on-this-day", label: "On this day", icon: History },
 ] as const;
 
 export function PeriodPicker() {
@@ -254,7 +252,10 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
         )}
       </header>
       <main
-        className={cn("mx-auto px-4 pt-6 pb-24 md:px-6", wide ? "max-w-[1400px]" : "max-w-7xl")}
+        className={cn(
+          "mx-auto px-4 pt-6 pb-24 md:px-6",
+          wide ? "max-w-[1920px] xl:px-8" : "max-w-7xl",
+        )}
       >
         {isLoading ? (
           <Loading className="min-h-[60vh]" label="Connecting…" />

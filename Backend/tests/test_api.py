@@ -1,10 +1,17 @@
-"""Smoke-tests every endpoint against the demo dataset (and the real export if present)."""
+"""API smoke tests.
 
-import glob
+Uses a small history generated in-memory by `_fixture()` (test-only; nothing is written to the
+app). To also run every endpoint against a real export, point WRAPPED_TEST_EXPORT at a folder
+of Streaming_History_*.json files.
+"""
+
 import os
+import random
 import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import orjson
 import pytest
 
 os.environ.setdefault("WRAPPED_DATA_DIR", tempfile.mkdtemp(prefix="wrapped_test_"))
@@ -14,12 +21,49 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402
 
-REAL = sorted(glob.glob(str(Path(__file__).resolve().parents[2] / "Data_Spotify" / "*" / "*.json")))
+EXPORT = os.environ.get("WRAPPED_TEST_EXPORT")
 PERIODS = ["all", "last90", "last365"]
 
 
+def _fixture(days: int = 500, seed: int = 1) -> bytes:
+    """A deterministic extended-format history: 12 artists x 5 tracks over `days` days."""
+    rng = random.Random(seed)
+    end = datetime(2025, 6, 1, tzinfo=UTC)
+    rows = []
+    for day in range(days):
+        t = end - timedelta(days=days - day, hours=-rng.randint(6, 22))
+        for _ in range(rng.randint(0, 25)):
+            a = rng.randint(0, 11)
+            n = min(4, int(rng.expovariate(0.8)))
+            skipped = rng.random() < 0.2
+            ms = rng.randint(3000, 25000) if skipped else rng.randint(120000, 240000)
+            t += timedelta(milliseconds=ms + 500)
+            rows.append(
+                {
+                    "ts": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "platform": rng.choice(["android", "windows", "ios"]),
+                    "ms_played": ms,
+                    "conn_country": "US",
+                    "master_metadata_track_name": f"Track {a}-{n}",
+                    "master_metadata_album_artist_name": f"Artist {a}",
+                    "master_metadata_album_album_name": f"Album {a}",
+                    "spotify_track_uri": f"spotify:track:test{a:02d}{n:02d}",
+                    "episode_name": None,
+                    "episode_show_name": None,
+                    "spotify_episode_uri": None,
+                    "reason_start": rng.choice(["clickrow", "trackdone", "fwdbtn"]),
+                    "reason_end": "fwdbtn" if skipped else "trackdone",
+                    "shuffle": rng.random() < 0.5,
+                    "skipped": skipped,
+                    "offline": False,
+                    "incognito_mode": False,
+                }
+            )
+    return orjson.dumps(rows)
+
+
 def endpoints(years):
-    eps = ["/api/overview", "/api/superlatives", "/api/wrapped", "/api/podcasts", "/api/on-this-day"]
+    eps = ["/api/overview", "/api/superlatives", "/api/wrapped", "/api/podcasts"]
     eps += [
         f"/api/top/{k}?metric={m}"
         for k in ("artists", "tracks", "albums", "genres")
@@ -40,9 +84,8 @@ def endpoints(years):
             "deep-cuts",
         )
     ]
-    eps += [f"/api/explore/climb?kind={k}" for k in ("tracks", "artists", "albums")]
-    eps += [f"/api/explore/race?kind={k}" for k in ("tracks", "artists", "albums")]
-    eps += ["/api/search?q=the"]
+    eps += [f"/api/explore/{c}?kind={k}" for c in ("climb", "race") for k in ("tracks", "artists", "albums")]
+    eps += ["/api/search?q=track"]
     if len(years) >= 2:
         eps += [f"/api/compare?a={years[1]}&b={years[0]}"]
     return eps
@@ -57,37 +100,76 @@ def run_all(client, headers):
             sep = "&" if "?" in ep else "?"
             r = client.get(f"{ep}{sep}period={period}", headers=headers)
             assert r.status_code == 200, f"{ep} [{period}] -> {r.status_code}: {r.text[:500]}"
-    top = client.get("/api/top/artists?limit=1", headers=headers).json()["items"][0]
-    r = client.get("/api/entity/artist", params={"id": top["id"]}, headers=headers)
-    assert r.status_code == 200, r.text
-    track = client.get("/api/top/tracks?limit=1", headers=headers).json()["items"][0]
-    assert client.get("/api/entity/track", params={"id": track["id"]}, headers=headers).status_code == 200
-    album = client.get("/api/top/albums?limit=1", headers=headers).json()["items"][0]
-    assert client.get("/api/entity/album", params={"id": album["id"]}, headers=headers).status_code == 200
+    for kind in ("artists", "tracks", "albums"):
+        item = client.get(f"/api/top/{kind}?limit=1", headers=headers).json()["items"][0]
+        r = client.get(f"/api/entity/{kind[:-1]}", params={"id": item["id"]}, headers=headers)
+        assert r.status_code == 200, r.text
     for what in ("artists", "plays"):
         assert client.get(f"/api/export/{what}.csv", headers=headers).status_code == 200
 
 
-def test_demo():
+def upload(client, headers, files):
+    r = client.post("/api/upload", headers=headers, files=files, data={"tz": "UTC"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_fixture_history():
     with TestClient(app) as client:
-        h = {"X-Session": "demo-test-session"}
-        r = client.post("/api/demo", headers=h)
-        assert r.status_code == 200, r.text
-        assert r.json()["rows_added"] > 10000
+        h = {"X-Session": "fixture-session"}
+        body = upload(
+            client, h, [("files", ("Streaming_History_Audio_2024.json", _fixture(), "application/json"))]
+        )
+        assert body["rows_added"] > 1000
+        # re-uploading is idempotent
+        again = upload(
+            client, h, [("files", ("Streaming_History_Audio_2024.json", _fixture(), "application/json"))]
+        )
+        assert again["rows_added"] == 0
         run_all(client, h)
-        ov = client.get("/api/overview?period=all", headers=h).json()
-        assert ov["top"]["genre"] and ov["totals"]["minutes"] > 0
-        assert client.get("/api/explore/sound", headers=h).json()["coverage"] > 0.9
 
 
-@pytest.mark.skipif(not REAL, reason="no real export in Data_Spotify/")
+def test_climb_and_race_shapes():
+    with TestClient(app) as client:
+        h = {"X-Session": "shape-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", _fixture(seed=2), "application/json"))],
+        )
+        climb = client.get("/api/explore/climb?kind=tracks", headers=h).json()
+        assert climb["periods"] and climb["items"]
+        assert all(len(i["ranks"]) == len(climb["periods"]) for i in climb["items"])
+        assert all(1 <= r <= climb["slots"] + 1 for i in climb["items"] for r in i["ranks"])
+        race = client.get("/api/explore/race?kind=artists", headers=h).json()
+        assert all(len(i["values"]) == len(race["periods"]) for i in race["items"])
+        # cumulative values never decrease
+        assert all(a <= b for i in race["items"] for a, b in zip(i["values"], i["values"][1:], strict=False))
+
+
+def test_paging():
+    with TestClient(app) as client:
+        h = {"X-Session": "paging-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", _fixture(seed=3), "application/json"))],
+        )
+        first = client.get("/api/top/tracks?limit=10&offset=0", headers=h).json()
+        second = client.get("/api/top/tracks?limit=10&offset=10", headers=h).json()
+        assert len(first["items"]) == 10 and first["total"] > 20
+        assert first["items"][-1]["rank"] + 1 == second["items"][0]["rank"]
+
+
+@pytest.mark.skipif(not EXPORT, reason="set WRAPPED_TEST_EXPORT to test a real export")
 def test_real_export():
     with TestClient(app) as client:
-        h = {"X-Session": "real-test-session"}
-        files = [("files", (Path(f).name, open(f, "rb"), "application/json")) for f in REAL]
-        r = client.post("/api/upload", headers=h, files=files, data={"tz": "Africa/Addis_Ababa"})
-        assert r.status_code == 200, r.text
-        assert any("Video" in f for f in r.json()["skipped_files"])
+        h = {"X-Session": "real-export-session"}
+        files = [
+            ("files", (p.name, p.read_bytes(), "application/json"))
+            for p in sorted(Path(EXPORT).glob("*.json"))
+        ]
+        upload(client, h, files)
         run_all(client, h)
 
 

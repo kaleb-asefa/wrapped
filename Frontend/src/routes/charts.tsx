@@ -1,4 +1,4 @@
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Disc3,
@@ -17,8 +17,8 @@ import {
   Tags,
   Target,
 } from "lucide-react";
-import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { motion, useInView } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
 import { AppShell, PageTitle } from "@/components/app-shell";
 import {
@@ -33,7 +33,8 @@ import {
   Segmented,
 } from "@/components/kit";
 import { ShareDialog, TopShareCard } from "@/components/share";
-import { apiUrl, sessionId, useApi, type AnyRow, type Entity } from "@/lib/api";
+import { api, apiUrl, sessionId, type AnyRow, type Entity } from "@/lib/api";
+import { useLazyApi } from "@/lib/lazy";
 import { date, duration, fmt, pct } from "@/lib/format";
 import { usePeriod } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -55,7 +56,25 @@ export const Route = createFileRoute("/charts")({
   ),
 });
 
-const PAGE = 50;
+type Size = 10 | 20 | 50 | 100 | "all";
+const SIZES: Size[] = [10, 20, 50, 100, "all"];
+const ALL_PAGE = 100;
+const SIZE_KEY = "wrappedlab_chart_size";
+
+function useChartSize() {
+  const [size, setSize] = useState<Size>(20);
+  useEffect(() => {
+    const saved = localStorage.getItem(SIZE_KEY);
+    if (saved) setSize(saved === "all" ? "all" : (Number(saved) as Size));
+  }, []);
+  return [
+    size,
+    (s: Size) => {
+      setSize(s);
+      localStorage.setItem(SIZE_KEY, String(s));
+    },
+  ] as const;
+}
 const ICONS: Record<string, React.ReactNode> = {
   flame: <Flame className="size-4" />,
   repeat: <Repeat className="size-4" />,
@@ -82,16 +101,32 @@ function Charts() {
   const { period, label } = usePeriod();
   const [metric, setMetric] = useState<"minutes" | "streams">("minutes");
   const [q, setQ] = useState("");
-  const [limit, setLimit] = useState(PAGE);
+  const [size, setSize] = useChartSize();
   const dq = useDebounced(q);
-  useEffect(() => setLimit(PAGE), [tab, period, metric, dq]);
-  const { data, error, isFetching } = useApi<{ items: Entity[]; total: number }>(
-    `/api/top/${tab}`,
-    { period, metric, limit, q: dq },
-    { placeholderData: keepPreviousData },
-  );
-  const sup = useApi<AnyRow[]>("/api/superlatives", { period });
-  const items = data?.items ?? [];
+  const pageSize = size === "all" ? ALL_PAGE : size;
+  const list = useInfiniteQuery({
+    queryKey: ["top", tab, period, metric, dq, size],
+    queryFn: ({ pageParam }) =>
+      api<{ items: Entity[]; total: number }>(`/api/top/${tab}`, {
+        params: { period, metric, q: dq, limit: pageSize, offset: pageParam },
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) =>
+      size === "all" && pages.length * pageSize < last.total ? pages.length * pageSize : undefined,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60 * 1000,
+  });
+  const { error, isFetching, hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  const data = list.data ? { total: list.data.pages[0]?.total ?? 0 } : undefined;
+  const items = list.data?.pages.flatMap((pg) => pg.items) ?? [];
+  // "All": stream in more rows as the end of the list scrolls into view.
+  const sentinel = useRef<HTMLDivElement>(null);
+  const nearEnd = useInView(sentinel, { margin: "600px 0px" });
+  useEffect(() => {
+    if (nearEnd && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [nearEnd, hasNextPage, isFetchingNextPage, fetchNextPage, items.length]);
+  // Superlatives wait until the chart has rendered and the section is actually reached.
+  const sup = useLazyApi<AnyRow[]>("/api/superlatives", { period }, "200px 0px", !!list.data);
   const max = Math.max(1, ...items.map((i) => (metric === "streams" ? i.streams : i.minutes)));
   const showPodium = !dq && items.length >= 3;
 
@@ -154,6 +189,15 @@ function Charts() {
             ]}
           />
         )}
+        <Segmented
+          size="sm"
+          value={String(size)}
+          onChange={(v) => setSize(v === "all" ? "all" : (Number(v) as Size))}
+          options={SIZES.map((s) => ({
+            value: String(s),
+            label: s === "all" ? "All" : `Top ${s}`,
+          }))}
+        />
         <label className="ml-auto flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm">
           <Search className="size-4 text-muted-foreground" />
           <input
@@ -186,19 +230,31 @@ function Charts() {
                 <ChartRow key={it.id} item={it} kind={tab} metric={metric} max={max} />
               ))}
             </div>
-            {data.total > items.length && (
-              <button
-                onClick={() => setLimit((l) => l + PAGE)}
-                className="mt-4 w-full rounded-full bg-secondary py-2.5 text-sm font-semibold transition hover:bg-elevated"
-              >
-                Show more ({fmt(data.total - items.length)} left)
-              </button>
-            )}
+            <div ref={sentinel} />
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+              <span>
+                Showing <b className="text-foreground">{fmt(items.length)}</b> of {fmt(data.total)}{" "}
+                {tab}
+              </span>
+              {isFetchingNextPage ? (
+                <span className="text-primary">Loading more…</span>
+              ) : size !== "all" && data.total > items.length ? (
+                <button
+                  onClick={() => setSize(SIZES[SIZES.indexOf(size) + 1] ?? "all")}
+                  className="rounded-full bg-secondary px-4 py-2 font-semibold text-foreground transition hover:bg-elevated"
+                >
+                  Show{" "}
+                  {SIZES[SIZES.indexOf(size) + 1] === "all"
+                    ? "all"
+                    : `top ${SIZES[SIZES.indexOf(size) + 1]}`}
+                </button>
+              ) : null}
+            </div>
           </Panel>
         </>
       )}
 
-      <section>
+      <section ref={sup.ref}>
         <h2 className="text-2xl font-black tracking-tight">Superlatives</h2>
         <p className="text-muted-foreground">The stories hidden in your history.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">

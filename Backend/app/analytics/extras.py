@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 from ..db import Ctx
@@ -221,34 +220,6 @@ def search(ctx: Ctx, q: str, limit: int = 6) -> dict[str, Any]:
             with_image(kind, r)
         out[kind] = rows
     return out
-
-
-# ------------------------------------------------------------------ on this day
-
-
-def on_this_day(ctx: Ctx, day: date | None) -> dict[str, Any]:
-    day = day or ctx.last or date.today()
-    rows = ctx.rows(
-        """
-        SELECT year(d) AS year, d AS date, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams
-        FROM pa WHERE month(d) = ? AND day(d) = ? GROUP BY 1, 2 ORDER BY 1 DESC
-        """,
-        [day.month, day.day],
-    )
-    for r in rows:
-        tracks = ctx.rows(
-            """
-            SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-                   count(*) AS plays, min(lts) AS first_at
-            FROM pa WHERE d = ? GROUP BY tkey ORDER BY plays DESC, first_at LIMIT 8
-            """,
-            [r["date"]],
-        )
-        for t in tracks:
-            t["id"] = t["k"]
-            with_image("tracks", t)
-        r["tracks"] = tracks
-    return {"month": day.month, "day": day.day, "label": day.strftime("%B %d"), "years": rows}
 
 
 # ------------------------------------------------------------------ compare two periods

@@ -197,4 +197,9 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+  /* Grid children default to min-width:auto, which lets long (truncated) text stretch a card
+     past the screen edge on phones. Let them shrink instead. */
+  .grid > * {
+    min-width: 0;
+  }
 }

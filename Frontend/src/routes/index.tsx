@@ -9,7 +9,6 @@ import {
   Download,
   GitCompareArrows,
   Heart,
-  History,
   Lock,
   Mail,
   MousePointerClick,
@@ -20,7 +19,18 @@ import {
 import { motion } from "motion/react";
 
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
+import { useQuery } from "@tanstack/react-query";
+
+import { api, type AnyRow } from "@/lib/api";
+import { fmt } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { useEffect, useState } from "react";
+
+function useMounted() {
+  const [m, setM] = useState(false);
+  useEffect(() => setM(true), []);
+  return m;
+}
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -75,11 +85,6 @@ const FEATURES = [
     d: "Put two years side by side: totals, top artists, habits and what changed.",
   },
   {
-    icon: History,
-    t: "On this day",
-    d: "What you were playing on this date one, two, three years ago.",
-  },
-  {
     icon: Download,
     t: "Share & export",
     d: "Download share cards as images and export everything to CSV.",
@@ -107,7 +112,10 @@ const STEPS = [
 
 function Landing() {
   const { data } = useSession();
-  const loaded = data?.loaded;
+  // The server can't know about this browser's session, so only switch to the
+  // "you have data" variant after hydration (avoids a server/client mismatch).
+  const mounted = useMounted();
+  const loaded = mounted && data?.loaded;
   return (
     <div className="min-h-screen overflow-x-hidden bg-app">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
@@ -152,13 +160,12 @@ function Landing() {
                 {loaded ? "Open your dashboard" : "Upload your data"}
                 <ArrowRight className="size-4 transition group-hover:translate-x-1" />
               </Link>
-              <Link
-                to="/upload"
-                search={{ demo: 1 }}
+              <a
+                href="#get-your-data"
                 className="rounded-full bg-secondary px-7 py-3.5 font-bold transition hover:bg-elevated"
               >
-                Explore the demo
-              </Link>
+                How to get your data
+              </a>
             </div>
             <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
               <Lock className="size-4 text-primary" /> No Spotify login. Your files are processed by
@@ -196,7 +203,7 @@ function Landing() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-7xl px-6 py-16">
+        <section id="get-your-data" className="mx-auto max-w-7xl scroll-mt-10 px-6 py-16">
           <div className="glass rounded-[2rem] p-8 md:p-12">
             <h2 className="text-3xl font-black tracking-tight">Get your full history</h2>
             <p className="mt-1 text-muted-foreground">
@@ -237,7 +244,19 @@ function Landing() {
 }
 
 function HeroVisual() {
-  const bars = [62, 88, 45, 96, 70, 54, 80, 38, 92, 66, 74, 50];
+  const { data: session } = useSession();
+  const mounted = useMounted();
+  const { data } = useQuery({
+    queryKey: ["/api/overview", { period: "all" }],
+    queryFn: () => api<AnyRow>("/api/overview", { params: { period: "all" } }),
+    enabled: mounted && !!session?.loaded,
+    staleTime: 5 * 60 * 1000,
+  });
+  const months: AnyRow[] = data?.monthly?.slice(-12) ?? [];
+  const maxM = Math.max(1, ...months.map((m) => m.minutes));
+  const bars = months.length
+    ? months.map((m) => (m.minutes / maxM) * 100)
+    : Array.from({ length: 16 }, () => 0);
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.94 }}
@@ -247,47 +266,69 @@ function HeroVisual() {
     >
       <div className="absolute -inset-10 -z-10 rounded-full bg-primary/20 blur-3xl" />
       <div className="glass rounded-[2rem] p-6 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <div>
+        {data ? (
+          <>
             <div className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-              Total listening{" "}
-              <span className="ml-1 rounded bg-secondary px-1.5 py-0.5 text-[9px] tracking-normal normal-case">
-                example
-              </span>
+              Your listening so far
             </div>
             <div className="mt-1 text-4xl font-black tabular-nums">
-              1,284<span className="text-lg text-muted-foreground"> hours</span>
+              {fmt(data.totals.minutes / 60)}
+              <span className="text-lg text-muted-foreground"> hours</span>
             </div>
-          </div>
-          <div className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
-            ▲ 23% vs last year
-          </div>
-        </div>
-        <div className="mt-6 flex h-36 items-end gap-2">
-          {bars.map((h, i) => (
-            <motion.div
-              key={i}
-              initial={{ height: 0 }}
-              animate={{ height: `${h}%` }}
-              transition={{ delay: 0.3 + i * 0.05, type: "spring", stiffness: 80 }}
-              className="flex-1 rounded-t-lg bg-brand-gradient"
-              style={{ opacity: 0.45 + h / 200 }}
-            />
-          ))}
-        </div>
-        <div className="mt-6 space-y-2">
-          {[
-            ["Night owl", "Peak listening at 11 PM", "var(--chart-5)"],
-            ["Explorer", "31 new artists a month", "var(--chart-2)"],
-            ["Euphoric", "Most of your music is upbeat & positive", "var(--chart-3)"],
-          ].map(([t, d, c]) => (
-            <div key={t} className="flex items-center gap-3 rounded-2xl bg-background/50 p-3">
-              <span className="size-2.5 rounded-full" style={{ background: c }} />
-              <span className="font-bold">{t}</span>
-              <span className="truncate text-sm text-muted-foreground">{d}</span>
+          </>
+        ) : (
+          <>
+            <div className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+              Your history, visualised
             </div>
-          ))}
+            <div className="mt-1 text-3xl font-black">Every play since day one</div>
+          </>
+        )}
+        <div className="mt-6 flex h-36 items-end gap-1.5">
+          {bars.map((h, i) =>
+            months.length ? (
+              <motion.div
+                key={i}
+                initial={{ height: 0 }}
+                animate={{ height: `${Math.max(3, h)}%` }}
+                transition={{ delay: 0.3 + i * 0.04, type: "spring", stiffness: 80 }}
+                className="flex-1 rounded-t-lg bg-brand-gradient"
+                title={months[i]?.month}
+              />
+            ) : (
+              <span
+                key={i}
+                className="animate-eq flex-1 rounded-t-lg bg-brand-gradient opacity-70"
+                style={{
+                  height: "100%",
+                  animationDelay: `${(i % 5) * 0.15}s`,
+                  animationDuration: `${0.9 + (i % 4) * 0.2}s`,
+                }}
+              />
+            ),
+          )}
         </div>
+        {data ? (
+          <div className="mt-6 space-y-2">
+            {[
+              ["Top artist", data.top.artist?.name, "var(--chart-1)"],
+              ["Top track", data.top.track?.name, "var(--chart-2)"],
+              ["Top genre", data.top.genre?.name, "var(--chart-3)"],
+            ]
+              .filter(([, v]) => v)
+              .map(([t, v, c]) => (
+                <div key={t} className="flex items-center gap-3 rounded-2xl bg-background/50 p-3">
+                  <span className="size-2.5 rounded-full" style={{ background: c }} />
+                  <span className="text-sm text-muted-foreground">{t}</span>
+                  <span className="truncate font-bold capitalize">{v}</span>
+                </div>
+              ))}
+          </div>
+        ) : (
+          <p className="mt-6 text-sm text-muted-foreground">
+            Upload your export to see your own charts, rank races and listening personality here.
+          </p>
+        )}
       </div>
     </motion.div>
   );

@@ -29,98 +29,134 @@ def _label(value: float | None, bands: list[tuple[float, str]], default: str) ->
     return default
 
 
-def _months(ctx: Ctx) -> list[str]:
-    return [
-        r["m"]
-        for r in ctx.rows(
-            """
-            SELECT strftime(range, '%Y-%m') AS m FROM range(
-                (SELECT date_trunc('month', min(d)) FROM p)::TIMESTAMP,
-                (SELECT date_trunc('month', max(d)) FROM p)::TIMESTAMP + INTERVAL 1 MONTH,
-                INTERVAL 1 MONTH)
-            """
-        )
-    ]
-
-
 # ------------------------------------------------------------------ 01 The Climb
 
 
-def climb(ctx: Ctx, kind: str = "tracks", n: int = 8) -> dict[str, Any]:
-    key = key_sql(kind)
-    where = "WHERE album IS NOT NULL" if kind == "albums" else ""
-    top = ctx.rows(
-        f"SELECT {key} AS k, {group_select(kind)}, sum(mins) AS minutes FROM p {where} "
-        f"GROUP BY 1 ORDER BY minutes DESC LIMIT ?",
-        [n],
-    )
-    months = _months(ctx)
-    ranks = ctx.rows(
-        f"""
-        WITH m AS (
-            SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, {key} AS k, sum(mins) AS minutes
-            FROM p {where} GROUP BY 1, 2
-        )
-        SELECT month, k, minutes, rank() OVER (PARTITION BY month ORDER BY minutes DESC) AS rank
-        FROM m QUALIFY list_contains(?, k)
-        """,
-        [[t["k"] for t in top]],
-    )
-    by: dict[str, dict[str, Any]] = {}
-    for r in ranks:
-        by.setdefault(r["k"], {})[r["month"]] = (r["rank"], r["minutes"])
-    series = []
-    for t in top:
-        hist = by.get(t["k"], {})
-        t["id"] = entity_id(kind, t)
-        with_image(kind, t)
-        t["ranks"] = [hist[m][0] if m in hist and hist[m][0] <= 50 else None for m in months]
-        t["monthly_minutes"] = [round(hist[m][1], 1) if m in hist else 0 for m in months]
-        series.append(t)
-    return {"kind": kind, "months": months, "series": series}
+def _granularity(ctx: Ctx, week_below_days: int) -> str:
+    span = ctx.val("SELECT date_diff('day', min(d), max(d)) FROM p") or 0
+    return "week" if span <= week_below_days else "month"
 
 
-def race(ctx: Ctx, kind: str = "artists", top_n: int = 10) -> dict[str, Any]:
+def _period_grid_sql(gran: str) -> str:
+    step = "INTERVAL 7 DAY" if gran == "week" else "INTERVAL 1 MONTH"
+    return f"""
+        SELECT range AS per FROM range(
+            (SELECT date_trunc('{gran}', min(d)) FROM p)::TIMESTAMP,
+            (SELECT date_trunc('{gran}', max(d)) FROM p)::TIMESTAMP + {step},
+            {step})
+    """
+
+
+def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
+    if not keys:
+        return {}
+    key = key_sql(kind)
+    out = {}
+    for r in ctx.rows(
+        f"SELECT {key} AS k, {group_select(kind)} FROM p WHERE list_contains(?, {key}) GROUP BY 1",
+        [keys],
+    ):
+        r["id"] = entity_id(kind, r)
+        out[r["k"]] = with_image(kind, r)
+    return out
+
+
+def climb(ctx: Ctx, kind: str = "tracks", slots: int = 8, max_items: int = 400) -> dict[str, Any]:
+    """Rank of every entity that ever reached the top `slots`, per period.
+
+    Ranks use a rolling 3-period window so a single quiet week/month doesn't make lines
+    flicker. Off-chart periods are reported as `slots + 1` so lines dive below the axis.
+    """
     key = key_sql(kind)
     where = "WHERE album IS NOT NULL" if kind == "albums" else ""
+    gran = _granularity(ctx, 120)
     rows = ctx.rows(
         f"""
-        WITH monthly AS (
-            SELECT date_trunc('month', d) AS mo, {key} AS k, sum(mins) AS m FROM p {where} GROUP BY 1, 2
-        ), months AS (
-            SELECT range AS mo FROM range(
-                (SELECT min(mo) FROM monthly)::TIMESTAMP,
-                (SELECT max(mo) FROM monthly)::TIMESTAMP + INTERVAL 1 MONTH, INTERVAL 1 MONTH)
-        ), keys AS (
-            SELECT k FROM monthly GROUP BY k ORDER BY sum(m) DESC LIMIT 150
-        ), cum AS (
-            SELECT g.mo, g.k, sum(coalesce(m.m, 0)) OVER (PARTITION BY g.k ORDER BY g.mo) AS value
-            FROM (SELECT mo, k FROM months, keys) g LEFT JOIN monthly m ON m.mo = g.mo AND m.k = g.k
+        WITH per AS ({_period_grid_sql(gran)}),
+        raw AS (
+            SELECT date_trunc('{gran}', d) AS per, {key} AS k, sum(mins) AS m FROM p {where} GROUP BY 1, 2
+        ),
+        cand AS (SELECT k FROM raw GROUP BY k ORDER BY sum(m) DESC LIMIT 300),
+        grid AS (
+            SELECT per.per, cand.k, coalesce(raw.m, 0) AS m
+            FROM per CROSS JOIN cand LEFT JOIN raw ON raw.per = per.per AND raw.k = cand.k
+        ),
+        roll AS (
+            SELECT per, k, sum(m) OVER (PARTITION BY k ORDER BY per ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS r
+            FROM grid
+        ),
+        ranked AS (
+            SELECT per, k, r, row_number() OVER (PARTITION BY per ORDER BY r DESC, k) AS rank FROM roll WHERE r > 0
+        ),
+        chosen AS (
+            SELECT k FROM ranked WHERE rank <= ? GROUP BY k ORDER BY min(rank), sum(r) DESC LIMIT ?
         )
-        SELECT strftime(mo, '%Y-%m') AS month, k, value,
-               row_number() OVER (PARTITION BY mo ORDER BY value DESC) AS rank
-        FROM cum WHERE value > 0 QUALIFY rank <= ?
-        ORDER BY month, rank
+        SELECT strftime(per, '%Y-%m-%d') AS per, k, rank, r FROM ranked WHERE k IN (SELECT k FROM chosen)
         """,
-        [top_n],
+        [slots, max_items],
     )
-    keys = sorted({r["k"] for r in rows})
-    info = {}
-    if keys:
+    periods = [
+        r["per"]
         for r in ctx.rows(
-            f"SELECT {key} AS k, {group_select(kind)} FROM p WHERE list_contains(?, {key}) GROUP BY 1",
-            [keys],
-        ):
-            r["id"] = entity_id(kind, r)
-            info[r["k"]] = with_image(kind, r)
-    frames: dict[str, list] = {}
+            f"SELECT strftime(per, '%Y-%m-%d') AS per FROM ({_period_grid_sql(gran)}) ORDER BY 1"
+        )
+    ]
+    idx = {p: i for i, p in enumerate(periods)}
+    ranks: dict[str, list[float]] = {}
     for r in rows:
-        frames.setdefault(r["month"], []).append({"k": r["k"], "value": round(r["value"], 1)})
-    return {
-        "kind": kind,
-        "entities": info,
-        "frames": [{"month": m, "items": items} for m, items in frames.items()],
-    }
+        ranks.setdefault(r["k"], [slots + 1] * len(periods))[idx[r["per"]]] = min(r["rank"], slots + 1)
+    info = _entities(ctx, kind, list(ranks))
+    items = []
+    for k, rk in ranks.items():
+        e = info.get(k, {"k": k, "name": k})
+        e["ranks"] = rk
+        e["best"] = min(rk)
+        items.append(e)
+    items.sort(key=lambda e: (e["best"], -sum(1 for x in e["ranks"] if x <= slots)))
+    return {"kind": kind, "granularity": gran, "slots": slots, "periods": periods, "items": items}
+
+
+def race(ctx: Ctx, kind: str = "artists", top_n: int = 15, max_items: int = 45) -> dict[str, Any]:
+    """Cumulative minutes per period for every entity that ever enters the top `top_n`.
+
+    The frontend interpolates between periods, so bars glide instead of jumping.
+    """
+    key = key_sql(kind)
+    where = "WHERE album IS NOT NULL" if kind == "albums" else ""
+    gran = _granularity(ctx, 150)
+    rows = ctx.rows(
+        f"""
+        WITH per AS ({_period_grid_sql(gran)}),
+        raw AS (
+            SELECT date_trunc('{gran}', d) AS per, {key} AS k, sum(mins) AS m FROM p {where} GROUP BY 1, 2
+        ),
+        cand AS (SELECT k FROM raw GROUP BY k ORDER BY sum(m) DESC LIMIT 300),
+        cum AS (
+            SELECT per.per, cand.k,
+                   sum(coalesce(raw.m, 0)) OVER (PARTITION BY cand.k ORDER BY per.per) AS v
+            FROM per CROSS JOIN cand LEFT JOIN raw ON raw.per = per.per AND raw.k = cand.k
+        ),
+        ranked AS (
+            SELECT *, row_number() OVER (PARTITION BY per ORDER BY v DESC, k) AS rank FROM cum WHERE v > 0
+        ),
+        chosen AS (SELECT k FROM ranked WHERE rank <= ? GROUP BY k ORDER BY min(rank) LIMIT ?)
+        SELECT strftime(per, '%Y-%m-%d') AS per, k, v FROM cum WHERE k IN (SELECT k FROM chosen) ORDER BY per
+        """,
+        [top_n, max_items],
+    )
+    periods = sorted({r["per"] for r in rows})
+    idx = {p: i for i, p in enumerate(periods)}
+    values: dict[str, list[float]] = {}
+    for r in rows:
+        values.setdefault(r["k"], [0.0] * len(periods))[idx[r["per"]]] = round(r["v"], 1)
+    info = _entities(ctx, kind, list(values))
+    items = []
+    for k, v in values.items():
+        e = info.get(k, {"k": k, "name": k})
+        e["values"] = v
+        items.append(e)
+    items.sort(key=lambda e: -e["values"][-1] if e["values"] else 0)
+    return {"kind": kind, "granularity": gran, "periods": periods, "items": items}
 
 
 # ------------------------------------------------------------------ 02 When you listen

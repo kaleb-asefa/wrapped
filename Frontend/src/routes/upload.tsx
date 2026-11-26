@@ -6,14 +6,13 @@ import {
   FileJson,
   Info,
   Loader2,
-  PlayCircle,
   Trash2,
   TriangleAlert,
   UploadCloud,
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
@@ -23,7 +22,6 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/upload")({
-  validateSearch: (s: Record<string, unknown>): { demo?: number } => (s.demo ? { demo: 1 } : {}),
   head: () => ({ meta: [{ title: "Upload your Spotify data — WrappedLab" }] }),
   ssr: false,
   component: UploadPage,
@@ -71,14 +69,13 @@ function uploadWithProgress(files: File[], replace: boolean, onProgress: (p: num
 }
 
 function UploadPage() {
-  const { demo } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: session } = useSession();
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [drag, setDrag] = useState(false);
-  const [busy, setBusy] = useState<null | "upload" | "demo">(null);
+  const [busy, setBusy] = useState<null | "upload">(null);
   const [progress, setProgress] = useState(0);
   const [replace, setReplace] = useState(true);
   const [result, setResult] = useState<UploadResult | null>(null);
@@ -120,20 +117,6 @@ function UploadPage() {
     }
   };
 
-  const loadDemo = async () => {
-    setBusy("demo");
-    try {
-      const form = new FormData();
-      form.append("tz", tz());
-      await api("/api/demo", { method: "POST", body: form });
-      await finish("Demo library loaded: 3 years of listening.");
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const wipe = async () => {
     if (!confirm("Delete all of your uploaded listening data from the server?")) return;
     await api("/api/session", { method: "DELETE" });
@@ -141,15 +124,6 @@ function UploadPage() {
     await qc.invalidateQueries();
     toast.success("Your data was deleted.");
   };
-
-  const started = useRef(false);
-  useEffect(() => {
-    if (demo && !started.current) {
-      started.current = true;
-      void loadDemo();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demo]);
 
   const totalSize = files.reduce((a, f) => a + f.size, 0);
 
@@ -214,7 +188,6 @@ function UploadPage() {
               <div className="mt-2 text-2xl font-black">{fmt(session.plays)} plays</div>
               <div className="text-sm text-muted-foreground">
                 {date(session.first)} → {date(session.last)}
-                {session.source === "demo" && " · demo library"}
               </div>
               <button
                 onClick={wipe}
@@ -224,28 +197,6 @@ function UploadPage() {
               </button>
             </div>
           )}
-
-          <button
-            onClick={loadDemo}
-            disabled={!!busy}
-            className="glass flex w-full items-center gap-4 rounded-3xl p-5 text-left transition hover:bg-elevated disabled:opacity-60"
-          >
-            <span className="grid size-12 place-items-center rounded-2xl bg-chart-5/20 text-chart-5">
-              {busy === "demo" ? (
-                <Loader2 className="size-6 animate-spin" />
-              ) : (
-                <PlayCircle className="size-6" />
-              )}
-            </span>
-            <span>
-              <span className="block font-bold">
-                {busy === "demo" ? "Generating demo library…" : "No export yet? Try the demo"}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                3 years of realistic listening, every feature unlocked
-              </span>
-            </span>
-          </button>
         </section>
 
         <section className="glass flex flex-col rounded-[2rem] p-5">

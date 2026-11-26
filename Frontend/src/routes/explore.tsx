@@ -70,9 +70,9 @@ function Explore() {
   const { label, period } = usePeriod();
   const active = useScrollSpy(CHAPTERS.map((c) => c[0]));
   return (
-    <div className="grid gap-8 xl:grid-cols-[220px_1fr]">
+    <div className="grid gap-8 xl:grid-cols-[190px_minmax(0,1fr)] 2xl:gap-14">
       <aside className="hidden xl:block">
-        <nav className="sticky top-24 space-y-0.5">
+        <nav className="sticky top-24 -ml-2 space-y-0.5">
           <div className="mb-3 text-xs font-bold tracking-widest text-muted-foreground uppercase">
             Chapters
           </div>
@@ -93,7 +93,7 @@ function Explore() {
           ))}
         </nav>
       </aside>
-      <div className="min-w-0 space-y-12" key={period}>
+      <div className="min-w-0 space-y-16 2xl:space-y-20" key={period}>
         <PageTitle title="Explore" sub={`A closer look at your listening · ${label}`} />
         <nav className="no-scrollbar sticky top-16 z-30 -mx-4 flex gap-2 overflow-x-auto bg-background/80 px-4 py-2 backdrop-blur xl:hidden">
           {CHAPTERS.map(([id, t]) => (

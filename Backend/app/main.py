@@ -5,7 +5,6 @@ import io
 import logging
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from datetime import date
 from typing import Annotated, Any, Literal
 
 import orjson
@@ -15,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 
-from . import db, demo, enrich, images, ingest, net
+from . import db, enrich, images, ingest, net
 from .analytics import explore, extras, overview
 from .config import settings
 
@@ -121,7 +120,7 @@ async def session_status(x_session: SessionHeader = None):
     info = await run_in_threadpool(_session_info, sid)
     # Enrichment progress lives in memory: resume it after a server restart.
     # Already-fetched items are skipped, so this is a no-op once everything is cached.
-    if info["loaded"] and info["source"] != "demo" and info["enrichment"]["state"] == "idle":
+    if info["loaded"] and info["enrichment"]["state"] == "idle":
         enrich.start(sid)
         info["enrichment"] = enrich.status(sid)
     return info
@@ -158,13 +157,6 @@ async def upload(
             "(or the .zip Spotify emailed you).",
         )
     enrich.start(sid)
-    return {**result.__dict__, "session": await run_in_threadpool(_session_info, sid)}
-
-
-@app.post("/api/demo")
-async def load_demo(tz: Annotated[str | None, Form()] = None, x_session: SessionHeader = None):
-    sid = _sid(x_session)
-    result = await run_in_threadpool(demo.load_demo, sid, tz)
     return {**result.__dict__, "session": await run_in_threadpool(_session_info, sid)}
 
 
@@ -260,11 +252,6 @@ def get_entity(
 @app.get("/api/search")
 def get_search(q: Annotated[str, Query(min_length=1, max_length=100)], x_session: SessionHeader = None):
     return _run(_sid(x_session), None, extras.search, q)
-
-
-@app.get("/api/on-this-day")
-def get_on_this_day(day: date | None = None, x_session: SessionHeader = None):
-    return _run(_sid(x_session), None, extras.on_this_day, day)
 
 
 @app.get("/api/compare")

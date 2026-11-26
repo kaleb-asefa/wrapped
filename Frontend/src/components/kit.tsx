@@ -82,9 +82,9 @@ export function Panel({
   bodyClass?: string;
 }) {
   return (
-    <section className={cn("glass rounded-3xl p-5 md:p-6", className)}>
+    <section className={cn("glass min-w-0 rounded-3xl p-5 md:p-6 2xl:p-8", className)}>
       {(title || action) && (
-        <header className="mb-4 flex items-start justify-between gap-3">
+        <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="flex items-center gap-2 font-bold tracking-tight">
               {icon && <span className="text-primary">{icon}</span>}
@@ -414,13 +414,13 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   return (
-    <div className="inline-flex rounded-full bg-secondary p-1">
+    <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full bg-secondary p-1">
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "relative flex items-center gap-1.5 rounded-full font-semibold transition",
+            "relative flex shrink-0 items-center gap-1.5 rounded-full font-semibold whitespace-nowrap transition",
             size === "sm" ? "px-3 py-1 text-xs" : "px-4 py-1.5 text-sm",
             value === o.value
               ? "text-primary-foreground"
@@ -515,7 +515,7 @@ export function NoDataCta() {
       </div>
       <h2 className="mt-6 text-2xl font-black">No listening data yet</h2>
       <p className="mt-2 text-muted-foreground">
-        Upload your Spotify Extended Streaming History, or explore with a realistic demo library.
+        Upload your Spotify Extended Streaming History to see your charts, rank races and more.
       </p>
       <div className="mt-6 flex justify-center gap-3">
         <Link
@@ -523,13 +523,6 @@ export function NoDataCta() {
           className="rounded-full bg-primary px-6 py-3 font-bold text-primary-foreground shadow-glow"
         >
           Upload data
-        </Link>
-        <Link
-          to="/upload"
-          search={{ demo: 1 }}
-          className="rounded-full bg-secondary px-6 py-3 font-bold"
-        >
-          Try the demo
         </Link>
       </div>
     </div>
