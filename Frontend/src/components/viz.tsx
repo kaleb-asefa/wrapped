@@ -69,7 +69,7 @@ export function CalendarHeatmap({ days, metric = "minutes" }: { days: AnyRow[]; 
   if (!year) return <Empty />;
   const start = new Date(Number(year), 0, 1);
   const offset = (start.getDay() + 6) % 7;
-  const cells: { key: string; v: number; d: Date }[] = [];
+  const cells: HeatCell[] = [];
   for (let i = 0; i < 371; i++) {
     const d = new Date(Number(year), 0, 1 - offset + i);
     if (d.getFullYear() > Number(year) && d.getDay() === 1) break;
@@ -80,16 +80,27 @@ export function CalendarHeatmap({ days, metric = "minutes" }: { days: AnyRow[]; 
     .map((c) => c.v)
     .filter((v) => v > 0)
     .sort((a, b) => a - b);
-  const q = (p: number) => vals[Math.floor((vals.length - 1) * p)] ?? 0;
-  const thresholds = [q(0.25), q(0.5), q(0.75), q(0.92)];
-  const level = (v: number) => (v <= 0 ? 0 : 1 + thresholds.filter((t) => v > t).length);
+  // Shade by percentile rank, not raw minutes, so a few huge days don't leave every other
+  // day near the bottom of the scale.
+  const rank = (v: number) => {
+    let lo = 0;
+    let hi = vals.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((vals[mid] ?? 0) < v) lo = mid + 1;
+      else hi = mid;
+    }
+    return vals.length > 1 ? lo / (vals.length - 1) : 1;
+  };
   const weeks = Math.ceil(cells.length / 7);
-  const active = cells.filter((c) => c.v > 0).length;
-  const total = cells.reduce((a, c) => a + Math.max(0, c.v), 0);
+  const half = Math.ceil(weeks / 2);
+  const color = (v: number) => heat(v > 0 ? rank(v) : null);
+  const active = vals.length;
+  const total = vals.reduce((a, v) => a + v, 0);
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {years.map((y) => (
             <button
               key={y}
@@ -110,71 +121,91 @@ export function CalendarHeatmap({ days, metric = "minutes" }: { days: AnyRow[]; 
           <b className="text-foreground">{duration(total)}</b>
         </div>
       </div>
-      <div className="no-scrollbar overflow-x-auto">
-        <div className="flex gap-1.5" style={{ minWidth: weeks * 15 + 30 }}>
-          <div className="grid grid-rows-7 gap-[3px] pt-5 text-[9px] text-muted-foreground">
-            {DOW.map((d, i) => (
-              <span key={d} className="h-[12px] leading-[12px]">
-                {i % 2 === 0 ? d : ""}
-              </span>
-            ))}
-          </div>
-          <div className="flex-1">
-            <div className="relative mb-1 h-4 text-[10px] text-muted-foreground">
-              {Array.from({ length: 12 }).map((_, m) => {
-                const idx = cells.findIndex(
-                  (c) => c.d.getMonth() === m && c.d.getFullYear() === Number(year),
-                );
-                return (
-                  <span
-                    key={m}
-                    className="absolute"
-                    style={{ left: `${(Math.floor(idx / 7) / weeks) * 100}%` }}
-                  >
-                    {new Date(2000, m, 1).toLocaleDateString("en-US", { month: "short" })}
-                  </span>
-                );
-              })}
-            </div>
-            <div
-              className="grid grid-flow-col grid-rows-7 gap-[3px]"
-              style={{ gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))` }}
-            >
-              {cells.map((c) => (
-                <div
-                  key={c.key}
-                  title={c.v >= 0 ? `${date(c.key)} — ${duration(c.v)}` : ""}
-                  className={cn("aspect-square w-full rounded-[3px]", c.v < 0 && "opacity-0")}
-                  style={{
-                    background:
-                      level(c.v) === 0
-                        ? "var(--muted)"
-                        : `color-mix(in oklab, var(--chart-1) ${[0, 30, 52, 76, 100][level(c.v)]}%, var(--muted))`,
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
+      {/* Cells size from the available width, so the whole year always fits without scrolling.
+          Phones get two half-year rows so the cells stay big enough to read. */}
+      <div className="space-y-4 sm:hidden">
+        <HeatGrid cells={cells} year={year} from={0} to={half} color={color} />
+        <HeatGrid cells={cells} year={year} from={half} to={weeks} color={color} />
       </div>
-      <div className="mt-3 flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
+      <div className="hidden sm:block">
+        <HeatGrid cells={cells} year={year} from={0} to={weeks} color={color} />
+      </div>
+      <div className="mt-3 flex items-center justify-end gap-2 text-[10px] text-muted-foreground">
         Less
-        {[0, 1, 2, 3, 4].map((l) => (
-          <span
-            key={l}
-            className="size-2.5 rounded-[3px]"
-            style={{
-              background:
-                l === 0
-                  ? "var(--muted)"
-                  : `color-mix(in oklab, var(--chart-1) ${[0, 30, 52, 76, 100][l]}%, var(--muted))`,
-            }}
-          />
-        ))}
+        <span
+          className="h-2.5 w-28 rounded-full"
+          style={{
+            background: `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => heat(t)).join(", ")})`,
+          }}
+        />
         More
       </div>
     </div>
   );
+}
+
+type HeatCell = { key: string; v: number; d: Date };
+
+/** Weeks `from`..`to` of the calendar. Month and weekday labels share the cells' grid, so
+ *  they stay aligned at any cell size. */
+function HeatGrid({
+  cells,
+  year,
+  from,
+  to,
+  color,
+}: {
+  cells: HeatCell[];
+  year: string;
+  from: number;
+  to: number;
+  color: (v: number) => string;
+}) {
+  const months = Array.from({ length: 12 }, (_, m) => ({
+    m,
+    week: Math.floor(
+      cells.findIndex((c) => c.d.getMonth() === m && c.d.getFullYear() === Number(year)) / 7,
+    ),
+  })).filter((x) => x.week >= from && x.week < to);
+  return (
+    <div
+      className="grid gap-[3px] text-[9px] leading-none text-muted-foreground"
+      style={{ gridTemplateColumns: `auto repeat(${to - from}, minmax(0, 1fr))` }}
+    >
+      {months.map(({ m, week }) => (
+        <span
+          key={m}
+          className="pb-1 text-[10px] whitespace-nowrap"
+          style={{ gridRow: 1, gridColumn: `${week - from + 2} / span 3` }}
+        >
+          {new Date(2000, m, 1).toLocaleDateString("en-US", { month: "short" })}
+        </span>
+      ))}
+      {DOW.map((d, i) => (
+        <span key={d} className="flex items-center pr-1" style={{ gridRow: i + 2, gridColumn: 1 }}>
+          {i % 2 === 0 ? d : ""}
+        </span>
+      ))}
+      {cells.slice(from * 7, to * 7).map((c, i) => (
+        <div
+          key={c.key}
+          title={c.v >= 0 ? `${date(c.key)} — ${duration(c.v)}` : ""}
+          className={cn("aspect-square w-full rounded-[3px]", c.v < 0 && "opacity-0")}
+          style={{
+            gridRow: (i % 7) + 2,
+            gridColumn: Math.floor(i / 7) + 2,
+            background: color(c.v),
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Calendar cell colour: the empty-cell tone blending into full theme green as `t` goes 0 → 1. */
+function heat(t: number | null) {
+  if (t == null) return "var(--muted)";
+  return `color-mix(in oklab, var(--chart-1) ${Math.round(18 + 82 * t)}%, var(--muted))`;
 }
 
 /* ------------------------------------------------------------------ listening clock */

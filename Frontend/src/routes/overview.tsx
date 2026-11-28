@@ -157,54 +157,52 @@ function Overview() {
         <GenreCard genre={data.top.genre} total={t.minutes} />
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[1.6fr_1fr]">
-        <Panel
-          title="Listening activity"
-          sub="Minutes per day. Darker means more"
-          icon={<CalendarCheck className="size-4" />}
-        >
-          <CalendarHeatmap days={data.daily} />
-        </Panel>
-        <Panel title="Highlights" icon={<Lightbulb className="size-4" />}>
-          <div className="space-y-3">
-            {data.best_day && (
-              <Highlight
-                icon={<Flame className="size-4" />}
-                title="Biggest day"
-                value={`${date(data.best_day.date)} · ${duration(data.best_day.minutes)}`}
-                sub={`${fmt(data.best_day.streams)} plays, mostly “${data.best_day.top_track}”`}
-              />
-            )}
-            {data.streak && (
-              <Highlight
-                icon={<CalendarCheck className="size-4" />}
-                title="Longest streak"
-                value={`${data.streak.days} days in a row`}
-                sub={`${date(data.streak.start)} → ${date(data.streak.end)}`}
-              />
-            )}
-            {data.most_skipped_artist && (
-              <Highlight
-                icon={<ThumbsDown className="size-4" />}
-                title="Most skipped artist"
-                value={data.most_skipped_artist.name}
-                sub={`Skipped ${pct(data.most_skipped_artist.skip_rate)} of ${fmt(data.most_skipped_artist.plays)} plays`}
-                image={data.most_skipped_artist.image}
-                round
-              />
-            )}
-            {data.most_skipped_track && (
-              <Highlight
-                icon={<SkipForward className="size-4" />}
-                title="Most skipped track"
-                value={data.most_skipped_track.name}
-                sub={`${data.most_skipped_track.artist} · ${fmt(data.most_skipped_track.skips)} skips`}
-                image={data.most_skipped_track.image}
-              />
-            )}
-          </div>
-        </Panel>
-      </div>
+      <Panel
+        title="Listening activity"
+        sub="Minutes per day. Greener means more"
+        icon={<CalendarCheck className="size-4" />}
+      >
+        <CalendarHeatmap days={data.daily} />
+      </Panel>
+      <Panel title="Highlights" icon={<Lightbulb className="size-4" />}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {data.best_day && (
+            <Highlight
+              icon={<Flame className="size-4" />}
+              title="Biggest day"
+              value={`${date(data.best_day.date)} · ${duration(data.best_day.minutes)}`}
+              sub={`${fmt(data.best_day.streams)} plays, mostly “${data.best_day.top_track}”`}
+            />
+          )}
+          {data.streak && (
+            <Highlight
+              icon={<CalendarCheck className="size-4" />}
+              title="Longest streak"
+              value={`${data.streak.days} days in a row`}
+              sub={`${date(data.streak.start)} → ${date(data.streak.end)}`}
+            />
+          )}
+          {data.most_skipped_artist && (
+            <Highlight
+              icon={<ThumbsDown className="size-4" />}
+              title="Most skipped artist"
+              value={data.most_skipped_artist.name}
+              sub={`Skipped ${pct(data.most_skipped_artist.skip_rate)} of ${fmt(data.most_skipped_artist.plays)} plays`}
+              image={data.most_skipped_artist.image}
+              round
+            />
+          )}
+          {data.most_skipped_track && (
+            <Highlight
+              icon={<SkipForward className="size-4" />}
+              title="Most skipped track"
+              value={data.most_skipped_track.name}
+              sub={`${data.most_skipped_track.artist} · ${fmt(data.most_skipped_track.skips)} skips`}
+              image={data.most_skipped_track.image}
+            />
+          )}
+        </div>
+      </Panel>
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Panel title="Over time" sub="Hours per month" className="xl:col-span-2">
