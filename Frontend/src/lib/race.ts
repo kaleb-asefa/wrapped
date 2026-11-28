@@ -9,6 +9,21 @@
  * - near-ties keep the previous order so two close racers don't flicker.
  */
 
+// Green shades from the app theme, light enough to read on both backgrounds.
+export const RACE_COLORS = [
+  "oklch(0.8 0.2 150)",
+  "oklch(0.72 0.19 150)",
+  "oklch(0.76 0.17 155)",
+  "oklch(0.64 0.18 150)",
+  "oklch(0.7 0.18 146)",
+  "oklch(0.78 0.16 152)",
+  "oklch(0.6 0.16 150)",
+  "oklch(0.74 0.19 148)",
+];
+
+/** Seconds per period at 1×. */
+export const BAR_SECONDS = { week: 0.5, month: 0.8 };
+
 const TIE_EPSILON = 0.004; // fraction of the leader's value treated as a tie
 
 /** A racer's cumulative values with precomputed monotone-cubic tangents. */
@@ -138,4 +153,29 @@ export function gridTicks(axisMax: number, usablePx: number) {
     if (opacity > 0.01) ticks.push({ value, opacity });
   }
   return ticks;
+}
+
+const ROW_SMOOTH_TIME = 0.3; // s — how quickly a row slides to its new rank
+
+/** Target lane per racer: its rank on the board, or `top` (just below it) when off it. */
+export function targetSlots(values: readonly number[], rank: readonly number[], top: number) {
+  return rank.map((r, i) => ((values[i] ?? 0) > 0 ? Math.min(r, top) : top));
+}
+
+/** Advance every row's spring by `dt` seconds (in place). Returns true while any row moves. */
+export function stepSlots(
+  slot: number[],
+  vel: number[],
+  target: readonly number[],
+  dt: number,
+): boolean {
+  let moving = false;
+  for (let i = 0; i < slot.length; i++) {
+    const t = target[i] ?? slot[i]!;
+    const [ny, nv] = smoothDamp(slot[i]!, t, vel[i] ?? 0, ROW_SMOOTH_TIME, dt);
+    slot[i] = ny;
+    vel[i] = nv;
+    if (Math.abs(ny - t) > 0.002 || Math.abs(nv) > 0.01) moving = true;
+  }
+  return moving;
 }

@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+
+import { timeline } from "./race-video";
+import { rankScene } from "./rank-scene";
+
+describe("video timeline", () => {
+  it("holds the start, plays every period once, then holds the final standings", () => {
+    const { frames, progressAt } = timeline(11, 0.8, 30);
+    expect(frames).toBe(Math.ceil((0.6 + 10 * 0.8 + 3) * 30));
+    expect(progressAt(0)).toBe(0);
+    expect(progressAt(17)).toBe(0); // still in the intro
+    expect(progressAt(frames - 1)).toBe(10);
+    let prev = -1;
+    for (let f = 0; f < frames; f++) {
+      expect(progressAt(f)).toBeGreaterThanOrEqual(prev);
+      prev = progressAt(f);
+    }
+  });
+
+  it("handles a single period", () => {
+    const { frames, progressAt } = timeline(1, 0.8, 30);
+    expect(frames).toBeGreaterThan(0);
+    expect(progressAt(frames - 1)).toBe(0);
+  });
+});
+
+describe("rank scene", () => {
+  const box = {
+    VW: 1000,
+    VH: 500,
+    PAD: { l: 50, r: 200, t: 20, b: 40 },
+    WINDOW: 10,
+    compact: false,
+  };
+  const periods = Array.from(
+    { length: 24 },
+    (_, i) => `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-01`,
+  );
+  const items = Array.from({ length: 10 }, (_, k) => ({
+    k: `i${k}`,
+    name: `Item ${k}`,
+    ranks: periods.map((_, i) => ((k + i) % 10) + 1),
+  }));
+
+  it("starts the tip at the left edge and ends it at the right edge", () => {
+    expect(rankScene(box, periods, items, 8, 0).tipX).toBeCloseTo(box.PAD.l);
+    expect(rankScene(box, periods, items, 8, 23).tipX).toBeCloseTo(box.VW - box.PAD.r);
+  });
+
+  it("never labels two tips closer than one rank apart", () => {
+    for (let p = 0; p <= 23; p += 0.25) {
+      const labelled = rankScene(box, periods, items, 8, p)
+        .tips.filter((t) => t.label)
+        .map((t) => t.r)
+        .sort((a, b) => a - b);
+      for (let i = 1; i < labelled.length; i++) {
+        expect(labelled[i]! - labelled[i - 1]!).toBeGreaterThanOrEqual(0.85);
+      }
+    }
+  });
+});

@@ -3,60 +3,27 @@
  *   <RankVelocity>  ranks over time with a sliding camera, avatars riding their line tips
  *   <BarRace>       cumulative bar-chart race: spring-eased rows, avatars riding the bar tips
  */
-import { Maximize2, Minimize2, Pause, Play, RotateCcw } from "lucide-react";
+import { Download, Loader2, Maximize2, Minimize2, Pause, Play, RotateCcw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import { Cover, Empty } from "@/components/kit";
 import { imgSrc, type AnyRow } from "@/lib/api";
 import { fmt } from "@/lib/format";
-import { buildSeries, gridTicks, smoothDamp, standings } from "@/lib/race";
+import { barRaceVideo, rankRaceVideo } from "@/lib/race-video";
+import { PALETTE, RANK_SECONDS, periodLabel, rankScene } from "@/lib/rank-scene";
+import { usePeriod } from "@/lib/session";
+import { VideoUnsupportedError, downloadBlob } from "@/lib/video";
+import {
+  BAR_SECONDS,
+  RACE_COLORS,
+  buildSeries,
+  gridTicks,
+  standings,
+  stepSlots,
+  targetSlots,
+} from "@/lib/race";
 import { cn } from "@/lib/utils";
-
-export const PALETTE = [
-  "oklch(0.78 0.19 150)",
-  "oklch(0.76 0.14 210)",
-  "oklch(0.83 0.16 85)",
-  "oklch(0.72 0.2 350)",
-  "oklch(0.7 0.17 285)",
-  "oklch(0.75 0.16 40)",
-  "oklch(0.8 0.15 125)",
-  "oklch(0.72 0.15 250)",
-  "oklch(0.78 0.13 180)",
-  "oklch(0.74 0.18 15)",
-];
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTHS_LONG = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-function periodParts(p: string | undefined) {
-  if (!p) return { y: 0, m: 0, d: 1 };
-  const [y, m, d] = p.split("-").map(Number);
-  return { y: y!, m: (m ?? 1) - 1, d: d ?? 1 };
-}
-
-export function periodLabel(p: string | undefined, gran: string) {
-  if (!p) return "";
-  const { y, m, d } = periodParts(p);
-  return gran === "week" ? `Week of ${MONTHS[m]} ${d}, ${y}` : `${MONTHS_LONG[m]} ${y}`;
-}
-
-const smooth = (f: number) => (1 - Math.cos(f * Math.PI)) / 2;
-/** Hold the current rank for the first part of a step, then glide: less time spent crossing. */
-const HOLD = 0.35;
-const holdThenGlide = (f: number) => smooth(Math.min(1, Math.max(0, (f - HOLD) / (1 - HOLD))));
 
 /* ------------------------------------------------------------------ timeline engine */
 
@@ -202,6 +169,7 @@ function Controls({
   startLabel,
   endLabel,
   extra,
+  after,
   speeds = [0.5, 1, 2, 4],
 }: {
   tl: Timeline;
@@ -213,6 +181,8 @@ function Controls({
   startLabel: string;
   endLabel: string;
   extra?: ReactNode;
+  /** Rendered after the playback buttons (e.g. the video download). */
+  after?: ReactNode;
   speeds?: number[];
 }) {
   return (
@@ -263,6 +233,7 @@ function Controls({
           >
             {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
           </button>
+          {after}
         </div>
       </div>
       <div className="mt-3 flex items-center gap-3 text-[11px] font-semibold text-muted-foreground">
@@ -283,9 +254,78 @@ function Controls({
   );
 }
 
-/* ================================================================== RANK VELOCITY */
+/* ------------------------------------------------------------------ video export */
 
-const FOCUS = 0.7;
+type MakeVideo = (
+  onProgress: (f: number) => void,
+  signal: AbortSignal,
+) => Promise<{ blob: Blob; ext: string }>;
+
+/** Renders the animation to a video file and downloads it; click again to cancel. */
+function VideoButton({ make, filename }: { make: MakeVideo; filename: string }) {
+  const [progress, setProgress] = useState<number | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const run = async () => {
+    if (abort.current) {
+      abort.current.abort();
+      return;
+    }
+    const ctl = new AbortController();
+    abort.current = ctl;
+    setProgress(0);
+    try {
+      const { blob, ext } = await make(setProgress, ctl.signal);
+      downloadBlob(blob, `${filename}.${ext}`);
+      toast.success("Video downloaded. Ready to share!");
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+      toast.error(
+        e instanceof VideoUnsupportedError
+          ? "This browser can't create videos. Try a recent Chrome, Edge or Safari."
+          : "Couldn't create the video.",
+      );
+    } finally {
+      abort.current = null;
+      setProgress(null);
+    }
+  };
+
+  const busy = progress != null;
+  return (
+    <button
+      onClick={run}
+      className={cn(
+        "flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition",
+        busy ? "bg-primary/15 text-primary" : "bg-secondary hover:text-primary",
+      )}
+      aria-label={busy ? "Cancel video" : "Download video"}
+      title={busy ? "Cancel" : "Download as a video to share"}
+    >
+      {busy ? (
+        <>
+          <Loader2 className="size-4 animate-spin" />
+          <span className="tabular-nums">{Math.round(progress * 100)}%</span>
+          <X className="size-3.5 opacity-70" />
+        </>
+      ) : (
+        <>
+          <Download className="size-4" />
+          Video
+        </>
+      )}
+    </button>
+  );
+}
+
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/* ================================================================== RANK VELOCITY */
 
 /** Track an element's width so the SVG can use real pixels (text stays readable at any size). */
 function useWidth<T extends HTMLElement>() {
@@ -309,8 +349,6 @@ function layout(width: number) {
     VW,
     VH,
     PAD,
-    CW: VW - PAD.l - PAD.r,
-    CH: VH - PAD.t - PAD.b,
     WINDOW: compact ? 5 : 10,
     compact,
   };
@@ -330,10 +368,11 @@ export function RankVelocity({
   kind: string;
 }) {
   const n = periods.length;
-  const tl = useTimeline(n, granularity === "week" ? 0.55 : 0.75, 0);
+  const tl = useTimeline(n, granularity === "week" ? RANK_SECONDS.week : RANK_SECONDS.month, 0);
   const fs = useFullscreen();
   const box = useWidth<HTMLDivElement>();
-  const { VW, VH, PAD, CW, CH, WINDOW, compact } = layout(box.w);
+  const { VW, VH, PAD, WINDOW, compact } = layout(box.w);
+  const { label: periodName } = usePeriod();
   const colors = useMemo(
     () => new Map(items.map((it, i) => [it.k, PALETTE[i % PALETTE.length]!])),
     [items],
@@ -341,89 +380,14 @@ export function RankVelocity({
 
   if (!n || !items.length) return <Empty>Not enough listening in this period to rank.</Empty>;
 
-  const span = Math.min(WINDOW - 1, Math.max(1, n - 1));
-  const focusOffset = span * FOCUS;
-  const max = n - 1;
   const p = tl.progress;
-  const winStart =
-    p <= focusOffset
-      ? 0
-      : p >= max - (span - focusOffset)
-        ? Math.max(0, max - span)
-        : p - focusOffset;
-  const x = (i: number) => PAD.l + ((i - winStart) / span) * CW;
-  const y = (r: number) => PAD.t + ((r - 1) / (slots - 1)) * CH;
-  const rankAt = (ranks: number[], t: number) => {
-    if (t <= 0) return ranks[0]!;
-    if (t >= max) return ranks[max]!;
-    const i = Math.floor(t);
-    return ranks[i]! + (ranks[i + 1]! - ranks[i]!) * holdThenGlide(t - i);
-  };
-
-  const path = (ranks: number[]) => {
-    const from = Math.max(0, Math.floor(winStart) - 1);
-    const pts: { x: number; y: number }[] = [];
-    for (let i = from; i < p; i++) pts.push({ x: x(i), y: y(ranks[i]!) });
-    pts.push({ x: x(p), y: y(rankAt(ranks, p)) });
-    if (pts.length < 2) return "";
-    let d = `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)]!;
-      const p1 = pts[i]!;
-      const p2 = pts[i + 1]!;
-      const p3 = pts[Math.min(pts.length - 1, i + 2)]!;
-      // Keep control points between the segment's endpoints so curves never overshoot #1.
-      const lo = Math.min(p1.y, p2.y);
-      const hi = Math.max(p1.y, p2.y);
-      const c1y = Math.min(hi, Math.max(lo, p1.y + (p2.y - p0.y) / 6));
-      const c2y = Math.min(hi, Math.max(lo, p2.y - (p3.y - p1.y) / 6));
-      d += ` C ${(p1.x + (p2.x - p0.x) / 6).toFixed(1)} ${c1y.toFixed(1)}, ${(p2.x - (p3.x - p1.x) / 6).toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-    }
-    return d;
-  };
-
-  // Which entities have any part of their line on-chart inside the visible window.
-  const from = Math.max(0, Math.floor(winStart) - 1);
-  const to = Math.min(max, Math.ceil(p));
-  const visible = items.filter((it) => {
-    for (let i = from; i <= to; i++) if (it.ranks[i] <= slots) return true;
-    return rankAt(it.ranks, p) <= slots + 0.5;
-  });
-
-  const ticks: { i: number; label: string; year: boolean }[] = [];
-  for (
-    let i = Math.max(0, Math.floor(winStart) - 1);
-    i <= Math.min(max, Math.ceil(winStart + span) + 1);
-    i++
-  ) {
-    const cur = periodParts(periods[i]);
-    const prev = periodParts(periods[i - 1]);
-    const monthStart = i === 0 || cur.m !== prev.m;
-    if (!monthStart) continue;
-    // Phones: label every other month (always keep January) so labels don't collide.
-    if (compact && cur.m % 2 === 1 && cur.m !== 0) continue;
-    ticks.push({
-      i,
-      label: `${MONTHS[cur.m]} '${String(cur.y).slice(2)}`,
-      year: i > 0 && cur.y !== prev.y,
-    });
-  }
-  const tipX = x(p);
-  // Label the best-placed tips first; a tip only gets a name if it doesn't collide with one
-  // already labelled, so reshuffles never pile names on top of each other.
-  const placed: number[] = [];
-  const tips = visible
-    .map((it) => ({ it, r: rankAt(it.ranks, p), label: false }))
-    .filter((t) => t.r <= slots + 0.6)
-    .sort((a, b) => a.r - b.r)
-    .map((t) => {
-      if (placed.every((r) => Math.abs(r - t.r) >= 0.85)) {
-        placed.push(t.r);
-        t.label = true;
-      }
-      return t;
-    })
-    .reverse();
+  const { x, y, path, visible, ticks, tips, tipX, rankAt, CH, max } = rankScene(
+    { VW, VH, PAD, WINDOW, compact },
+    periods,
+    items,
+    slots,
+    p,
+  );
 
   return (
     <div
@@ -442,6 +406,18 @@ export function RankVelocity({
         onFull={fs.toggle}
         startLabel={periods[0]!.slice(0, granularity === "week" ? 10 : 7)}
         endLabel={periods[max]!.slice(0, granularity === "week" ? 10 : 7)}
+        after={
+          <VideoButton
+            filename={`wrappedlab-rank-race-${kind}-${slug(periodName)}`}
+            make={(onProgress, signal) =>
+              rankRaceVideo(
+                { periods, items, kind, granularity, periodName, slots },
+                onProgress,
+                signal,
+              )
+            }
+          />
+        }
       />
       <div ref={box.ref} className="relative w-full" style={{ height: VH }}>
         <svg viewBox={`0 0 ${VW} ${VH}`} className="absolute inset-0 size-full overflow-visible">
@@ -610,23 +586,11 @@ export function RankVelocity({
 
 /* ================================================================== BAR RACE */
 
-// Green shades from the app theme, light enough to read on both backgrounds.
-const RACE_COLORS = [
-  "oklch(0.8 0.2 150)",
-  "oklch(0.72 0.19 150)",
-  "oklch(0.76 0.17 155)",
-  "oklch(0.64 0.18 150)",
-  "oklch(0.7 0.18 146)",
-  "oklch(0.78 0.16 152)",
-  "oklch(0.6 0.16 150)",
-  "oklch(0.74 0.19 148)",
-];
 const LEFT_PAD = 30; // rank-number gutter
 const RIGHT_PAD = 120; // room for the value label
 const AXIS_TOP = 18;
 const GAP = 8;
 const LANE = 44;
-const ROW_SMOOTH_TIME = 0.3; // s — how quickly a row slides to its new rank
 
 /** Cumulative-minutes bar race; the final frame is the leaderboard for the period. */
 export function BarRace({
@@ -642,6 +606,7 @@ export function BarRace({
 }) {
   const n = periods.length;
   const [top, setTop] = useState(10);
+  const { label: periodName } = usePeriod();
   const series = useMemo(() => items.map((it) => buildSeries(it.values as number[])), [items]);
   // Spring state per racer (index-aligned with `items`), mutated every frame.
   // Slots are in lanes; `top` means just below the board, where rows enter and leave.
@@ -656,27 +621,15 @@ export function BarRace({
     motion.current = { items, slot: items.map(() => top), vel: items.map(() => 0), rank: [] };
   }
 
-  const targetSlots = (progress: number) => {
-    const { values, rank } = standings(series, progress, motion.current.rank);
-    motion.current.rank = rank;
-    return { values, target: rank.map((r, i) => ((values[i] ?? 0) > 0 ? Math.min(r, top) : top)) };
-  };
-
   const tl = useTimeline(
     n,
-    granularity === "week" ? 0.5 : 0.8, // seconds per period at 1×
+    granularity === "week" ? BAR_SECONDS.week : BAR_SECONDS.month,
     Math.max(0, n - 1),
     (dt, progress) => {
       const m = motion.current;
-      const { target } = targetSlots(progress);
-      let moving = false;
-      m.slot.forEach((y, i) => {
-        const t = target[i] ?? top;
-        const [ny, nv] = smoothDamp(y, t, m.vel[i] ?? 0, ROW_SMOOTH_TIME, dt);
-        m.slot[i] = ny;
-        m.vel[i] = nv;
-        if (Math.abs(ny - t) > 0.002 || Math.abs(nv) > 0.01) moving = true;
-      });
+      const { values, rank } = standings(series, progress, m.rank);
+      m.rank = rank;
+      const moving = stepSlots(m.slot, m.vel, targetSlots(values, rank, top), dt);
       // The first frame has dt = 0, so keep the loop going until the rows have settled.
       return moving || dt === 0;
     },
@@ -690,27 +643,8 @@ export function BarRace({
       if (src) new Image().src = src;
     }
   }, [items]);
-  const { kick, restart } = tl;
+  const { kick } = tl;
   useEffect(() => kick(), [top, items, kick]);
-
-  // Like a race video, it starts by itself the first time it scrolls into view.
-  const autoplayed = useRef(false);
-  useEffect(() => {
-    const el = boardRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e?.isIntersecting || autoplayed.current) return;
-        autoplayed.current = true;
-        restart();
-        io.disconnect();
-      },
-      { threshold: 0.4 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [boardRef, restart, n]);
 
   const [viewportH, setViewportH] = useState(800);
   useEffect(() => {
@@ -768,6 +702,18 @@ export function BarRace({
               </button>
             ))}
           </div>
+        }
+        after={
+          <VideoButton
+            filename={`wrappedlab-bar-race-${kind}-${slug(periodName)}`}
+            make={(onProgress, signal) =>
+              barRaceVideo(
+                { periods, items, kind, granularity, periodName, top },
+                onProgress,
+                signal,
+              )
+            }
+          />
         }
       />
       <div

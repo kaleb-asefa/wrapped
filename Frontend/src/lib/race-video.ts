@@ -1,0 +1,453 @@
+/**
+ * Canvas versions of the two Explore animations, for the shareable video export.
+ * They reuse the on-page maths (`race.ts`, `rank-scene.ts`), so the video moves exactly
+ * like the page, in a fixed dark, square layout that reads well in any chat app.
+ */
+import type { AnyRow } from "@/lib/api";
+import { hue } from "@/lib/format";
+import {
+  BAR_SECONDS,
+  RACE_COLORS,
+  buildSeries,
+  gridTicks,
+  standings,
+  stepSlots,
+  targetSlots,
+} from "@/lib/race";
+import { PALETTE, RANK_SECONDS, periodLabel, rankScene } from "@/lib/rank-scene";
+import { VIDEO_FPS, VIDEO_SIZE, loadImages, renderVideo } from "@/lib/video";
+
+const S = VIDEO_SIZE;
+const M = 64; // outer margin
+const BOARD_TOP = 300;
+const BOARD_BOTTOM = S - 96;
+const INTRO = 0.6; // s on the first frame before the race starts
+const OUTRO = 3; // s holding the final standings
+
+const C = {
+  bg: "#0b0f0d",
+  fg: "#ffffff",
+  muted: "rgba(255,255,255,0.6)",
+  faint: "rgba(255,255,255,0.09)",
+  primary: "oklch(0.72 0.2 150)",
+  ring: "#121815",
+};
+const SANS = "Figtree, ui-sans-serif, system-ui, sans-serif";
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+
+type Images = Map<string, HTMLImageElement | null>;
+
+export interface RaceVideoInput {
+  periods: string[];
+  items: AnyRow[];
+  kind: string;
+  granularity: string;
+  /** Period picker label, e.g. "All time" or "2024". */
+  periodName: string;
+}
+
+/** Number of frames and the race progress (in periods) shown at each frame. */
+export function timeline(periodCount: number, secondsPerPeriod: number, fps = VIDEO_FPS) {
+  const run = Math.max(0, periodCount - 1) * secondsPerPeriod;
+  const frames = Math.ceil((INTRO + run + OUTRO) * fps);
+  const progressAt = (frame: number) =>
+    Math.min(Math.max(0, periodCount - 1), Math.max(0, (frame / fps - INTRO) / secondsPerPeriod));
+  return { frames, progressAt };
+}
+
+async function prepare(items: AnyRow[]) {
+  await Promise.all(
+    [`800 40px ${SANS}`, `700 24px ${SANS}`, `700 24px ${MONO}`].map((f) =>
+      document.fonts.load(f).catch(() => undefined),
+    ),
+  );
+  return loadImages(items.map((it) => it.image as string | null));
+}
+
+/* ------------------------------------------------------------------ shared drawing */
+
+function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ctx.measureText(text.slice(0, mid) + "…").width <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo ? text.slice(0, lo).trimEnd() + "…" : "";
+}
+
+function background(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, S, S);
+  const g = ctx.createRadialGradient(S * 0.1, 0, 0, S * 0.1, 0, S * 0.9);
+  g.addColorStop(0, "rgba(34,197,94,0.16)");
+  g.addColorStop(1, "rgba(34,197,94,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+}
+
+function header(ctx: CanvasRenderingContext2D, title: string, sub: string, now: string) {
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  ctx.fillStyle = C.primary;
+  ctx.font = `700 22px ${MONO}`;
+  ctx.fillText("WRAPPEDLAB", M, M + 20);
+  ctx.fillStyle = C.fg;
+  ctx.font = `800 52px ${SANS}`;
+  ctx.fillText(fit(ctx, title, S - 2 * M), M, M + 84);
+  ctx.fillStyle = C.muted;
+  ctx.font = `600 26px ${SANS}`;
+  ctx.fillText(fit(ctx, sub, S - 2 * M), M, M + 124);
+  ctx.fillStyle = C.primary;
+  ctx.font = `700 44px ${MONO}`;
+  ctx.fillText(now, M, M + 196);
+}
+
+function progressBar(ctx: CanvasRenderingContext2D, f: number) {
+  const y = S - 44;
+  ctx.fillStyle = C.faint;
+  ctx.beginPath();
+  ctx.roundRect(M, y, S - 2 * M, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = C.primary;
+  ctx.beginPath();
+  ctx.roundRect(M, y, Math.max(6, (S - 2 * M) * f), 6, 3);
+  ctx.fill();
+}
+
+/** Round picture with a coloured ring; falls back to the app's gradient + initial tile. */
+function avatar(
+  ctx: CanvasRenderingContext2D,
+  images: Images,
+  it: AnyRow,
+  cx: number,
+  cy: number,
+  r: number,
+  ring: string,
+  ringW: number,
+) {
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + ringW, 0, Math.PI * 2);
+  ctx.fillStyle = ring;
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  const img = images.get(it.image as string);
+  if (img) {
+    const k = Math.max((2 * r) / img.naturalWidth, (2 * r) / img.naturalHeight);
+    const w = img.naturalWidth * k;
+    const h = img.naturalHeight * k;
+    ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+  } else {
+    const h = hue(String(it.name || "?"));
+    const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    g.addColorStop(0, `oklch(0.62 0.16 ${h})`);
+    g.addColorStop(1, `oklch(0.36 0.11 ${(h + 70) % 360})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.font = `900 ${Math.round(r)}px ${SANS}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      String(it.name || "?")
+        .replace(/^the /i, "")
+        .slice(0, 1)
+        .toUpperCase(),
+      cx,
+      cy + 1,
+    );
+  }
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ bar race */
+
+export async function barRaceVideo(
+  input: RaceVideoInput & { top: number },
+  onProgress?: (f: number) => void,
+  signal?: AbortSignal,
+) {
+  const { periods, items, kind, granularity, periodName, top } = input;
+  const images = await prepare(items);
+  const series = items.map((it) => buildSeries(it.values as number[]));
+  const { frames, progressAt } = timeline(
+    periods.length,
+    granularity === "week" ? BAR_SECONDS.week : BAR_SECONDS.month,
+  );
+  const slot = items.map(() => top);
+  const vel = items.map(() => 0);
+  let rank: number[] = [];
+
+  const LEFT = M + 44; // after the rank gutter
+  const RIGHT_PAD = 210; // room for the value label
+  const lane = (BOARD_BOTTOM - BOARD_TOP - 30) / top;
+  const barH = lane * 0.6;
+  const av = lane * 0.39;
+  const usable = S - M - RIGHT_PAD - LEFT;
+  const nameSize = Math.round(Math.min(28, lane * 0.4));
+  const GAP = 12;
+
+  return renderVideo({
+    frames,
+    onProgress,
+    signal,
+    draw: (ctx, frame) => {
+      const p = progressAt(frame);
+      const st = standings(series, p, rank);
+      rank = st.rank;
+      // Rows spring up from below the board during the intro, like on the page.
+      stepSlots(slot, vel, targetSlots(st.values, rank, top), 1 / VIDEO_FPS);
+      const values = st.values;
+      const axisMax = Math.max(st.leader, 1);
+      const now = periods[Math.min(periods.length - 1, Math.round(p))];
+
+      background(ctx);
+      header(
+        ctx,
+        `My ${kind} race`,
+        `${periodName} · cumulative listening time`,
+        periodLabel(periods[Math.floor(p)], granularity).toUpperCase(),
+      );
+
+      // year watermark
+      ctx.fillStyle = "rgba(34,197,94,0.09)";
+      ctx.font = `800 200px ${MONO}`;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(now?.slice(0, 4) ?? "", S - M, BOARD_BOTTOM - 10);
+
+      // axis
+      const gridTop = BOARD_TOP + 30;
+      ctx.font = `600 18px ${MONO}`;
+      ctx.textBaseline = "alphabetic";
+      ctx.textAlign = "left";
+      ctx.fillStyle = C.muted;
+      ctx.fillText("MINUTES", LEFT, BOARD_TOP + 14);
+      for (const { value, opacity } of gridTicks(axisMax, usable)) {
+        const x = LEFT + (value / axisMax) * usable;
+        ctx.globalAlpha = opacity;
+        ctx.fillStyle = C.faint;
+        ctx.fillRect(x, gridTop, 1.5, top * lane);
+        ctx.fillStyle = C.muted;
+        ctx.textAlign = "center";
+        ctx.fillText(value.toLocaleString(), x, BOARD_TOP + 14);
+      }
+      ctx.globalAlpha = 1;
+
+      // rows, lowest first so leaders paint on top
+      const order = items.map((_, i) => i).sort((a, b) => slot[b]! - slot[a]!);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, gridTop - 4, S, top * lane + 8);
+      ctx.clip();
+      for (const i of order) {
+        const y = slot[i]!;
+        const alpha = Math.max(0, Math.min(1, top - y));
+        if (alpha < 0.01) continue;
+        const it = items[i]!;
+        const value = values[i] ?? 0;
+        const cy = gridTop + y * lane + lane / 2;
+        const barW = Math.max(4, (value / axisMax) * usable);
+        const cx = Math.min(Math.max(LEFT + barW, LEFT + av), S - M - av);
+        ctx.globalAlpha = alpha;
+
+        ctx.fillStyle = C.muted;
+        ctx.font = `700 ${Math.round(nameSize * 0.85)}px ${MONO}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(Math.min(top, Math.round(y) + 1)), LEFT - 14, cy);
+
+        ctx.fillStyle = RACE_COLORS[i % RACE_COLORS.length]!;
+        ctx.beginPath();
+        ctx.roundRect(LEFT, cy - barH / 2, barW, barH, barH / 2);
+        ctx.fill();
+
+        avatar(ctx, images, it, cx, cy, av, C.ring, 3);
+
+        const valueText = `${Math.round(value).toLocaleString()} min`;
+        ctx.font = `700 ${Math.round(nameSize * 0.85)}px ${MONO}`;
+        ctx.textAlign = "left";
+        ctx.fillStyle = C.fg;
+        const vx = cx + av + GAP + 3;
+        ctx.fillText(valueText, vx, cy);
+
+        const label =
+          kind !== "artists" && it.artist ? `${it.name} · ${it.artist}` : String(it.name);
+        const room = cx - av - GAP - LEFT - 12;
+        ctx.font = `700 ${nameSize}px ${SANS}`;
+        if (room >= 150) {
+          ctx.textAlign = "right";
+          ctx.shadowColor = "rgba(0,0,0,0.6)";
+          ctx.shadowBlur = 6;
+          ctx.fillText(fit(ctx, label, room), cx - av - GAP, cy);
+          ctx.shadowBlur = 0;
+        } else {
+          // Bar too short for the name: put it after the value instead.
+          const nx = vx + ctx.measureText(valueText).width + 16;
+          ctx.fillStyle = C.muted;
+          ctx.font = `600 ${nameSize}px ${SANS}`;
+          ctx.fillText(fit(ctx, label, S - M - nx), nx, cy);
+        }
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      progressBar(ctx, periods.length > 1 ? p / (periods.length - 1) : 1);
+    },
+  });
+}
+
+/* ------------------------------------------------------------------ rank velocity */
+
+export async function rankRaceVideo(
+  input: RaceVideoInput & { slots: number },
+  onProgress?: (f: number) => void,
+  signal?: AbortSignal,
+) {
+  const { periods, items, kind, granularity, periodName, slots } = input;
+  const images = await prepare(items);
+  const { frames, progressAt } = timeline(
+    periods.length,
+    granularity === "week" ? RANK_SECONDS.week : RANK_SECONDS.month,
+  );
+  const colors = new Map(items.map((it, i) => [it.k, PALETTE[i % PALETTE.length]!]));
+  const box = {
+    VW: S - 2 * M,
+    VH: BOARD_BOTTOM - BOARD_TOP,
+    PAD: { l: 56, r: 280, t: 30, b: 56 },
+    WINDOW: 10,
+    compact: true, // label every other month: full-size labels would collide at 1080 px
+  };
+
+  return renderVideo({
+    frames,
+    onProgress,
+    signal,
+    draw: (ctx, frame) => {
+      const p = progressAt(frame);
+      const sc = rankScene(box, periods, items, slots, p);
+      const { PAD, VW, VH } = box;
+      background(ctx);
+      header(
+        ctx,
+        `My top ${slots} ${kind} over time`,
+        `${periodName} · ${granularity === "week" ? "rolling 3-week" : "rolling 3-month"} rank`,
+        periodLabel(periods[Math.min(sc.max, Math.round(p))], granularity).toUpperCase(),
+      );
+      ctx.save();
+      ctx.translate(M, BOARD_TOP);
+
+      for (let r = 1; r <= slots; r++) {
+        const y = sc.y(r);
+        ctx.strokeStyle = r === 1 ? "rgba(34,197,94,0.45)" : "rgba(255,255,255,0.12)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash(r === 1 ? [] : [6, 9]);
+        ctx.beginPath();
+        ctx.moveTo(PAD.l, y);
+        ctx.lineTo(VW - PAD.r + 30, y);
+        ctx.stroke();
+        ctx.fillStyle = r === 1 ? C.primary : C.muted;
+        ctx.font = `700 20px ${MONO}`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`#${r}`, PAD.l - 16, y);
+      }
+      ctx.setLineDash([]);
+
+      for (const t of sc.ticks) {
+        const tx = sc.x(t.i);
+        if (tx < PAD.l - 20 || tx > VW - PAD.r + 20) continue;
+        ctx.strokeStyle = t.year ? "rgba(34,197,94,0.4)" : "rgba(255,255,255,0.08)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(tx, PAD.t - 12);
+        ctx.lineTo(tx, VH - PAD.b + 8);
+        ctx.stroke();
+        ctx.fillStyle = t.year ? C.primary : C.muted;
+        ctx.font = `700 18px ${MONO}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(t.label, tx, VH - PAD.b + 36);
+      }
+
+      ctx.strokeStyle = "rgba(255,255,255,0.15)";
+      ctx.beginPath();
+      ctx.moveTo(sc.tipX, PAD.t - 16);
+      ctx.lineTo(sc.tipX, VH - PAD.b + 8);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(PAD.l - 6, PAD.t - 20, sc.tipX - PAD.l + 8, sc.CH + 40);
+      ctx.clip();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const it of sc.visible) {
+        const d = sc.path(it.ranks);
+        if (!d) continue;
+        const lead = Math.round(sc.rankAt(it.ranks, p)) === 1;
+        const color = colors.get(it.k)!;
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = lead ? 1 : 0.85;
+        ctx.lineWidth = lead ? 7 : 4.5;
+        ctx.shadowColor = lead ? color : "transparent";
+        ctx.shadowBlur = lead ? 16 : 0;
+        ctx.stroke(new Path2D(d));
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+
+      for (const { it, r, label } of sc.tips) {
+        const rank = Math.max(1, Math.round(r));
+        const alpha = Math.max(0, Math.min(1, slots + 0.6 - r)) * (label ? 1 : 0.55);
+        if (alpha < 0.01) continue;
+        const color = colors.get(it.k)!;
+        const rad = label ? 30 : 23;
+        const cx = sc.tipX;
+        const cy = sc.y(r);
+        ctx.globalAlpha = alpha;
+        avatar(ctx, images, it, cx, cy, rad, color, 3);
+
+        const badge = `#${rank}`;
+        ctx.font = `700 15px ${MONO}`;
+        const bw = ctx.measureText(badge).width + 12;
+        const bx = cx + rad - bw / 2 + 4;
+        const by = cy + rad - 6;
+        ctx.fillStyle = C.bg;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(bx - bw / 2, by - 11, bw, 22, 11);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = rank === 1 ? C.primary : C.fg;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badge, bx, by + 1);
+
+        if (label) {
+          const tx = cx + rad + 18;
+          const room = S - 2 * M - tx;
+          ctx.textAlign = "left";
+          ctx.fillStyle = C.fg;
+          ctx.font = `700 24px ${SANS}`;
+          const sub = kind !== "artists" && it.artist ? String(it.artist) : "";
+          ctx.fillText(fit(ctx, String(it.name), room), tx, sub ? cy - 12 : cy);
+          if (sub) {
+            ctx.fillStyle = C.muted;
+            ctx.font = `600 19px ${SANS}`;
+            ctx.fillText(fit(ctx, sub, room), tx, cy + 15);
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      progressBar(ctx, periods.length > 1 ? p / (periods.length - 1) : 1);
+    },
+  });
+}
