@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AppShell, PageTitle } from "@/components/app-shell";
@@ -66,29 +67,61 @@ function useScrollSpy(ids: readonly string[]) {
   return active;
 }
 
+const SIDEBAR_KEY = "wrappedlab_explore_chapters";
+
 function Explore() {
   const { label, period } = usePeriod();
   const active = useScrollSpy(CHAPTERS.map((c) => c[0]));
+  // Remembered per browser: people who prefer the full-width view keep it.
+  const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== "closed");
+  const toggle = () => {
+    setOpen(!open);
+    localStorage.setItem(SIDEBAR_KEY, open ? "closed" : "open");
+  };
   return (
-    <div className="grid gap-8 xl:grid-cols-[190px_minmax(0,1fr)] 2xl:gap-14">
+    <div
+      className={cn(
+        "grid gap-8 transition-[grid-template-columns] duration-300 ease-out 2xl:gap-14",
+        open ? "xl:grid-cols-[190px_minmax(0,1fr)]" : "xl:grid-cols-[40px_minmax(0,1fr)]",
+      )}
+    >
       <aside className="hidden xl:block">
-        <nav className="sticky top-24 -ml-2 space-y-0.5">
-          <div className="mb-3 text-xs font-bold tracking-widest text-muted-foreground uppercase">
-            Chapters
+        <nav className="sticky top-24 -ml-2 space-y-0.5 overflow-hidden">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span
+              className={cn(
+                "pl-1 text-xs font-bold tracking-widest whitespace-nowrap text-muted-foreground uppercase transition-opacity",
+                !open && "pointer-events-none w-0 opacity-0",
+              )}
+            >
+              Chapters
+            </span>
+            <button
+              onClick={toggle}
+              className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground transition hover:bg-primary/15 hover:text-primary"
+              aria-label={open ? "Hide chapters" : "Show chapters"}
+              aria-expanded={open}
+              title={open ? "Hide chapters" : "Show chapters"}
+            >
+              {open ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+            </button>
           </div>
           {CHAPTERS.map(([id, t], i) => (
             <a
               key={id}
               href={`#${id}`}
+              title={open ? undefined : t}
+              aria-label={t}
               className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition",
+                "flex items-center gap-3 rounded-xl py-2 text-sm font-semibold whitespace-nowrap transition",
+                open ? "px-3" : "justify-center px-0",
                 active === id
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
               <span className="font-mono text-[10px]">{String(i + 1).padStart(2, "0")}</span>
-              {t}
+              {open && t}
             </a>
           ))}
         </nav>
