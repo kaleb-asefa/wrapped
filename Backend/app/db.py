@@ -193,6 +193,16 @@ def parse_period(key: str | None, first: date | None, last: date | None) -> Peri
 
 # --------------------------------------------------------------------------- query context
 
+# Spotify exports can spell one artist several ways (e.g. "GIVĒON" and "Giveon"); plays
+# whose artist names only differ by case/accents/spacing are merged under the spelling
+# used most, so every query sees a single artist.
+def fold_sql(expr: str) -> str:
+    return f"lower(strip_accents(trim(regexp_replace({expr}, '\\s+', ' ', 'g'))))"
+
+
+ARTIST_FOLD = fold_sql("artist")
+
+
 PLAY_COLUMNS = """
     *,
     coalesce(track_id, lower(artist) || '::' || lower(track)) AS tkey,
@@ -250,8 +260,21 @@ def session_ctx(sid: str, period_key: str | None = None) -> Iterator[Ctx]:
         first, last = data_bounds(cur, sid)
         period = parse_period(period_key, first, last)
         cur.execute(
-            f"CREATE OR REPLACE TEMP TABLE pa AS SELECT {PLAY_COLUMNS} FROM plays "
-            "WHERE sid = ? AND kind = 'track' AND track IS NOT NULL ORDER BY ts",
+            f"""
+            CREATE OR REPLACE TEMP TABLE pa AS
+            WITH raw AS (
+                SELECT *, {ARTIST_FOLD} AS fold FROM plays
+                WHERE sid = ? AND kind = 'track' AND track IS NOT NULL
+            ),
+            canon AS (  -- most-played spelling of each artist
+                SELECT fold, arg_max(artist, n) AS name
+                FROM (SELECT fold, artist, count(*) AS n FROM raw GROUP BY ALL) GROUP BY fold
+            )
+            SELECT {PLAY_COLUMNS}
+            FROM (SELECT raw.* EXCLUDE (fold) REPLACE (coalesce(canon.name, raw.artist) AS artist)
+                  FROM raw LEFT JOIN canon USING (fold))
+            ORDER BY ts
+            """,
             [sid],
         )
         ctx = Ctx(cur, sid, period, first, last)

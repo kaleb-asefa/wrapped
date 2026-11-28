@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..db import Ctx
+from ..db import Ctx, fold_sql
 from . import explore
 from .common import (
     ensure_meta_view,
@@ -91,10 +91,12 @@ def wrapped(ctx: Ctx) -> dict[str, Any]:
 
 def entity(ctx: Ctx, kind: str, ident: str) -> dict[str, Any] | None:
     if kind == "artist":
-        cond, params = "artist_key = lower(?)", [ident]
+        # match any spelling of the artist (links may carry a variant like "Giveon")
+        cond, params = f"{fold_sql('artist')} = {fold_sql('?')}", [ident]
     elif kind == "album":
         artist, _, album = ident.partition("::")
-        cond, params = "akey = lower(?) || '::' || lower(?)", [artist, album]
+        cond = f"{fold_sql('artist')} = {fold_sql('?')} AND lower(coalesce(album, '')) = lower(?)"
+        params = [artist, album]
     else:
         cond, params = "tkey = ?", [ident]
     plural = kind + "s"

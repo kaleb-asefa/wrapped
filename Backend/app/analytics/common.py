@@ -13,8 +13,12 @@ def img_track(track_id: str | None, artist: str | None, name: str | None) -> str
     return "/api/img/track?" + urlencode(q)
 
 
+# Bump when the artist/album image lookup changes, so browsers drop cached redirects.
+IMG_VERSION = "2"
+
+
 def img_artist(name: str | None) -> str | None:
-    return "/api/img/artist?" + urlencode({"name": name}) if name else None
+    return "/api/img/artist?" + urlencode({"name": name, "v": IMG_VERSION}) if name else None
 
 
 def img_album(artist: str | None, album: str | None, track_id: str | None = None) -> str | None:
@@ -23,6 +27,7 @@ def img_album(artist: str | None, album: str | None, track_id: str | None = None
     q = {"artist": artist, "album": album}
     if track_id:
         q["id"] = track_id
+    q["v"] = IMG_VERSION
     return "/api/img/album?" + urlencode(q)
 
 

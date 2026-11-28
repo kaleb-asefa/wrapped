@@ -60,6 +60,22 @@ LIMITS = {
 }
 
 
+async def get_text(source: str, url: str, retries: int = 1) -> str | None:
+    """GET an HTML page (used for Spotify's public pages, which carry OpenGraph tags)."""
+    for attempt in range(retries + 1):
+        await LIMITS[source].wait()
+        try:
+            r = await client().get(url, headers={"Accept": "text/html"})
+            if r.status_code == 429 or r.status_code >= 500:
+                await asyncio.sleep(float(r.headers.get("retry-after", 1 + attempt * 2)))
+                continue
+            return r.text if r.status_code == 200 else None
+        except httpx.HTTPError as e:
+            log.debug("request failed %s %s: %s", source, url, e)
+            await asyncio.sleep(0.5 + attempt)
+    return None
+
+
 async def get_json(source: str, url: str, params: dict[str, Any] | None = None, retries: int = 2) -> Any:
     for attempt in range(retries + 1):
         await LIMITS[source].wait()

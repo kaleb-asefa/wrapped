@@ -8,11 +8,13 @@ was found, letting the UI fall back to a generated gradient tile.
 from __future__ import annotations
 
 import asyncio
+import html
+import re
 from datetime import datetime, timedelta
 
 from . import db
-from .enrich import SPOTIFY_ID
-from .net import get_json
+from .enrich import SPOTIFY_ID, fold
+from .net import get_json, get_text
 
 MISS_RETRY = timedelta(days=3)
 _mem: dict[str, str] = {}
@@ -59,6 +61,59 @@ def _meta_image(sql: str, param: str) -> str | None:
         cur.close()
 
 
+def _played_track_id(artist: str, album: str | None = None) -> str | None:
+    """Most-played Spotify track id for an artist (optionally within one album).
+
+    Names in the export come straight from Spotify, so a track the user actually
+    played pins down the exact artist / album, unlike a name search.
+    """
+    sql = (
+        "SELECT track_id FROM plays WHERE kind = 'track' AND length(track_id) = 22 "
+        "AND lower(strip_accents(artist)) = lower(strip_accents(?))"
+    )
+    params = [artist]
+    if album is not None:
+        sql += " AND lower(album) = lower(?)"
+        params.append(album)
+    cur = db.cursor()
+    try:
+        row = cur.execute(sql + " GROUP BY 1 ORDER BY count(*) DESC LIMIT 1", params).fetchone()
+        return row[0] if row else None
+    finally:
+        cur.close()
+
+
+_META = re.compile(r'<meta\s+(?:name|property)="([^"]+)"\s+content="([^"]*)"')
+
+
+def _og(page: str | None) -> list[tuple[str, str]]:
+    return [(k, html.unescape(v)) for k, v in _META.findall(page or "")]
+
+
+async def _spotify_cover(track_id: str) -> str | None:
+    if not SPOTIFY_ID.match(track_id):
+        return None
+    data = await get_json("spotify", "https://open.spotify.com/oembed", {"url": f"spotify:track:{track_id}"})
+    return (data or {}).get("thumbnail_url") or None
+
+
+async def _spotify_artist_photo(track_id: str, name: str) -> str | None:
+    """Spotify artist id via the track page's music:musician tags, then that artist's og:image."""
+    if not SPOTIFY_ID.match(track_id):
+        return None
+    tags = _og(await get_text("spotify", f"https://open.spotify.com/track/{track_id}"))
+    ids = [v.rsplit("/", 1)[-1] for k, v in tags if k == "music:musician"]
+    desc = next((v for k, v in tags if k == "music:musician_description"), "")
+    if not ids:
+        return None
+    names = [n.strip() for n in desc.split(",")]
+    artist_id = ids[0]
+    if len(names) == len(ids):
+        artist_id = next((i for i, n in zip(ids, names, strict=True) if fold(n) == fold(name)), ids[0])
+    tags = _og(await get_text("spotify", f"https://open.spotify.com/artist/{artist_id}"))
+    return next((v for k, v in tags if k == "og:image" and v), None)
+
+
 async def _resolve(key: str, fetch) -> str | None:
     hit = await asyncio.to_thread(_cached, key)
     if hit is not None:
@@ -79,15 +134,19 @@ async def _resolve(key: str, fetch) -> str | None:
         _inflight.pop(key, None)
 
 
-async def _deezer_first(path: str, q: str, field: str) -> str | None:
-    data = await get_json("deezer", f"https://api.deezer.com/search/{path}", {"q": q, "limit": 1})
-    hit = ((data or {}).get("data") or [None])[0]
-    if not hit:
-        return None
-    if path == "track":
-        return (hit.get("album") or {}).get(field)
-    url = hit.get(field)
-    return url if url and "/artist//" not in url and "/cover//" not in url else None
+async def _deezer_search(path: str, q: str, field: str, artist: str | None, title: str | None) -> str | None:
+    """First Deezer search hit whose artist (and title) actually match — the search is
+    fuzzy and happily returns unrelated results, so an unchecked first hit is often wrong."""
+    data = await get_json("deezer", f"https://api.deezer.com/search/{path}", {"q": q, "limit": 10})
+    for hit in (data or {}).get("data") or []:
+        if artist and fold((hit.get("artist") or {}).get("name")) != fold(artist):
+            continue
+        if title and fold(hit.get("title")) != fold(title):
+            continue
+        url = (hit.get("album") or {}).get(field) if path == "track" else hit.get(field)
+        if url and "/artist//" not in url and "/cover//" not in url:
+            return url
+    return None
 
 
 async def track_image(track_id: str | None, artist: str | None, name: str | None) -> str | None:
@@ -100,31 +159,34 @@ async def track_image(track_id: str | None, artist: str | None, name: str | None
             )
             if meta:
                 return meta
-            if SPOTIFY_ID.match(track_id):
-                data = await get_json(
-                    "spotify", "https://open.spotify.com/oembed", {"url": f"spotify:track:{track_id}"}
-                )
-                if data and data.get("thumbnail_url"):
-                    return data["thumbnail_url"]
+            url = await _spotify_cover(track_id)
+            if url:
+                return url
         if artist and name:
-            return await _deezer_first("track", f'artist:"{artist}" track:"{name}"', "cover_big")
+            return await _deezer_search("track", f'artist:"{artist}" track:"{name}"', "cover_big", artist, None)
         return None
 
     return await _resolve(key, fetch)
 
 
+# Cache keys carry a version so images resolved by older, less exact lookups are re-fetched.
 async def artist_image(name: str) -> str | None:
-    key = f"a:{name.lower()}"
+    key = f"a2:{fold(name)}"
 
     async def fetch():
+        track_id = await asyncio.to_thread(_played_track_id, name)
+        if track_id:
+            url = await _spotify_artist_photo(track_id, name)
+            if url:
+                return url
         meta = await asyncio.to_thread(
             _meta_image, "SELECT image FROM artist_meta WHERE artist = ?", name.lower()
         )
         if meta:
             return meta
-        data = await get_json("deezer", "https://api.deezer.com/search/artist", {"q": name, "limit": 3})
+        data = await get_json("deezer", "https://api.deezer.com/search/artist", {"q": name, "limit": 5})
         for a in (data or {}).get("data", []) or []:
-            if a.get("name", "").lower() == name.lower():
+            if fold(a.get("name")) == fold(name):
                 pic = a.get("picture_big")
                 return pic if pic and "/artist//" not in pic else None
         return None
@@ -133,14 +195,20 @@ async def artist_image(name: str) -> str | None:
 
 
 async def album_image(artist: str, album: str, track_id: str | None = None) -> str | None:
-    key = f"al:{artist.lower()}::{album.lower()}"
+    key = f"al2:{fold(artist)}::{album.lower()}"
 
     async def fetch():
-        url = await _deezer_first("album", f'artist:"{artist}" album:"{album}"', "cover_big")
+        # The cover of a track the user played from this album is the album cover.
+        tid = await asyncio.to_thread(_played_track_id, artist, album) or track_id
+        if tid:
+            url = await _spotify_cover(tid)
+            if url:
+                return url
+        url = await _deezer_search("album", f'artist:"{artist}" album:"{album}"', "cover_big", artist, album)
         if url:
             return url
-        if track_id:
-            return await track_image(track_id, None, None)
+        if tid:
+            return await track_image(tid, None, None)
         return None
 
     return await _resolve(key, fetch)

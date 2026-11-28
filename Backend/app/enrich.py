@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import unicodedata
 from typing import Any
 
 from . import db
@@ -25,6 +26,13 @@ STATUS: dict[str, dict[str, Any]] = {}
 _TASKS: dict[str, asyncio.Task] = {}
 
 SPOTIFY_ID = re.compile(r"^[A-Za-z0-9]{22}$")
+
+
+def fold(name: str | None) -> str:
+    """Accent/case-insensitive form of a name, so 'GIVĒON' and 'Giveon' compare equal."""
+    s = unicodedata.normalize("NFKD", name or "")
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(s.casefold().split())
 
 TAG_BLACKLIST = {
     "seen live",
@@ -315,8 +323,11 @@ async def _release_one(row: tuple, st: dict) -> None:
         data = await get_json("deezer", f"https://api.deezer.com/track/isrc:{isrc}")
     if not data or not data.get("id"):
         q = f'artist:"{artist}" track:"{track}"'
-        found = await get_json("deezer", "https://api.deezer.com/search/track", {"q": q, "limit": 1})
-        hit = ((found or {}).get("data") or [None])[0]
+        found = await get_json("deezer", "https://api.deezer.com/search/track", {"q": q, "limit": 5})
+        hit = next(
+            (h for h in (found or {}).get("data") or [] if fold((h.get("artist") or {}).get("name")) == fold(artist)),
+            None,
+        )
         if hit:
             data = await get_json("deezer", f"https://api.deezer.com/track/{hit['id']}")
     out: dict[str, Any] = {}
@@ -360,7 +371,7 @@ async def _artist_one(name: str) -> None:
         return
     image = fans = None
     for a in (dz or {}).get("data", []) or []:
-        if a.get("name", "").lower() == name.lower():
+        if fold(a.get("name")) == fold(name):
             pic = a.get("picture_big") or ""
             image = pic if pic and "/artist//" not in pic else None
             fans = a.get("nb_fan")
@@ -368,7 +379,7 @@ async def _artist_one(name: str) -> None:
     genres: list[str] = []
     country = None
     for a in (mb or {}).get("artists", []) or []:
-        if a.get("name", "").lower() == name.lower() or int(a.get("score", 0)) >= 98:
+        if fold(a.get("name")) == fold(name) or int(a.get("score", 0)) >= 98:
             genres = _clean_tags(a.get("tags") or [])
             country = a.get("country")
             break
