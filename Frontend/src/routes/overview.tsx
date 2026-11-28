@@ -9,7 +9,6 @@ import {
   Lightbulb,
   Mic2,
   Music2,
-  Podcast,
   SkipForward,
   Tags,
   ThumbsDown,
@@ -77,7 +76,6 @@ function Overview() {
   // Below-the-fold sections load only when scrolled near.
   const artists = useLazyApi<{ items: Entity[] }>("/api/top/artists", { period, limit: 5 });
   const tracks = useLazyApi<{ items: Entity[] }>("/api/top/tracks", { period, limit: 5 });
-  const pods = useLazyApi<{ totals: AnyRow; shows: AnyRow[] }>("/api/podcasts", { period });
 
   if (error) return <ErrorBlock error={error} />;
   if (isLoading || !data) return <SkeletonGrid n={8} />;
@@ -310,32 +308,6 @@ function Overview() {
         <QuickList title="Top tracks" kind="tracks" items={tracks.data?.items} />
       </div>
       <div ref={tracks.ref} />
-      <div ref={pods.ref} />
-
-      {pods.data && pods.data.totals.plays > 0 && (
-        <Panel
-          title="Podcasts & audiobooks"
-          icon={<Podcast className="size-4" />}
-          sub={`${hours(pods.data.totals.minutes)} hours across ${pods.data.totals.shows} shows`}
-        >
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {pods.data.shows.slice(0, 6).map((s) => (
-              <div
-                key={s.name}
-                className="flex items-center gap-3 rounded-2xl bg-background/40 p-3"
-              >
-                <Cover name={s.name} className="size-10" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold">{s.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {fmt(s.episodes)} episodes · {duration(s.minutes)}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      )}
     </div>
   );
 }

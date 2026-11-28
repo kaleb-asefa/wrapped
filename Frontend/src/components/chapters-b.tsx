@@ -6,9 +6,7 @@ import {
   Compass,
   Disc3,
   Flag,
-  Globe2,
   Hourglass,
-  Laptop,
   Milestone,
   MousePointerClick,
   Music4,
@@ -31,8 +29,6 @@ import {
   Cell,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -54,7 +50,7 @@ import {
 } from "@/components/kit";
 import { axis, C, SERIES, tip } from "@/components/viz";
 import type { AnyRow } from "@/lib/api";
-import { countryName, date, dateTime, duration, flag, fmt, monthLabel, pct } from "@/lib/format";
+import { date, dateTime, duration, fmt, monthLabel, pct } from "@/lib/format";
 
 const tr = (t: AnyRow) => ({ ...t, id: t.k ?? t.id });
 
@@ -159,69 +155,6 @@ export function BehaviorChapter() {
               <p className="mt-3 text-xs text-muted-foreground">
                 Completion rate {pct(d.completion_rate)}
               </p>
-            </Panel>
-            <Panel title="Devices" icon={<Laptop className="size-4" />}>
-              <div className="flex items-center gap-4">
-                <div className="size-36 shrink-0">
-                  <ResponsiveContainer>
-                    <PieChart>
-                      <Pie
-                        data={d.platforms}
-                        dataKey="minutes"
-                        nameKey="name"
-                        innerRadius="60%"
-                        outerRadius="100%"
-                        paddingAngle={2}
-                        stroke="none"
-                      >
-                        {d.platforms.map((_: AnyRow, i: number) => (
-                          <Cell key={i} fill={SERIES[i % SERIES.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip {...tip} formatter={(v, n) => [duration(Number(v)), String(n)]} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="flex-1 space-y-1.5 text-sm">
-                  {d.platforms.slice(0, 6).map((p: AnyRow, i: number) => (
-                    <div key={p.name} className="flex items-center gap-2">
-                      <span
-                        className="size-2.5 rounded-full"
-                        style={{ background: SERIES[i % SERIES.length] }}
-                      />
-                      <span className="flex-1 capitalize">{p.name}</span>
-                      <span className="text-xs text-muted-foreground">{duration(p.minutes)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <MiniStat label="Offline" value={pct(d.offline_rate, 1)} />
-                <MiniStat label="Private session" value={`${fmt(d.incognito_plays)} plays`} />
-              </div>
-            </Panel>
-            <Panel
-              title="Where you listened"
-              icon={<Globe2 className="size-4" />}
-              className="lg:col-span-3"
-            >
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {d.countries.slice(0, 8).map((c: AnyRow) => (
-                  <div
-                    key={c.code}
-                    className="flex items-center gap-3 rounded-2xl bg-background/40 p-3"
-                  >
-                    <span className="text-2xl">{flag(c.code)}</span>
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold">{countryName(c.code)}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {duration(c.minutes)} · {date(c.first, { year: "2-digit" })} –{" "}
-                        {date(c.last, { year: "2-digit" })}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
             </Panel>
           </div>
         )}
