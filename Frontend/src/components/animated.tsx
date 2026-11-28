@@ -1,14 +1,15 @@
 /**
  * Animated, frame-by-frame visualisations driven by requestAnimationFrame:
  *   <RankVelocity>  ranks over time with a sliding camera, avatars riding their line tips
- *   <BarRace>       cumulative bar-chart race with eased positions and axis
+ *   <BarRace>       cumulative bar-chart race: spring-eased rows, avatars riding the bar tips
  */
 import { Maximize2, Minimize2, Pause, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Cover, Empty } from "@/components/kit";
-import type { AnyRow } from "@/lib/api";
+import { imgSrc, type AnyRow } from "@/lib/api";
 import { fmt } from "@/lib/format";
+import { buildSeries, gridTicks, smoothDamp, standings } from "@/lib/race";
 import { cn } from "@/lib/utils";
 
 export const PALETTE = [
@@ -609,13 +610,25 @@ export function RankVelocity({
 
 /* ================================================================== BAR RACE */
 
-function niceStep(max: number) {
-  const raw = max / 4;
-  const mag = 10 ** Math.floor(Math.log10(Math.max(raw, 1e-9)));
-  const n = raw / mag;
-  return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
-}
+// Green shades from the app theme, light enough to read on both backgrounds.
+const RACE_COLORS = [
+  "oklch(0.8 0.2 150)",
+  "oklch(0.72 0.19 150)",
+  "oklch(0.76 0.17 155)",
+  "oklch(0.64 0.18 150)",
+  "oklch(0.7 0.18 146)",
+  "oklch(0.78 0.16 152)",
+  "oklch(0.6 0.16 150)",
+  "oklch(0.74 0.19 148)",
+];
+const LEFT_PAD = 30; // rank-number gutter
+const RIGHT_PAD = 120; // room for the value label
+const AXIS_TOP = 18;
+const GAP = 8;
+const LANE = 44;
+const ROW_SMOOTH_TIME = 0.3; // s — how quickly a row slides to its new rank
 
+/** Cumulative-minutes bar race; the final frame is the leaderboard for the period. */
 export function BarRace({
   periods,
   items,
@@ -629,76 +642,96 @@ export function BarRace({
 }) {
   const n = periods.length;
   const [top, setTop] = useState(10);
-  const ROW = 52;
-  // Eased per-entity position/opacity and axis maximum, mutated every frame.
-  const ease = useRef<{ y: Map<string, number>; o: Map<string, number>; axis: number }>({
-    y: new Map(),
-    o: new Map(),
-    axis: 1,
+  const series = useMemo(() => items.map((it) => buildSeries(it.values as number[])), [items]);
+  // Spring state per racer (index-aligned with `items`), mutated every frame.
+  // Slots are in lanes; `top` means just below the board, where rows enter and leave.
+  const motion = useRef({
+    items: null as AnyRow[] | null,
+    slot: [] as number[],
+    vel: [] as number[],
+    rank: [] as number[],
   });
+  // Only a new data set restarts the rows from below; changing `top` just re-springs them.
+  if (motion.current.items !== items) {
+    motion.current = { items, slot: items.map(() => top), vel: items.map(() => 0), rank: [] };
+  }
 
-  const valueAt = useCallback(
-    (vals: number[], t: number) => {
-      if (t <= 0) return vals[0] ?? 0;
-      if (t >= n - 1) return vals[n - 1] ?? 0;
-      const i = Math.floor(t);
-      return vals[i]! + (vals[i + 1]! - vals[i]!) * (t - i);
-    },
-    [n],
-  );
-
-  const targets = (t: number) => {
-    const rows = items.map((it) => ({ it, v: valueAt(it.values, t) })).filter((r) => r.v > 0);
-    rows.sort((a, b) => b.v - a.v);
-    return rows;
+  const targetSlots = (progress: number) => {
+    const { values, rank } = standings(series, progress, motion.current.rank);
+    motion.current.rank = rank;
+    return { values, target: rank.map((r, i) => ((values[i] ?? 0) > 0 ? Math.min(r, top) : top)) };
   };
 
   const tl = useTimeline(
     n,
-    granularity === "week" ? 0.6 : 0.9, // seconds per period at 1x
+    granularity === "week" ? 0.5 : 0.8, // seconds per period at 1×
     Math.max(0, n - 1),
-    (dt, t) => {
-      const rows = targets(t);
-      const e = ease.current;
-      // Frame-rate independent easing: rows glide over ~0.3 s, the axis rescales over ~0.5 s.
-      const k = dt === 0 ? 1 : 1 - Math.exp(-dt / 0.3);
-      const kAxis = dt === 0 ? 1 : 1 - Math.exp(-dt / 0.5);
+    (dt, progress) => {
+      const m = motion.current;
+      const { target } = targetSlots(progress);
       let moving = false;
-      const seen = new Set<string>();
-      rows.forEach((r, rank) => {
-        seen.add(r.it.k);
-        const ty = Math.min(rank, top) * ROW;
-        const to = rank < top ? 1 : 0;
-        const co = e.o.get(r.it.k) ?? 0;
-        // Newcomers (or rows returning after fading out) appear in place instead of
-        // sliding up through the board; only rows already on screen glide.
-        const cy = co < 0.05 ? ty : (e.y.get(r.it.k) ?? ty);
-        const ny = cy + (ty - cy) * k;
-        const no = co + (to - co) * k;
-        e.y.set(r.it.k, ny);
-        e.o.set(r.it.k, no);
-        if (Math.abs(ny - ty) > 0.3 || Math.abs(no - to) > 0.01) moving = true;
+      m.slot.forEach((y, i) => {
+        const t = target[i] ?? top;
+        const [ny, nv] = smoothDamp(y, t, m.vel[i] ?? 0, ROW_SMOOTH_TIME, dt);
+        m.slot[i] = ny;
+        m.vel[i] = nv;
+        if (Math.abs(ny - t) > 0.002 || Math.abs(nv) > 0.01) moving = true;
       });
-      for (const key of e.o.keys()) if (!seen.has(key)) e.o.set(key, 0);
-      const targetAxis = Math.max(1, rows[0]?.v ?? 1);
-      e.axis += (targetAxis - e.axis) * kAxis;
-      if (Math.abs(e.axis - targetAxis) / targetAxis > 0.002) moving = true;
-      return moving;
+      // The first frame has dt = 0, so keep the loop going until the rows have settled.
+      return moving || dt === 0;
     },
-    0.5, // start at 0.5x, the calm default
   );
   const fs = useFullscreen();
-  const { kick } = tl;
-  useEffect(() => kick(), [top, kick]);
+  const { ref: boardRef, w: width } = useWidth<HTMLDivElement>();
+  // Fetch every racer's picture up front so avatars are ready when their row arrives.
+  useEffect(() => {
+    for (const it of items) {
+      const src = imgSrc(it.image as string | null);
+      if (src) new Image().src = src;
+    }
+  }, [items]);
+  const { kick, restart } = tl;
+  useEffect(() => kick(), [top, items, kick]);
+
+  // Like a race video, it starts by itself the first time it scrolls into view.
+  const autoplayed = useRef(false);
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e?.isIntersecting || autoplayed.current) return;
+        autoplayed.current = true;
+        restart();
+        io.disconnect();
+      },
+      { threshold: 0.4 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [boardRef, restart, n]);
+
+  const [viewportH, setViewportH] = useState(800);
+  useEffect(() => {
+    const onResize = () => setViewportH(window.innerHeight);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   if (!n || !items.length) return <Empty>Not enough listening in this period for a race.</Empty>;
 
-  const rows = targets(tl.progress);
-  const e = ease.current;
-  const axis = e.axis;
-  const step = niceStep(axis / 60);
-  const total = rows.reduce((a, r) => a + r.v, 0);
-  const shown = rows.filter((r) => (e.o.get(r.it.k) ?? 0) > 0.01);
+  const { values, leader } = standings(series, tl.progress, motion.current.rank);
+  // Rows grow in fullscreen so the race fills the screen.
+  const lane = fs.full ? Math.max(LANE, Math.floor((viewportH - 260) / top)) : LANE;
+  const barH = Math.round(lane * 0.6);
+  const avatar = Math.round(lane * 0.78);
+  const usable = Math.max(50, width - RIGHT_PAD - LEFT_PAD);
+  const axisMax = Math.max(leader, 1);
+  const ticks = gridTicks(axisMax, usable);
+  const total = values.reduce((a, v) => a + v, 0);
+  const current = periods[Math.min(n - 1, Math.max(0, Math.round(tl.progress)))];
 
   return (
     <div
@@ -709,7 +742,7 @@ export function BarRace({
       )}
     >
       <Controls
-        speeds={[0.25, 0.5, 1, 2]}
+        speeds={[0.5, 1, 2, 4]}
         tl={tl}
         length={n}
         label={periodLabel(periods[Math.min(n - 1, Math.floor(tl.progress))], granularity)}
@@ -738,75 +771,127 @@ export function BarRace({
         }
       />
       <div
-        className="relative mr-16 ml-7"
-        // Clip bars entering/leaving below the board, but keep rank numbers and values visible.
-        style={{ height: top * ROW + 18, clipPath: "inset(0 -5rem 0 -2.5rem)" }}
+        ref={boardRef}
+        className="relative w-full overflow-hidden select-none"
+        style={{ height: top * lane + AXIS_TOP }}
       >
-        {Array.from({ length: Math.floor(axis / 60 / step) + 1 }, (_, i) => i * step).map((h) => (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute right-3 bottom-1 z-0 font-mono leading-none font-extrabold text-primary/10"
+          style={{ fontSize: fs.full ? 120 : 80 }}
+        >
+          {current?.slice(0, 4)}
+        </div>
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-[5]">
           <div
-            key={h}
-            className="absolute top-0 bottom-0 border-l border-dashed border-border"
-            style={{ left: `${((h * 60) / axis) * 100}%` }}
+            className="absolute top-0 font-mono text-[10px] tracking-wider whitespace-nowrap text-muted-foreground/70 uppercase"
+            style={{ left: LEFT_PAD }}
           >
-            <span className="absolute -top-0.5 left-1 font-mono text-[9px] text-muted-foreground">
-              {step < 1 ? `${fmt(h * 60)}m` : `${fmt(h)}h`}
-            </span>
+            minutes
           </div>
-        ))}
-        <div className="absolute inset-x-0 top-4">
-          {shown.map((r) => {
-            const yv = e.y.get(r.it.k) ?? top * ROW;
-            const op = e.o.get(r.it.k) ?? 0;
-            const rank = rows.indexOf(r) + 1;
-            const color = PALETTE[items.indexOf(r.it) % PALETTE.length]!;
-            const w = Math.max(0.5, (r.v / axis) * 100);
+          {ticks.map(({ value, opacity }) => {
+            const x = LEFT_PAD + (value / axisMax) * usable;
             return (
-              <div
-                key={r.it.k}
-                className="absolute inset-x-0 flex items-center"
-                style={{
-                  transform: `translateY(${yv}px)`,
-                  height: ROW - 8,
-                  opacity: op,
-                  zIndex: 200 - rank,
-                }}
-              >
-                <span className="absolute -left-7 w-5 text-right font-mono text-xs font-bold text-muted-foreground tabular-nums">
-                  {rank}
-                </span>
+              <div key={value} style={{ opacity }}>
                 <div
-                  className="relative h-full rounded-xl"
-                  style={{
-                    width: `${w}%`,
-                    minWidth: 44, // room for the avatar on tiny bars
-                    background: `linear-gradient(90deg, color-mix(in oklab, ${color} 50%, transparent), ${color})`,
-                    boxShadow: rank === 1 ? `0 0 26px -6px ${color}` : undefined,
-                  }}
+                  className="absolute w-px bg-border"
+                  style={{ left: x, top: AXIS_TOP, height: top * lane }}
+                />
+                <div
+                  className="absolute top-0 -translate-x-1/2 font-mono text-[10px] whitespace-nowrap text-muted-foreground/70"
+                  style={{ left: x }}
                 >
-                  <div className="absolute top-1/2 left-1 -translate-y-1/2 rounded-full bg-background p-[2px]">
-                    <Cover
-                      src={r.it.image}
-                      name={r.it.name}
-                      round={kind === "artists"}
-                      className="size-8"
-                    />
-                  </div>
+                  {value.toLocaleString()}
                 </div>
-                <div className="pointer-events-none absolute left-12 flex max-w-[calc(100%-3.5rem)] flex-col leading-tight text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]">
-                  <span className="truncate text-sm font-bold">{r.it.name}</span>
-                  {kind !== "artists" && (
-                    <span className="truncate text-[11px] text-white/80">{r.it.artist}</span>
-                  )}
-                </div>
-                <span className="absolute -right-16 w-14 text-right font-mono text-xs font-bold tabular-nums">
-                  {r.v < 60
-                    ? `${fmt(r.v, r.v < 10 ? 1 : 0)} min`
-                    : `${fmt(r.v / 60, r.v < 600 ? 1 : 0)}h`}
-                </span>
               </div>
             );
           })}
         </div>
+        <ol className="relative z-10 size-full">
+          {items.map((it, i) => {
+            const slot = motion.current.slot[i] ?? top;
+            // Fade with position: opaque on the board, gone one lane below it.
+            const opacity = Math.max(0, Math.min(1, top - slot));
+            if (opacity < 0.01) return null;
+            const value = values[i] ?? 0;
+            const barW = Math.max(2, (value / axisMax) * usable);
+            const avatarLeft = Math.min(
+              Math.max(LEFT_PAD + barW - avatar / 2, LEFT_PAD),
+              width - avatar,
+            );
+            // Short bars (small screens, early frames) can't fit the name: it moves next to
+            // the value instead of being cut down to a few letters.
+            const nameInside = avatarLeft - GAP - LEFT_PAD >= 90;
+            return (
+              <li
+                key={it.k}
+                aria-hidden={opacity < 0.5}
+                className="absolute inset-x-0 top-0 will-change-transform"
+                style={{
+                  height: lane,
+                  transform: `translate3d(0, ${(AXIS_TOP + slot * lane).toFixed(2)}px, 0)`,
+                  opacity,
+                  zIndex: Math.round((top - slot) * 10),
+                }}
+              >
+                <div
+                  className="absolute top-0 left-0 flex items-center justify-end font-mono text-xs font-bold text-muted-foreground"
+                  style={{ width: LEFT_PAD - 6, height: lane }}
+                >
+                  {Math.min(top, Math.round(slot) + 1)}
+                </div>
+                <div
+                  className="absolute rounded-full"
+                  style={{
+                    left: LEFT_PAD,
+                    top: (lane - barH) / 2,
+                    height: barH,
+                    width: barW,
+                    background: RACE_COLORS[i % RACE_COLORS.length],
+                    boxShadow: "0 2px 5px rgb(0 0 0 / 0.35)",
+                  }}
+                />
+                {nameInside && (
+                  <div
+                    className="absolute top-0 flex items-center justify-end overflow-hidden pr-1.5 text-[13px] font-bold whitespace-nowrap text-foreground [text-shadow:0_1px_3px_var(--background)]"
+                    style={{
+                      left: LEFT_PAD,
+                      height: lane,
+                      width: Math.max(0, avatarLeft - GAP - LEFT_PAD),
+                    }}
+                  >
+                    {it.name}
+                    {kind !== "artists" && it.artist && (
+                      <span className="font-normal opacity-70">&nbsp;· {it.artist}</span>
+                    )}
+                  </div>
+                )}
+                <div
+                  className="absolute overflow-hidden rounded-full border-2 border-card shadow-md"
+                  style={{
+                    top: (lane - avatar) / 2,
+                    left: avatarLeft,
+                    width: avatar,
+                    height: avatar,
+                  }}
+                >
+                  <Cover src={it.image} name={it.name} round className="size-full" />
+                </div>
+                <div
+                  className="absolute top-0 flex items-center font-mono text-xs font-bold whitespace-nowrap text-foreground tabular-nums"
+                  style={{ left: avatarLeft + avatar + GAP, height: lane }}
+                >
+                  {Math.round(value).toLocaleString()} min
+                  {!nameInside && (
+                    <span className="ml-2 font-sans text-[13px] text-muted-foreground">
+                      {it.name}
+                    </span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       </div>
     </div>
   );
