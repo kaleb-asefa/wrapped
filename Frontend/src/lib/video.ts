@@ -15,7 +15,9 @@ import {
 
 import { imgSrc } from "@/lib/api";
 
-export const VIDEO_SIZE = 1080; // square: plays well in every chat app and feed
+// Full HD widescreen: fills landscape players and screens without black side bars.
+export const VIDEO_W = 1920;
+export const VIDEO_H = 1080;
 export const VIDEO_FPS = 30;
 
 export class VideoUnsupportedError extends Error {}
@@ -28,29 +30,27 @@ export async function renderVideo({
   draw,
   onProgress,
   signal,
-  size = VIDEO_SIZE,
+  width = VIDEO_W,
+  height = VIDEO_H,
   fps = VIDEO_FPS,
 }: {
   frames: number;
   draw: DrawFrame;
   onProgress?: (done: number) => void;
   signal?: AbortSignal;
-  size?: number;
+  width?: number;
+  height?: number;
   fps?: number;
 }): Promise<{ blob: Blob; ext: string }> {
   if (typeof VideoEncoder === "undefined") throw new VideoUnsupportedError();
   // MP4/H.264 is what phones and messengers accept everywhere; WebM is the fallback.
-  const mp4 = await canEncodeVideo("avc", { width: size, height: size });
-  const codec = mp4
-    ? "avc"
-    : (await canEncodeVideo("vp9", { width: size, height: size }))
-      ? "vp9"
-      : null;
+  const mp4 = await canEncodeVideo("avc", { width, height });
+  const codec = mp4 ? "avc" : (await canEncodeVideo("vp9", { width, height })) ? "vp9" : null;
   if (!codec) throw new VideoUnsupportedError();
 
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d")!;
   const output = new Output({
     format: mp4 ? new Mp4OutputFormat({ fastStart: "in-memory" }) : new WebMOutputFormat(),
@@ -94,6 +94,10 @@ export async function loadImages(paths: (string | null | undefined)[], timeoutMs
             if (!out.has(path)) out.set(path, ok ? img : null);
             resolve();
           };
+          // If the proxy falls back to redirecting to the CDN, the image is cross-origin:
+          // with CORS it either stays readable or fails to load, but never taints the canvas
+          // (a tainted canvas makes the encoder reject every frame).
+          img.crossOrigin = "anonymous";
           img.onload = () => done(true);
           img.onerror = () => done(false);
           setTimeout(() => done(false), timeoutMs);

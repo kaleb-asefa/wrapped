@@ -1,7 +1,7 @@
 /**
  * Canvas versions of the two Explore animations, for the shareable video export.
  * They reuse the on-page maths (`race.ts`, `rank-scene.ts`), so the video moves exactly
- * like the page, in a fixed dark, square layout that reads well in any chat app.
+ * like the page, in a fixed dark, widescreen layout that fills landscape players.
  */
 import type { AnyRow } from "@/lib/api";
 import { hue } from "@/lib/format";
@@ -15,12 +15,13 @@ import {
   targetSlots,
 } from "@/lib/race";
 import { PALETTE, RANK_SECONDS, periodLabel, rankScene } from "@/lib/rank-scene";
-import { VIDEO_FPS, VIDEO_SIZE, loadImages, renderVideo } from "@/lib/video";
+import { VIDEO_FPS, VIDEO_H, VIDEO_W, loadImages, renderVideo } from "@/lib/video";
 
-const S = VIDEO_SIZE;
-const M = 64; // outer margin
-const BOARD_TOP = 300;
-const BOARD_BOTTOM = S - 96;
+const W = VIDEO_W;
+const H = VIDEO_H;
+const M = 80; // outer margin
+const BOARD_TOP = 230;
+const BOARD_BOTTOM = H - 90;
 const INTRO = 0.6; // s on the first frame before the race starts
 const OUTRO = 3; // s holding the final standings
 
@@ -80,40 +81,44 @@ function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
 
 function background(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = C.bg;
-  ctx.fillRect(0, 0, S, S);
-  const g = ctx.createRadialGradient(S * 0.1, 0, 0, S * 0.1, 0, S * 0.9);
+  ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W * 0.08, 0, 0, W * 0.08, 0, W * 0.7);
   g.addColorStop(0, "rgba(34,197,94,0.16)");
   g.addColorStop(1, "rgba(34,197,94,0)");
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, S, S);
+  ctx.fillRect(0, 0, W, H);
 }
 
 function header(ctx: CanvasRenderingContext2D, title: string, sub: string, now: string) {
   ctx.textBaseline = "alphabetic";
+  ctx.font = `700 60px ${MONO}`;
+  const room = W - 2 * M - ctx.measureText(now).width - 60;
   ctx.textAlign = "left";
   ctx.fillStyle = C.primary;
   ctx.font = `700 22px ${MONO}`;
-  ctx.fillText("WRAPPEDLAB", M, M + 20);
+  ctx.fillText("WRAPPEDLAB", M, M + 4);
   ctx.fillStyle = C.fg;
-  ctx.font = `800 52px ${SANS}`;
-  ctx.fillText(fit(ctx, title, S - 2 * M), M, M + 84);
+  ctx.font = `800 56px ${SANS}`;
+  ctx.fillText(fit(ctx, title, room), M, M + 70);
   ctx.fillStyle = C.muted;
   ctx.font = `600 26px ${SANS}`;
-  ctx.fillText(fit(ctx, sub, S - 2 * M), M, M + 124);
+  ctx.fillText(fit(ctx, sub, room), M, M + 110);
+  // The current period sits top-right, opposite the title.
+  ctx.textAlign = "right";
   ctx.fillStyle = C.primary;
-  ctx.font = `700 44px ${MONO}`;
-  ctx.fillText(now, M, M + 196);
+  ctx.font = `700 60px ${MONO}`;
+  ctx.fillText(now, W - M, M + 70);
 }
 
 function progressBar(ctx: CanvasRenderingContext2D, f: number) {
-  const y = S - 44;
+  const y = H - 46;
   ctx.fillStyle = C.faint;
   ctx.beginPath();
-  ctx.roundRect(M, y, S - 2 * M, 6, 3);
+  ctx.roundRect(M, y, W - 2 * M, 6, 3);
   ctx.fill();
   ctx.fillStyle = C.primary;
   ctx.beginPath();
-  ctx.roundRect(M, y, Math.max(6, (S - 2 * M) * f), 6, 3);
+  ctx.roundRect(M, y, Math.max(6, (W - 2 * M) * f), 6, 3);
   ctx.fill();
 }
 
@@ -184,11 +189,11 @@ export async function barRaceVideo(
   let rank: number[] = [];
 
   const LEFT = M + 44; // after the rank gutter
-  const RIGHT_PAD = 210; // room for the value label
+  const RIGHT_PAD = 300; // room for the value label
   const lane = (BOARD_BOTTOM - BOARD_TOP - 30) / top;
   const barH = lane * 0.6;
   const av = lane * 0.39;
-  const usable = S - M - RIGHT_PAD - LEFT;
+  const usable = W - M - RIGHT_PAD - LEFT;
   const nameSize = Math.round(Math.min(28, lane * 0.4));
   const GAP = 12;
 
@@ -216,10 +221,10 @@ export async function barRaceVideo(
 
       // year watermark
       ctx.fillStyle = "rgba(34,197,94,0.09)";
-      ctx.font = `800 200px ${MONO}`;
+      ctx.font = `800 240px ${MONO}`;
       ctx.textAlign = "right";
       ctx.textBaseline = "alphabetic";
-      ctx.fillText(now?.slice(0, 4) ?? "", S - M, BOARD_BOTTOM - 10);
+      ctx.fillText(now?.slice(0, 4) ?? "", W - M, BOARD_BOTTOM - 10);
 
       // axis
       const gridTop = BOARD_TOP + 30;
@@ -228,7 +233,8 @@ export async function barRaceVideo(
       ctx.textAlign = "left";
       ctx.fillStyle = C.muted;
       ctx.fillText("MINUTES", LEFT, BOARD_TOP + 14);
-      for (const { value, opacity } of gridTicks(axisMax, usable)) {
+      // Video labels are bigger than the page's, so ask for lines ~1.8× further apart.
+      for (const { value, opacity } of gridTicks(axisMax, usable / 1.8)) {
         const x = LEFT + (value / axisMax) * usable;
         ctx.globalAlpha = opacity;
         ctx.fillStyle = C.faint;
@@ -243,7 +249,7 @@ export async function barRaceVideo(
       const order = items.map((_, i) => i).sort((a, b) => slot[b]! - slot[a]!);
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, gridTop - 4, S, top * lane + 8);
+      ctx.rect(0, gridTop - 4, W, top * lane + 4);
       ctx.clip();
       for (const i of order) {
         const y = slot[i]!;
@@ -253,7 +259,7 @@ export async function barRaceVideo(
         const value = values[i] ?? 0;
         const cy = gridTop + y * lane + lane / 2;
         const barW = Math.max(4, (value / axisMax) * usable);
-        const cx = Math.min(Math.max(LEFT + barW, LEFT + av), S - M - av);
+        const cx = Math.min(Math.max(LEFT + barW, LEFT + av), W - M - av);
         ctx.globalAlpha = alpha;
 
         ctx.fillStyle = C.muted;
@@ -280,18 +286,19 @@ export async function barRaceVideo(
           kind !== "artists" && it.artist ? `${it.name} · ${it.artist}` : String(it.name);
         const room = cx - av - GAP - LEFT - 12;
         ctx.font = `700 ${nameSize}px ${SANS}`;
-        if (room >= 150) {
+        // Inside the bar only when the whole name fits; otherwise it sits after the value.
+        if (ctx.measureText(label).width <= room) {
           ctx.textAlign = "right";
           ctx.shadowColor = "rgba(0,0,0,0.6)";
           ctx.shadowBlur = 6;
-          ctx.fillText(fit(ctx, label, room), cx - av - GAP, cy);
+          ctx.fillText(label, cx - av - GAP, cy);
           ctx.shadowBlur = 0;
         } else {
           // Bar too short for the name: put it after the value instead.
           const nx = vx + ctx.measureText(valueText).width + 16;
           ctx.fillStyle = C.muted;
           ctx.font = `600 ${nameSize}px ${SANS}`;
-          ctx.fillText(fit(ctx, label, S - M - nx), nx, cy);
+          ctx.fillText(fit(ctx, label, W - M - nx), nx, cy);
         }
       }
       ctx.restore();
@@ -316,11 +323,11 @@ export async function rankRaceVideo(
   );
   const colors = new Map(items.map((it, i) => [it.k, PALETTE[i % PALETTE.length]!]));
   const box = {
-    VW: S - 2 * M,
+    VW: W - 2 * M,
     VH: BOARD_BOTTOM - BOARD_TOP,
-    PAD: { l: 56, r: 280, t: 30, b: 56 },
+    PAD: { l: 56, r: 380, t: 30, b: 56 },
     WINDOW: 10,
-    compact: true, // label every other month: full-size labels would collide at 1080 px
+    compact: false,
   };
 
   return renderVideo({
@@ -432,7 +439,7 @@ export async function rankRaceVideo(
 
         if (label) {
           const tx = cx + rad + 18;
-          const room = S - 2 * M - tx;
+          const room = W - 2 * M - tx;
           ctx.textAlign = "left";
           ctx.fillStyle = C.fg;
           ctx.font = `700 24px ${SANS}`;

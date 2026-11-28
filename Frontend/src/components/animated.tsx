@@ -281,6 +281,7 @@ function VideoButton({ make, filename }: { make: MakeVideo; filename: string }) 
       toast.success("Video downloaded. Ready to share!");
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
+      console.error("video export failed", e);
       toast.error(
         e instanceof VideoUnsupportedError
           ? "This browser can't create videos. Try a recent Chrome, Edge or Safari."
