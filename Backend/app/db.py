@@ -193,6 +193,7 @@ def parse_period(key: str | None, first: date | None, last: date | None) -> Peri
 
 # --------------------------------------------------------------------------- query context
 
+
 # Spotify exports can spell one artist several ways (e.g. "GIVĒON" and "Giveon"); plays
 # whose artist names only differ by case/accents/spacing are merged under the spelling
 # used most, so every query sees a single artist.

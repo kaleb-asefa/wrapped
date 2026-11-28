@@ -163,7 +163,9 @@ async def track_image(track_id: str | None, artist: str | None, name: str | None
             if url:
                 return url
         if artist and name:
-            return await _deezer_search("track", f'artist:"{artist}" track:"{name}"', "cover_big", artist, None)
+            return await _deezer_search(
+                "track", f'artist:"{artist}" track:"{name}"', "cover_big", artist, None
+            )
         return None
 
     return await _resolve(key, fetch)

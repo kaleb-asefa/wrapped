@@ -34,6 +34,7 @@ def fold(name: str | None) -> str:
     s = "".join(c for c in s if not unicodedata.combining(c))
     return " ".join(s.casefold().split())
 
+
 TAG_BLACKLIST = {
     "seen live",
     "favorites",
@@ -325,7 +326,11 @@ async def _release_one(row: tuple, st: dict) -> None:
         q = f'artist:"{artist}" track:"{track}"'
         found = await get_json("deezer", "https://api.deezer.com/search/track", {"q": q, "limit": 5})
         hit = next(
-            (h for h in (found or {}).get("data") or [] if fold((h.get("artist") or {}).get("name")) == fold(artist)),
+            (
+                h
+                for h in (found or {}).get("data") or []
+                if fold((h.get("artist") or {}).get("name")) == fold(artist)
+            ),
             None,
         )
         if hit:
