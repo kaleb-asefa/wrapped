@@ -88,7 +88,6 @@ def _session_info(sid: str) -> dict[str, Any]:
         info = cur.execute(
             """
             SELECT count(*) FILTER (WHERE kind = 'track') AS plays,
-                   count(*) FILTER (WHERE kind <> 'track') AS podcast_plays,
                    min(lts) FILTER (WHERE kind = 'track') AS first,
                    max(lts) FILTER (WHERE kind = 'track') AS last,
                    list(DISTINCT year(lts) ORDER BY year(lts) DESC) FILTER (WHERE kind = 'track') AS years
@@ -103,10 +102,9 @@ def _session_info(sid: str) -> dict[str, Any]:
     return {
         "loaded": bool(plays),
         "plays": plays,
-        "podcast_plays": info[1] if info else 0,
-        "first": info[2] if info else None,
-        "last": info[3] if info else None,
-        "years": (info[4] or []) if info else [],
+        "first": info[1] if info else None,
+        "last": info[2] if info else None,
+        "years": (info[3] or []) if info else [],
         "tz": meta[0] if meta else None,
         "source": meta[1] if meta else None,
         "updated": meta[2] if meta else None,
@@ -258,11 +256,6 @@ def get_search(q: Annotated[str, Query(min_length=1, max_length=100)], x_session
 def get_compare(a: str, b: str, x_session: SessionHeader = None):
     sid = _sid(x_session)
     return {"a": _run(sid, a, extras.compare_side), "b": _run(sid, b, extras.compare_side)}
-
-
-@app.get("/api/podcasts")
-def get_podcasts(period: PeriodQ = None, x_session: SessionHeader = None):
-    return _run(_sid(x_session), period, extras.podcasts)
 
 
 # ------------------------------------------------------------------ export

@@ -63,7 +63,7 @@ def _fixture(days: int = 500, seed: int = 1) -> bytes:
 
 
 def endpoints(years):
-    eps = ["/api/overview", "/api/superlatives", "/api/wrapped", "/api/podcasts"]
+    eps = ["/api/overview", "/api/superlatives", "/api/wrapped"]
     eps += [
         f"/api/top/{k}?metric={m}"
         for k in ("artists", "tracks", "albums", "genres")
@@ -159,6 +159,22 @@ def test_paging():
         second = client.get("/api/top/tracks?limit=10&offset=10", headers=h).json()
         assert len(first["items"]) == 10 and first["total"] > 20
         assert first["items"][-1]["rank"] + 1 == second["items"][0]["rank"]
+
+
+def test_removed_podcasts_devices_and_countries():
+    with TestClient(app) as client:
+        h = {"X-Session": "removed-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", _fixture(seed=4), "application/json"))],
+        )
+        assert client.get("/api/podcasts", headers=h).status_code == 404
+        assert "podcast_plays" not in client.get("/api/session", headers=h).json()
+        behavior = client.get("/api/explore/behavior", headers=h).json()
+        assert behavior["completion_rate"] is not None
+        for gone in ("platforms", "countries", "offline_rate", "incognito_plays"):
+            assert gone not in behavior
 
 
 @pytest.mark.skipif(not EXPORT, reason="set WRAPPED_TEST_EXPORT to test a real export")

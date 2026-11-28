@@ -423,18 +423,7 @@ def behavior(ctx: Ctx) -> dict[str, Any]:
         r["label"] = REASON_START.get(r["reason"], r["reason"])
     for r in ends:
         r["label"] = REASON_END.get(r["reason"], r["reason"])
-    platforms = ctx.rows(
-        "SELECT coalesce(platform, 'unknown') AS name, sum(mins) AS minutes, count(*) AS plays "
-        "FROM p GROUP BY 1 ORDER BY 2 DESC"
-    )
-    countries = ctx.rows(
-        "SELECT country AS code, sum(mins) AS minutes, count(*) AS plays, min(d) AS first, max(d) AS last "
-        "FROM p WHERE country IS NOT NULL AND country <> 'ZZ' GROUP BY 1 ORDER BY 2 DESC"
-    )
-    flags = ctx.row(
-        "SELECT avg(offline::INT) AS offline_rate, count(*) FILTER (WHERE incognito) AS incognito_plays, "
-        "avg((reason_end = 'trackdone')::INT) AS completion_rate FROM p"
-    )
+    completion = ctx.val("SELECT avg((reason_end = 'trackdone')::INT) FROM p")
     picked = ctx.val(
         "SELECT avg((reason_start IN ('clickrow', 'playbtn', 'backbtn'))::INT) FROM p WHERE reason_start IS NOT NULL"
     )
@@ -460,9 +449,7 @@ def behavior(ctx: Ctx) -> dict[str, Any]:
         "on_repeat": repeat,
         "reason_start": starts,
         "reason_end": ends,
-        "platforms": platforms,
-        "countries": countries,
-        **flags,
+        "completion_rate": completion,
     }
 
 

@@ -102,7 +102,6 @@ export interface Enrichment {
 export interface SessionInfo {
   loaded: boolean;
   plays: number;
-  podcast_plays: number;
   first: string | null;
   last: string | null;
   years: number[];

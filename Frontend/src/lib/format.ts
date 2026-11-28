@@ -73,17 +73,4 @@ export function relativeChange(v: number | null | undefined) {
   return `${v > 0 ? "+" : ""}${v.toFixed(0)}%`;
 }
 
-export function countryName(code: string) {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
-export function flag(code: string) {
-  if (!/^[A-Z]{2}$/.test(code)) return "🌐";
-  return String.fromCodePoint(...[...code].map((c) => 127397 + c.charCodeAt(0)));
-}
-
 export const hue = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);

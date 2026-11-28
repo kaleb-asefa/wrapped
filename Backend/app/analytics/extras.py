@@ -237,24 +237,3 @@ def compare_side(ctx: Ctx) -> dict[str, Any]:
         "top_genre": top_genre(ctx),
         "hours": ctx.rows("SELECT h AS hour, sum(mins) AS minutes FROM p GROUP BY 1 ORDER BY 1"),
     }
-
-
-# ------------------------------------------------------------------ podcasts
-
-
-def podcasts(ctx: Ctx) -> dict[str, Any]:
-    start, end = ctx.period.start, ctx.period.end
-    cond = "AND CAST(lts AS DATE) BETWEEN ? AND ?" if start else ""
-    params: list[Any] = [ctx.sid] + ([start, end] if start else [])
-    totals_row = ctx.row(
-        f"SELECT count(*) AS plays, coalesce(sum(ms), 0) / 60000.0 AS minutes, count(DISTINCT show_name) AS shows, "
-        f"count(DISTINCT episode) AS episodes FROM plays WHERE sid = ? AND kind IN ('episode', 'audiobook') {cond}",
-        params,
-    )
-    shows = ctx.rows(
-        f"SELECT show_name AS name, sum(ms) / 60000.0 AS minutes, count(DISTINCT episode) AS episodes, "
-        f"min(lts) AS first_played, max(lts) AS last_played FROM plays "
-        f"WHERE sid = ? AND kind IN ('episode', 'audiobook') {cond} GROUP BY 1 ORDER BY 2 DESC LIMIT 25",
-        params,
-    )
-    return {"totals": totals_row, "shows": shows}
