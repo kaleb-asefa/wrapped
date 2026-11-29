@@ -119,7 +119,7 @@ function CompareBody({ a, b }: { a: AnyRow; b: AnyRow }) {
           })}
         </div>
       </Panel>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2">
         {[a, b].map((side, i) => (
           <Panel
             key={i}
@@ -153,8 +153,16 @@ function CompareBody({ a, b }: { a: AnyRow; b: AnyRow }) {
           </Panel>
         ))}
       </div>
-      <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
+      <div className="grid gap-6 md:grid-cols-[1.5fr_1fr]">
         <Panel title="Listening clock, compared">
+          <div className="mb-2 flex gap-4 text-xs">
+            <span className="flex items-center gap-1.5">
+              <span className="h-0.5 w-4 rounded bg-chart-2" /> {a.period.label}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-0.5 w-4 rounded bg-chart-1" /> {b.period.label}
+            </span>
+          </div>
           <div className="h-56">
             <ResponsiveContainer>
               <LineChart data={hoursData} margin={{ left: 0 }}>
@@ -176,14 +184,14 @@ function CompareBody({ a, b }: { a: AnyRow; b: AnyRow }) {
                 <Line
                   dataKey="a"
                   stroke="var(--chart-2)"
-                  strokeWidth={2.5}
+                  strokeWidth={2}
                   dot={false}
                   type="monotone"
                 />
                 <Line
                   dataKey="b"
                   stroke="var(--chart-1)"
-                  strokeWidth={2.5}
+                  strokeWidth={2}
                   dot={false}
                   type="monotone"
                 />
