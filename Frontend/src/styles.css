@@ -172,8 +172,8 @@
   background-image: radial-gradient(60rem 30rem at 0% -10%, var(--app-glow), transparent 70%);
   background-attachment: fixed;
 }
-/* The hero photo. Replace public/rewind-hero.jpg with a full-resolution original to sharpen it;
-   nothing else references the file. */
+/* The hero photo (public/rewind-hero.jpg, a JPEG of the original design image). Swapping the
+   file is enough to change it everywhere. */
 @utility bg-photo {
   background-image: url("/rewind-hero.jpg");
   background-size: cover;
