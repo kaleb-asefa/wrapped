@@ -185,7 +185,7 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
   const { data: session, isLoading, error } = useSession();
   return (
     <div className="min-h-screen bg-app">
-      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 bg-background/80 shadow-sm backdrop-blur-lg">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 md:px-6">
           <Link to="/" className="shrink-0">
             <Logo />
@@ -197,10 +197,10 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
                 to={n.to}
                 title={n.label}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold whitespace-nowrap transition",
+                  "flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold whitespace-nowrap transition-colors",
                   path.startsWith(n.to)
-                    ? "bg-primary/15 text-primary"
-                    : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-primary",
                 )}
               >
                 <n.icon className="size-4" />
@@ -273,9 +273,14 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
           children
         )}
       </main>
-      <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
-        WrappedLab · Your data stays on your own server · Metadata from ReccoBeats, Deezer &
-        MusicBrainz
+      <footer className="border-t border-border bg-card/40 py-10">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm text-muted-foreground md:flex-row md:px-6">
+          <div className="flex flex-col gap-1 text-center md:text-left">
+            <span className="text-xs font-bold tracking-widest uppercase">Rewind Analytics</span>
+            <span>Your data stays on your own server</span>
+          </div>
+          <span className="text-center">Metadata from ReccoBeats, Deezer & MusicBrainz</span>
+        </div>
       </footer>
     </div>
   );

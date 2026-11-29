@@ -9,16 +9,17 @@
  * - near-ties keep the previous order so two close racers don't flicker.
  */
 
-// Green shades from the app theme, light enough to read on both backgrounds.
+// Rewind's bar-race greens. Literal colours (not CSS vars) because the video export paints
+// them on a canvas; the bars carry their own labels, so they read on both themes.
 export const RACE_COLORS = [
-  "oklch(0.8 0.2 150)",
-  "oklch(0.72 0.19 150)",
-  "oklch(0.76 0.17 155)",
-  "oklch(0.64 0.18 150)",
-  "oklch(0.7 0.18 146)",
-  "oklch(0.78 0.16 152)",
-  "oklch(0.6 0.16 150)",
-  "oklch(0.74 0.19 148)",
+  "#6ef58e",
+  "#53e076",
+  "#3fce68",
+  "#1db954",
+  "#2bbf63",
+  "#57cf7e",
+  "#149c46",
+  "#39d06e",
 ];
 
 /** Seconds per period at 1×. */

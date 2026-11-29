@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Figtree", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -41,70 +41,79 @@
 }
 
 :root {
-  --radius: 0.75rem;
-  --background: oklch(0.985 0.003 150);
-  --foreground: oklch(0.18 0.01 150);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.01 150);
-  --elevated: oklch(0.955 0.006 150);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.01 150);
-  --primary: oklch(0.66 0.19 150);
-  --primary-foreground: oklch(0.15 0.02 150);
-  --secondary: oklch(0.94 0.008 150);
-  --secondary-foreground: oklch(0.2 0.01 150);
-  --muted: oklch(0.94 0.006 150);
-  --muted-foreground: oklch(0.48 0.01 150);
-  --accent: oklch(0.93 0.04 150);
-  --accent-foreground: oklch(0.25 0.06 150);
-  --destructive: oklch(0.6 0.22 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.9 0.008 150);
-  --input: oklch(0.9 0.008 150);
-  --ring: oklch(0.66 0.19 150);
-  --chart-1: oklch(0.66 0.19 150);
-  --chart-2: oklch(0.7 0.15 200);
-  --chart-3: oklch(0.75 0.16 85);
-  --chart-4: oklch(0.65 0.2 350);
-  --chart-5: oklch(0.6 0.17 270);
-  --gradient-hero:
-    radial-gradient(ellipse at top left, oklch(0.66 0.19 150 / 0.35), transparent 60%),
-    radial-gradient(ellipse at bottom right, oklch(0.7 0.15 200 / 0.2), transparent 60%);
-  --gradient-primary: linear-gradient(135deg, oklch(0.72 0.2 150), oklch(0.6 0.17 165));
-  --shadow-glow: 0 20px 50px -20px oklch(0.66 0.19 150 / 0.55);
+  /* Rewind palette (light). Light mode is not an inverted dark mode: the page canvas is the
+     darkest surface and cards lift toward white, nothing is pure white or pure black (glare),
+     and the green deepens so text clears AA on the pale ramp. */
+  --radius: 1rem;
+  --background: #e8e7e3;
+  --foreground: #232320;
+  --card: #f4f3f0;
+  --card-foreground: #232320;
+  --elevated: #dbdad4;
+  --popover: #fcfcfa;
+  --popover-foreground: #232320;
+  --primary: #0e6b31;
+  --primary-foreground: #ffffff;
+  --secondary: #e3e2dd;
+  --secondary-foreground: #232320;
+  --muted: #ebeae6;
+  --muted-foreground: #454540;
+  --accent: #e2efe7;
+  --accent-foreground: #0e6b31;
+  --destructive: #b3172f;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 0, 0, 0.07);
+  --input: rgba(0, 0, 0, 0.12);
+  --ring: #1db954;
+  /* Green is the brand; the other series borrow Rewind's semantic hues and grey so charts
+     stay readable without adding new brand colours. Data fills only owe 3:1. */
+  --chart-1: #178f42;
+  --chart-2: #2f6fc0;
+  --chart-3: #c26a00;
+  --chart-4: #b3172f;
+  --chart-5: #8a8983;
+  --card-shadow: rgba(0, 0, 0, 0.07) 0px 6px 16px;
+  --glass-bg: rgba(250, 250, 247, 0.82);
+  --gradient-hero: radial-gradient(ellipse at top left, rgba(29, 185, 84, 0.18), transparent 60%);
+  --gradient-primary: linear-gradient(135deg, #1db954, #0e6b31);
+  --shadow-glow: 0 8px 24px rgba(23, 143, 66, 0.25);
+  --app-glow: rgba(29, 185, 84, 0.1);
 }
 
 .dark {
+  /* Rewind palette (dark): near-black surfaces, Spotify green as the only accent. */
   color-scheme: dark;
-  --background: oklch(0.145 0.005 160);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.2 0.006 160);
-  --card-foreground: oklch(0.97 0 0);
-  --elevated: oklch(0.25 0 0);
-  --popover: oklch(0.22 0 0);
-  --popover-foreground: oklch(0.97 0 0);
-  --primary: oklch(0.72 0.2 150);
-  --primary-foreground: oklch(0.14 0.02 150);
-  --secondary: oklch(0.26 0 0);
-  --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.26 0 0);
-  --muted-foreground: oklch(0.7 0 0);
-  --accent: oklch(0.3 0.05 150);
-  --accent-foreground: oklch(0.92 0.08 150);
-  --destructive: oklch(0.68 0.2 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.72 0.2 150);
-  --chart-1: oklch(0.72 0.2 150);
-  --chart-2: oklch(0.74 0.13 200);
-  --chart-3: oklch(0.8 0.15 85);
-  --chart-4: oklch(0.7 0.19 350);
-  --chart-5: oklch(0.68 0.16 270);
-  --gradient-hero:
-    radial-gradient(ellipse at top left, oklch(0.72 0.2 150 / 0.28), transparent 55%),
-    radial-gradient(ellipse at bottom right, oklch(0.74 0.13 200 / 0.12), transparent 60%);
-  --shadow-glow: 0 20px 60px -20px oklch(0.72 0.2 150 / 0.6);
+  --background: #121212;
+  --foreground: #ffffff;
+  --card: #181818;
+  --card-foreground: #ffffff;
+  --elevated: #2a2a2a;
+  --popover: #252525;
+  --popover-foreground: #ffffff;
+  --primary: #1ed760;
+  --primary-foreground: #000000;
+  --secondary: #1f1f1f;
+  --secondary-foreground: #ffffff;
+  --muted: #252525;
+  --muted-foreground: #b3b3b3;
+  --accent: #1a2e1f;
+  --accent-foreground: #1ed760;
+  --destructive: #f3727f;
+  --destructive-foreground: #121212;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #1ed760;
+  --chart-1: #1ed760;
+  --chart-2: #539df5;
+  --chart-3: #ffa42b;
+  --chart-4: #f3727f;
+  --chart-5: #b3b3b3;
+  --card-shadow: rgba(0, 0, 0, 0.3) 0px 8px 8px;
+  --glass-bg: rgba(28, 27, 27, 0.85);
+  --gradient-hero: radial-gradient(ellipse at top left, rgba(30, 215, 96, 0.16), transparent 55%);
+  --gradient-primary: linear-gradient(135deg, #1ed760, #1db954);
+  --shadow-glow: 0 8px 24px rgba(30, 215, 96, 0.25);
+  --app-glow: rgba(30, 215, 96, 0.08);
 }
 
 @utility bg-hero {
@@ -150,22 +159,13 @@
 }
 
 @utility glass {
-  background-color: color-mix(in oklab, var(--card) 78%, transparent);
+  background-color: var(--glass-bg);
   border: 1px solid var(--border);
-  backdrop-filter: blur(14px);
+  box-shadow: var(--card-shadow);
+  backdrop-filter: blur(16px);
 }
 @utility bg-app {
-  background-image:
-    radial-gradient(
-      60rem 30rem at 0% -10%,
-      color-mix(in oklab, var(--chart-1) 14%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      50rem 30rem at 100% 0%,
-      color-mix(in oklab, var(--chart-5) 10%, transparent),
-      transparent 70%
-    );
+  background-image: radial-gradient(60rem 30rem at 0% -10%, var(--app-glow), transparent 70%);
   background-attachment: fixed;
 }
 @utility no-scrollbar {

@@ -26,15 +26,15 @@ const INTRO = 0.6; // s on the first frame before the race starts
 const OUTRO = 3; // s holding the final standings
 
 const C = {
-  bg: "#0b0f0d",
+  bg: "#121212",
   fg: "#ffffff",
   muted: "rgba(255,255,255,0.6)",
   faint: "rgba(255,255,255,0.09)",
-  primary: "oklch(0.72 0.2 150)",
-  ring: "#121815",
+  primary: "#1ed760",
+  ring: "#181818",
 };
-const SANS = "Figtree, ui-sans-serif, system-ui, sans-serif";
-const MONO = '"JetBrains Mono", ui-monospace, monospace';
+const SANS = '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif';
+const MONO = '"Space Mono", ui-monospace, monospace';
 
 type Images = Map<string, HTMLImageElement | null>;
 
@@ -83,8 +83,8 @@ function background(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
   const g = ctx.createRadialGradient(W * 0.08, 0, 0, W * 0.08, 0, W * 0.7);
-  g.addColorStop(0, "rgba(34,197,94,0.16)");
-  g.addColorStop(1, "rgba(34,197,94,0)");
+  g.addColorStop(0, "rgba(30,215,96,0.16)");
+  g.addColorStop(1, "rgba(30,215,96,0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 }
@@ -96,7 +96,7 @@ function header(ctx: CanvasRenderingContext2D, title: string, sub: string, now: 
   ctx.textAlign = "left";
   ctx.fillStyle = C.primary;
   ctx.font = `700 22px ${MONO}`;
-  ctx.fillText("WRAPPEDLAB", M, M + 4);
+  ctx.fillText("REWIND", M, M + 4);
   ctx.fillStyle = C.fg;
   ctx.font = `800 56px ${SANS}`;
   ctx.fillText(fit(ctx, title, room), M, M + 70);
@@ -220,7 +220,7 @@ export async function barRaceVideo(
       );
 
       // year watermark
-      ctx.fillStyle = "rgba(34,197,94,0.09)";
+      ctx.fillStyle = "rgba(30,215,96,0.09)";
       ctx.font = `800 240px ${MONO}`;
       ctx.textAlign = "right";
       ctx.textBaseline = "alphabetic";
@@ -350,7 +350,7 @@ export async function rankRaceVideo(
 
       for (let r = 1; r <= slots; r++) {
         const y = sc.y(r);
-        ctx.strokeStyle = r === 1 ? "rgba(34,197,94,0.45)" : "rgba(255,255,255,0.12)";
+        ctx.strokeStyle = r === 1 ? "rgba(30,215,96,0.45)" : "rgba(255,255,255,0.12)";
         ctx.lineWidth = 1.5;
         ctx.setLineDash(r === 1 ? [] : [6, 9]);
         ctx.beginPath();
@@ -368,7 +368,7 @@ export async function rankRaceVideo(
       for (const t of sc.ticks) {
         const tx = sc.x(t.i);
         if (tx < PAD.l - 20 || tx > VW - PAD.r + 20) continue;
-        ctx.strokeStyle = t.year ? "rgba(34,197,94,0.4)" : "rgba(255,255,255,0.08)";
+        ctx.strokeStyle = t.year ? "rgba(30,215,96,0.4)" : "rgba(255,255,255,0.08)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(tx, PAD.t - 12);

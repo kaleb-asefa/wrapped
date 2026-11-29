@@ -1,4 +1,4 @@
-import { Moon, Sun } from "lucide-react";
+import { Moon, Rewind, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export function ThemeToggle() {
@@ -23,19 +23,9 @@ export function ThemeToggle() {
 
 export function Logo() {
   return (
-    <div className="flex items-center gap-2 font-bold tracking-tight">
-      <span className="flex h-6 items-end gap-0.5">
-        {[0, 0.2, 0.4, 0.1].map((d, i) => (
-          <span
-            key={i}
-            className="animate-eq w-1 rounded-full bg-primary"
-            style={{ height: "100%", animationDelay: `${d}s` }}
-          />
-        ))}
-      </span>
-      <span className="text-lg">
-        Wrapped<span className="text-primary">Lab</span>
-      </span>
+    <div className="flex items-center gap-2 text-2xl font-bold tracking-tighter text-primary">
+      <Rewind className="size-6 fill-current" />
+      Rewind
     </div>
   );
 }
