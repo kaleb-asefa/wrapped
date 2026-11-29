@@ -87,7 +87,8 @@ function Overview() {
     <div className="space-y-6">
       <PageTitle
         title="Your listening"
-        sub={`${label} · ${date(t.first_day)} – ${date(t.last_day)}`}
+        kicker={label}
+        sub={`${date(t.first_day)} – ${date(t.last_day)}`}
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">

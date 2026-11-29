@@ -6,7 +6,7 @@
 
 @theme inline {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Instrument Serif", ui-serif, Georgia, serif;
   --font-mono: "Space Mono", ui-monospace, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -77,7 +77,8 @@
   --gradient-hero: radial-gradient(ellipse at top left, rgba(29, 185, 84, 0.18), transparent 60%);
   --gradient-primary: linear-gradient(135deg, #1db954, #0e6b31);
   --shadow-glow: 0 8px 24px rgba(23, 143, 66, 0.25);
-  --app-glow: rgba(29, 185, 84, 0.1);
+  --photo-opacity: 0.4;
+  --grain-opacity: 0.05;
 }
 
 .dark {
@@ -113,7 +114,8 @@
   --gradient-hero: radial-gradient(ellipse at top left, rgba(30, 215, 96, 0.16), transparent 55%);
   --gradient-primary: linear-gradient(135deg, #1ed760, #1db954);
   --shadow-glow: 0 8px 24px rgba(30, 215, 96, 0.25);
-  --app-glow: rgba(30, 215, 96, 0.08);
+  --photo-opacity: 0.55;
+  --grain-opacity: 0.07;
 }
 
 @utility bg-hero {
@@ -163,10 +165,69 @@
   border: 1px solid var(--border);
   box-shadow: var(--card-shadow);
   backdrop-filter: blur(16px);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+  &:hover {
+    border-color: color-mix(in oklab, var(--primary) 28%, var(--border));
+    box-shadow:
+      var(--card-shadow),
+      0 0 32px -12px color-mix(in oklab, var(--primary) 45%, transparent);
+  }
 }
-@utility bg-app {
-  background-image: radial-gradient(60rem 30rem at 0% -10%, var(--app-glow), transparent 70%);
-  background-attachment: fixed;
+/* The hero photo. Replace public/rewind-hero.jpg with a full-resolution original to sharpen it;
+   nothing else references the file. */
+@utility bg-photo {
+  background-image: url("/rewind-hero.jpg");
+  background-size: cover;
+  background-position: center;
+}
+/* Fades an element out toward the bottom. A mask rather than a colour gradient, so the photo
+   melts into whichever theme's background sits under it. */
+@utility fade-down {
+  mask-image: linear-gradient(to bottom, black 35%, transparent);
+}
+/* Film grain: keeps the large flat dark areas from looking dead. */
+@utility grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: var(--grain-opacity);
+  mix-blend-mode: overlay;
+}
+
+@keyframes drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(10vw, 8vh) scale(1.15);
+  }
+}
+@keyframes drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1.1);
+  }
+  50% {
+    transform: translate(-12vw, -6vh) scale(0.95);
+  }
+}
+@keyframes ken-burns {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08) translate(-1%, -1%);
+  }
+}
+@utility animate-drift-a {
+  animation: drift-a 24s ease-in-out infinite;
+}
+@utility animate-drift-b {
+  animation: drift-b 30s ease-in-out infinite;
+}
+@utility animate-ken-burns {
+  animation: ken-burns 30s ease-in-out infinite alternate;
 }
 @utility no-scrollbar {
   scrollbar-width: none;
@@ -201,5 +262,15 @@
      past the screen edge on phones. Let them shrink instead. */
   .grid > * {
     min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drift-a,
+  .animate-drift-b,
+  .animate-ken-burns,
+  .animate-marquee,
+  .animate-eq {
+    animation: none;
   }
 }

@@ -117,6 +117,21 @@ export function InfoTip({ children }: { children: ReactNode }) {
   );
 }
 
+/** A small mono label with a green rule, set above a serif title. */
+export function Kicker({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3 font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase",
+        className,
+      )}
+    >
+      <span className="h-px w-8 bg-primary" />
+      {children}
+    </div>
+  );
+}
+
 export function ChapterHeader({
   n,
   title,
@@ -136,9 +151,12 @@ export function ChapterHeader({
       viewport={{ once: true, margin: "-80px" }}
       className="scroll-mt-28 pt-6"
     >
-      <span className="font-mono text-xs font-bold tracking-[0.3em] text-primary">CHAPTER {n}</span>
-      <h2 className="mt-1 text-3xl font-black tracking-tight md:text-4xl">{title}</h2>
-      {sub && <p className="mt-1 max-w-2xl text-muted-foreground">{sub}</p>}
+      <Kicker className="text-primary">Chapter {n}</Kicker>
+      <h2 className="mt-2 font-display text-4xl leading-none tracking-tight md:text-5xl">
+        {title}
+        <span className="text-primary">.</span>
+      </h2>
+      {sub && <p className="mt-2 max-w-2xl text-muted-foreground">{sub}</p>}
     </motion.div>
   );
 }

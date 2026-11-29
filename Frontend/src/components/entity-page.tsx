@@ -69,7 +69,7 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
       </button>
 
       <section className="glass relative overflow-hidden rounded-[2rem] p-6 md:p-8">
-        <div className="absolute -top-20 -left-20 size-72 rounded-full bg-primary/25 blur-3xl" />
+        <div className="animate-drift-a absolute -top-20 -left-20 size-72 rounded-full bg-primary/25 blur-3xl" />
         <div className="relative flex flex-col items-center gap-6 md:flex-row md:items-end">
           <Cover
             src={info.image}
@@ -81,7 +81,7 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
             <div className="text-xs font-bold tracking-widest text-primary uppercase">
               {kind} · #{info.rank ?? "—"} {label !== "All time" ? `in ${label}` : "all time"}
             </div>
-            <h1 className="mt-2 text-4xl leading-tight font-black tracking-tight md:text-6xl">
+            <h1 className="mt-2 font-display text-5xl leading-[0.95] tracking-tight md:text-7xl">
               {info.name}
             </h1>
             {kind !== "artist" && (

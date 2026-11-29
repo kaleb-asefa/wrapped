@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { Cover, Loading, NoDataCta } from "@/components/kit";
+import { Backdrop } from "@/components/backdrop";
+import { Cover, Kicker, Loading, NoDataCta } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
+import { useScrolled } from "@/hooks/use-scrolled";
 import {
   CommandDialog,
   CommandEmpty,
@@ -182,10 +184,17 @@ function SearchPalette() {
 export function AppShell({ children, wide }: { children: ReactNode; wide?: boolean }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
+  const scrolled = useScrolled();
   const { data: session, isLoading, error } = useSession();
   return (
-    <div className="min-h-screen bg-app">
-      <header className="sticky top-0 z-40 bg-background/80 shadow-sm backdrop-blur-lg">
+    <div className="relative isolate min-h-screen">
+      <Backdrop />
+      <header
+        className={cn(
+          "sticky top-0 z-40 transition-[background-color,box-shadow,backdrop-filter] duration-300",
+          scrolled || mobile ? "bg-background/80 shadow-sm backdrop-blur-lg" : "bg-transparent",
+        )}
+      >
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 md:px-6">
           <Link to="/" className="shrink-0">
             <Logo />
@@ -275,8 +284,8 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
       </main>
       <footer className="border-t border-border bg-card/40 py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm text-muted-foreground md:flex-row md:px-6">
-          <div className="flex flex-col gap-1 text-center md:text-left">
-            <span className="text-xs font-bold tracking-widest uppercase">Rewind Analytics</span>
+          <div className="flex flex-col items-center gap-2 md:items-start">
+            <Logo />
             <span>Your data stays on your own server</span>
           </div>
           <span className="text-center">Metadata from ReccoBeats, Deezer & MusicBrainz</span>
@@ -288,18 +297,24 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
 
 export function PageTitle({
   title,
+  kicker,
   sub,
   action,
 }: {
   title: ReactNode;
+  kicker?: ReactNode;
   sub?: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 pt-4 md:pt-10">
       <div>
-        <h1 className="text-3xl font-black tracking-tight md:text-4xl">{title}</h1>
-        {sub && <p className="mt-1 text-muted-foreground">{sub}</p>}
+        {kicker && <Kicker className="mb-3">{kicker}</Kicker>}
+        <h1 className="font-display text-5xl leading-[0.95] tracking-tight md:text-7xl">
+          {title}
+          <span className="text-primary">.</span>
+        </h1>
+        {sub && <p className="mt-3 text-muted-foreground">{sub}</p>}
       </div>
       {action}
     </div>

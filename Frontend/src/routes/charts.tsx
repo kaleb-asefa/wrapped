@@ -134,7 +134,8 @@ function Charts() {
     <div className="space-y-8">
       <PageTitle
         title="Charts"
-        sub={`Your top ${tab} · ${label}`}
+        kicker={label}
+        sub={`Your top ${tab}`}
         action={
           <div className="flex gap-2">
             {tab !== "genres" && (

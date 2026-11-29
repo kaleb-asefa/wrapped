@@ -23,9 +23,11 @@ export function ThemeToggle() {
 
 export function Logo() {
   return (
-    <div className="flex items-center gap-2 text-2xl font-bold tracking-tighter text-primary">
-      <Rewind className="size-6 fill-current" />
-      Rewind
+    <div className="flex items-center gap-2">
+      <Rewind className="size-5 fill-current text-primary" />
+      <span className="font-display text-[1.75rem] leading-none tracking-tight">
+        Rewind<span className="text-primary">.</span>
+      </span>
     </div>
   );
 }

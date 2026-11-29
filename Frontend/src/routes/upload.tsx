@@ -15,6 +15,8 @@ import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { Backdrop } from "@/components/backdrop";
+import { Kicker } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { api, apiUrl, sessionId, type SessionInfo } from "@/lib/api";
 import { date, fmt } from "@/lib/format";
@@ -127,7 +129,8 @@ function UploadPage() {
   const totalSize = files.reduce((a, f) => a + f.size, 0);
 
   return (
-    <div className="min-h-screen bg-app">
+    <div className="relative isolate min-h-screen">
+      <Backdrop />
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Link to="/">
           <Logo />
@@ -146,7 +149,10 @@ function UploadPage() {
       </header>
       <main className="mx-auto grid max-w-6xl gap-6 px-6 pt-6 pb-24 lg:grid-cols-[1fr_1.3fr]">
         <section className="space-y-4">
-          <h1 className="text-4xl font-black tracking-tight">Import your history</h1>
+          <Kicker>Upload</Kicker>
+          <h1 className="font-display text-5xl leading-[0.95] tracking-tight md:text-6xl">
+            Import your history<span className="text-primary">.</span>
+          </h1>
           <p className="text-muted-foreground">
             Drop the <b className="text-foreground">.zip</b> Spotify emailed you, or the individual{" "}
             <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">

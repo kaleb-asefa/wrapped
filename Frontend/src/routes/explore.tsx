@@ -127,7 +127,7 @@ function Explore() {
         </nav>
       </aside>
       <div className="min-w-0 space-y-16 2xl:space-y-20" key={period}>
-        <PageTitle title="Explore" sub={`A closer look at your listening · ${label}`} />
+        <PageTitle title="Explore" kicker={label} sub="A closer look at your listening" />
         <nav className="no-scrollbar sticky top-16 z-30 -mx-4 flex gap-2 overflow-x-auto bg-background/80 px-4 py-2 backdrop-blur xl:hidden">
           {CHAPTERS.map(([id, t]) => (
             <a

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { PageTitle } from "@/components/app-shell";
 import { Logo } from "@/components/theme-toggle";
 import { routeTree } from "@/routeTree.gen";
 
@@ -27,5 +28,13 @@ describe("Rewind branding", () => {
       expect(t).toContain("Rewind");
       expect(t).not.toMatch(/wrapped ?lab/i);
     }
+  });
+
+  it("sets page titles with a kicker above the heading", () => {
+    render(<PageTitle title="Charts" kicker="All time" sub="Your top tracks" />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("Charts.");
+    expect(screen.getByText("All time")).toBeInTheDocument();
+    expect(screen.getByText("Your top tracks")).toBeInTheDocument();
   });
 });
