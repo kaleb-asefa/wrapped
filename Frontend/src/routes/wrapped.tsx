@@ -13,7 +13,7 @@ import { usePeriod } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/wrapped")({
-  head: () => ({ meta: [{ title: "Your Wrapped — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Your Wrapped — Rewind" }] }),
   ssr: false,
   component: () => (
     <AppShell>
@@ -391,7 +391,7 @@ function SummarySlide({ d, label }: { d: AnyRow; label: string }) {
     <div className="flex h-full flex-col justify-center gap-4">
       <div ref={ref} className="rounded-3xl bg-black/35 p-5 backdrop-blur">
         <div className="text-xs font-bold tracking-[0.25em] text-white/70 uppercase">
-          {label} · WrappedLab
+          {label} · Rewind
         </div>
         <div className="mt-3 flex items-center gap-3">
           {d.top_artist && (
@@ -445,7 +445,7 @@ function SummarySlide({ d, label }: { d: AnyRow; label: string }) {
           </div>
         </div>
       </div>
-      <ShareActions target={ref} filename="my-wrappedlab.png" />
+      <ShareActions target={ref} filename="my-rewind.png" />
     </div>
   );
 }

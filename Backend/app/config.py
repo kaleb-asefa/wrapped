@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     enrich_max_tracks: int = 1500  # top tracks (by minutes) to fetch audio features / popularity for
     enrich_max_release: int = 800  # top tracks to resolve release dates for (Deezer)
     enrich_max_artists: int = 250  # top artists to fetch genres / images for
-    user_agent: str = "WrappedLab/0.1 (self-hosted Spotify history analyzer)"
+    user_agent: str = "Rewind/0.1 (self-hosted Spotify history analyzer)"
     session_ttl_days: int = 30
 
     @property

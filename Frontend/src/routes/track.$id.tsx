@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { EntityPage } from "@/components/entity-page";
 
 export const Route = createFileRoute("/track/$id")({
-  head: () => ({ meta: [{ title: "Track — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Track — Rewind" }] }),
   ssr: false,
   component: TrackPage,
 });

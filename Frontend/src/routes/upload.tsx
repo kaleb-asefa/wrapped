@@ -22,7 +22,7 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/upload")({
-  head: () => ({ meta: [{ title: "Upload your Spotify data — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Upload your Spotify data — Rewind" }] }),
   ssr: false,
   component: UploadPage,
 });
@@ -62,8 +62,7 @@ function uploadWithProgress(files: File[], replace: boolean, onProgress: (p: num
       if (xhr.status >= 200 && xhr.status < 300) resolve(body);
       else reject(new Error(body.detail ?? `Upload failed (${xhr.status})`));
     };
-    xhr.onerror = () =>
-      reject(new Error("Can't reach the WrappedLab API. Is the backend running?"));
+    xhr.onerror = () => reject(new Error("Can't reach the Rewind API. Is the backend running?"));
     xhr.send(form);
   });
 }

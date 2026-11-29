@@ -48,7 +48,7 @@ async def lifespan(_: FastAPI):
     db.close()
 
 
-app = FastAPI(title="WrappedLab API", version="1.0.0", default_response_class=JSON, lifespan=lifespan)
+app = FastAPI(title="Rewind API", version="1.0.0", default_response_class=JSON, lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
@@ -299,7 +299,7 @@ def export_csv(
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="wrappedlab-{what}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="rewind-{what}.csv"'},
     )
 
 

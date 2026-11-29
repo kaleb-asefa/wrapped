@@ -45,7 +45,7 @@ import { date, DOW, duration, fmt, hourLabel, hours, monthLabel, pct } from "@/l
 import { usePeriod } from "@/lib/session";
 
 export const Route = createFileRoute("/overview")({
-  head: () => ({ meta: [{ title: "Overview — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Overview — Rewind" }] }),
   ssr: false,
   component: () => (
     <AppShell>

@@ -1,7 +1,7 @@
 [project]
-name = "wrappedlab-api"
+name = "rewind-api"
 version = "0.1.0"
-description = "WrappedLab analytics API — Spotify streaming history analysis"
+description = "Rewind analytics API — Spotify streaming history analysis"
 authors = [
     { name = "Abenezer Tilahun", email = "extractiondestruction@gmail.com" }
 ]

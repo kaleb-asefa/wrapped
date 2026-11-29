@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the WrappedLab API (port 8000) and web app (port 3000) together. Ctrl+C stops both.
+# Start the Rewind API (port 8000) and web app (port 3000) together. Ctrl+C stops both.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
@@ -13,6 +13,6 @@ trap 'kill 0' EXIT INT TERM
 (cd "$ROOT/Backend" && uv run uvicorn app.main:app --port 8000 --reload) &
 (cd "$ROOT/Frontend" && npm run dev) &
 echo
-echo "  WrappedLab →  http://localhost:3000   (API: http://localhost:8000/docs)"
+echo "  Rewind →  http://localhost:3000   (API: http://localhost:8000/docs)"
 echo
 wait

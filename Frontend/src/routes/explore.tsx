@@ -17,7 +17,7 @@ import { usePeriod } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/explore")({
-  head: () => ({ meta: [{ title: "Explore — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Explore — Rewind" }] }),
   ssr: false,
   component: () => (
     <AppShell wide>

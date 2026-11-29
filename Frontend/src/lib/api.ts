@@ -4,6 +4,7 @@ import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
 export const API_BASE =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
+// Storage keys keep the pre-rename prefix so existing browsers keep their uploaded session.
 const SESSION_KEY = "wrappedlab_session";
 
 function uuid() {
@@ -59,7 +60,7 @@ export async function api<T>(
       headers: { ...(rest.headers ?? {}), "X-Session": sessionId() },
     });
   } catch {
-    throw new ApiError(0, "Can't reach the WrappedLab API. Is the backend running on port 8000?");
+    throw new ApiError(0, "Can't reach the Rewind API. Is the backend running on port 8000?");
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

@@ -47,7 +47,7 @@ export const Route = createFileRoute("/charts")({
       ? (s.tab as Tab)
       : undefined,
   }),
-  head: () => ({ meta: [{ title: "Charts — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Charts — Rewind" }] }),
   ssr: false,
   component: () => (
     <AppShell>
@@ -139,7 +139,7 @@ function Charts() {
           <div className="flex gap-2">
             {tab !== "genres" && (
               <ShareDialog
-                filename={`wrappedlab-top-${tab}.png`}
+                filename={`rewind-top-${tab}.png`}
                 trigger={
                   <button className="flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm font-semibold">
                     <Share2 className="size-4" /> Share

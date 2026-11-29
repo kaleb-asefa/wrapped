@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { EntityPage } from "@/components/entity-page";
 
 export const Route = createFileRoute("/album/$id")({
-  head: () => ({ meta: [{ title: "Album — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Album — Rewind" }] }),
   ssr: false,
   component: AlbumPage,
 });

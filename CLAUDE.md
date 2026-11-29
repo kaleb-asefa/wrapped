@@ -1,4 +1,4 @@
-# WrappedLab
+# Rewind
 
 Private analytics for a user's Spotify streaming history export. No accounts: each browser
 gets an anonymous session id (`X-Session` header, stored in localStorage). All sessions share

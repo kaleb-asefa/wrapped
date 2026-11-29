@@ -35,13 +35,13 @@ function useMounted() {
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "WrappedLab — Your whole Spotify history, decoded" },
+      { title: "Rewind — Your whole Spotify history, decoded" },
       {
         name: "description",
         content:
           "Upload your Spotify Extended Streaming History for charts, rank races, moods, genres, habits and your own Wrapped — any day of the year.",
       },
-      { property: "og:title", content: "WrappedLab — Your whole Spotify history, decoded" },
+      { property: "og:title", content: "Rewind — Your whole Spotify history, decoded" },
       { property: "og:description", content: "Way more than Wrapped. Every stream since day one." },
     ],
   }),
@@ -236,8 +236,7 @@ function Landing() {
       </main>
 
       <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
-        <Heart className="mr-1 inline size-3 text-primary" /> WrappedLab. Not affiliated with
-        Spotify.
+        <Heart className="mr-1 inline size-3 text-primary" /> Rewind. Not affiliated with Spotify.
       </footer>
     </div>
   );

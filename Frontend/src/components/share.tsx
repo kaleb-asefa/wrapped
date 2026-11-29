@@ -23,7 +23,7 @@ export async function exportNode(node: HTMLElement, filename: string, share = fa
     const blob = await (await fetch(dataUrl)).blob();
     const file = new File([blob], filename, { type: "image/png" });
     if (navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: "My WrappedLab" });
+      await navigator.share({ files: [file], title: "My Rewind" });
       return;
     }
   }
@@ -143,7 +143,7 @@ export function TopShareCard({
         ))}
       </ol>
       <div className="relative text-center text-[10px] tracking-widest text-white/40 uppercase">
-        made with wrappedlab
+        made with rewind
       </div>
     </div>
   );

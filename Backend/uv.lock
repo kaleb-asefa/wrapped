@@ -774,7 +774,7 @@ wheels = [
 ]
 
 [[package]]
-name = "wrappedlab-api"
+name = "rewind-api"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

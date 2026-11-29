@@ -105,7 +105,9 @@ def run_all(client, headers):
         r = client.get(f"/api/entity/{kind[:-1]}", params={"id": item["id"]}, headers=headers)
         assert r.status_code == 200, r.text
     for what in ("artists", "plays"):
-        assert client.get(f"/api/export/{what}.csv", headers=headers).status_code == 200
+        r = client.get(f"/api/export/{what}.csv", headers=headers)
+        assert r.status_code == 200
+        assert r.headers["content-disposition"] == f'attachment; filename="rewind-{what}.csv"'
 
 
 def upload(client, headers, files):

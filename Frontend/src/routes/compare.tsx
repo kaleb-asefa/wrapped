@@ -11,7 +11,7 @@ import { duration, fmt, hourLabel, hours, pct } from "@/lib/format";
 import { usePeriod, useSession } from "@/lib/session";
 
 export const Route = createFileRoute("/compare")({
-  head: () => ({ meta: [{ title: "Compare — WrappedLab" }] }),
+  head: () => ({ meta: [{ title: "Compare — Rewind" }] }),
   ssr: false,
   component: () => (
     <AppShell>

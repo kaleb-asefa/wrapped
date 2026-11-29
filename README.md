@@ -1,4 +1,4 @@
-# WrappedLab
+# Rewind
 
 Your whole Spotify history, decoded. Upload a Spotify **Extended Streaming History** export and get
 charts, rank races, moods, genres, habits and a story-mode Wrapped for any period.

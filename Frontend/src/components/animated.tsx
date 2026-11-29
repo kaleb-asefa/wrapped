@@ -409,7 +409,7 @@ export function RankVelocity({
         endLabel={periods[max]!.slice(0, granularity === "week" ? 10 : 7)}
         after={
           <VideoButton
-            filename={`wrappedlab-rank-race-${kind}-${slug(periodName)}`}
+            filename={`rewind-rank-race-${kind}-${slug(periodName)}`}
             make={(onProgress, signal) =>
               rankRaceVideo(
                 { periods, items, kind, granularity, periodName, slots },
@@ -706,7 +706,7 @@ export function BarRace({
         }
         after={
           <VideoButton
-            filename={`wrappedlab-bar-race-${kind}-${slug(periodName)}`}
+            filename={`rewind-bar-race-${kind}-${slug(periodName)}`}
             make={(onProgress, signal) =>
               barRaceVideo(
                 { periods, items, kind, granularity, periodName, top },
