@@ -34,7 +34,7 @@ import {
   Panel,
   Stat,
 } from "@/components/kit";
-import { axis, tip } from "@/components/viz";
+import { axis, peakCells, tip } from "@/components/viz";
 import { useApi, type AnyRow } from "@/lib/api";
 import {
   date,
@@ -117,37 +117,29 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
         <Stat
           label="Listening"
           value={`${hours(info.minutes)} h`}
-          icon={<Clock className="size-4" />}
           sub={`${pct(info.share, 1)} of everything`}
         />
         <Stat
           label="Streams"
           value={fmt(info.streams)}
-          icon={<Headphones className="size-4" />}
           sub={`${fmt(info.plays)} plays incl. skips`}
         />
-        <Stat
-          label="Days"
-          value={fmt(info.days)}
-          icon={<CalendarDays className="size-4" />}
-          sub="different days"
-        />
+        <Stat label="Days" value={fmt(info.days)} sub="different days" />
         <Stat
           label="Skip rate"
           value={pct(info.skip_rate)}
-          icon={<SkipForward className="size-4" />}
           sub={kind === "artist" ? `${fmt(info.track_count)} different tracks` : undefined}
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Listening over time" sub="Minutes per month" className="lg:col-span-2">
           <div className="h-60">
             <ResponsiveContainer>
               <AreaChart data={data.monthly} margin={{ left: -20 }}>
                 <defs>
                   <linearGradient id="ent" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.5} />
+                    <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.4} />
                     <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
@@ -168,14 +160,14 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
                   dataKey="minutes"
                   type="monotone"
                   stroke="var(--chart-1)"
-                  strokeWidth={2.5}
+                  strokeWidth={2}
                   fill="url(#ent)"
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </Panel>
-        <Panel title="The story" icon={<Trophy className="size-4" />}>
+        <Panel title="The story">
           <div className="space-y-3 text-sm">
             {data.first_play && (
               <MiniStat
@@ -193,43 +185,6 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
               />
             )}
             {data.binge > 1 && <MiniStat label="Longest loop" value={`${data.binge}× in a row`} />}
-          </div>
-        </Panel>
-        <Panel title="By hour">
-          <div className="h-40">
-            <ResponsiveContainer>
-              <BarChart data={data.hours} margin={{ left: -24 }}>
-                <XAxis
-                  dataKey="hour"
-                  {...axis}
-                  tickFormatter={(h) => (h % 6 === 0 ? hourLabel(h) : "")}
-                  interval={0}
-                />
-                <YAxis {...axis} hide />
-                <Tooltip
-                  {...tip}
-                  labelFormatter={(h) => hourLabel(Number(h))}
-                  formatter={(v) => [duration(Number(v)), "Listening"]}
-                />
-                <Bar dataKey="minutes" fill="var(--chart-2)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="By weekday">
-          <div className="h-40">
-            <ResponsiveContainer>
-              <BarChart data={data.weekdays} margin={{ left: -24 }}>
-                <XAxis dataKey="dow" {...axis} tickFormatter={(d) => DOW[d - 1] ?? ""} />
-                <YAxis {...axis} hide />
-                <Tooltip
-                  {...tip}
-                  labelFormatter={(d) => DOW[Number(d) - 1]}
-                  formatter={(v) => [duration(Number(v)), "Listening"]}
-                />
-                <Bar dataKey="minutes" fill="var(--chart-5)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
           </div>
         </Panel>
         {kind === "track" && meta ? (
@@ -275,14 +230,52 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
             </div>
           </Panel>
         )}
+        <Panel title="By hour" sub="When you play it">
+          <div className="h-48">
+            <ResponsiveContainer>
+              <BarChart data={data.hours} margin={{ left: 0 }}>
+                <XAxis
+                  dataKey="hour"
+                  {...axis}
+                  tickFormatter={(h) => (h % 6 === 0 ? hourLabel(h) : "")}
+                  interval={0}
+                />
+                <YAxis {...axis} hide />
+                <Tooltip
+                  {...tip}
+                  labelFormatter={(h) => hourLabel(Number(h))}
+                  formatter={(v) => [duration(Number(v)), "Listening"]}
+                />
+                <Bar dataKey="minutes" radius={[4, 4, 0, 0]}>
+                  {peakCells(data.hours, "minutes")}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Panel>
+        <Panel title="By weekday" sub="Total listening per day of the week">
+          <div className="h-48">
+            <ResponsiveContainer>
+              <BarChart data={data.weekdays} margin={{ left: 0 }}>
+                <XAxis dataKey="dow" {...axis} tickFormatter={(d) => DOW[d - 1] ?? ""} />
+                <YAxis {...axis} hide />
+                <Tooltip
+                  {...tip}
+                  labelFormatter={(d) => DOW[Number(d) - 1]}
+                  formatter={(v) => [duration(Number(v)), "Listening"]}
+                />
+                <Bar dataKey="minutes" radius={[4, 4, 0, 0]}>
+                  {peakCells(data.weekdays, "minutes")}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Panel>
       </div>
 
       {data.tracks?.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <Panel
-            title={kind === "album" ? "Tracks you played" : "Top tracks"}
-            icon={<Repeat className="size-4" />}
-          >
+          <Panel title={kind === "album" ? "Tracks you played" : "Top tracks"}>
             {data.tracks.slice(0, 25).map((t: AnyRow, i: number) => (
               <EntityRow
                 key={t.id}

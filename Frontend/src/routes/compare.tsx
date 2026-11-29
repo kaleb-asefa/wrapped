@@ -157,7 +157,7 @@ function CompareBody({ a, b }: { a: AnyRow; b: AnyRow }) {
         <Panel title="Listening clock, compared">
           <div className="h-56">
             <ResponsiveContainer>
-              <LineChart data={hoursData} margin={{ left: -20 }}>
+              <LineChart data={hoursData} margin={{ left: 0 }}>
                 <XAxis
                   dataKey="hour"
                   {...axis}

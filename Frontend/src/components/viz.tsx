@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
+  Cell,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -17,13 +18,6 @@ import { imgSrc, type AnyRow } from "@/lib/api";
 import { DOW, date, duration, hourLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export const C = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-];
 export const SERIES = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -34,6 +28,19 @@ export const SERIES = [
   "oklch(0.78 0.12 120)",
   "oklch(0.72 0.12 300)",
 ];
+export const GREEN = "var(--chart-1)";
+export const CONTEXT = "var(--chart-context)";
+
+/** Bar cells for a single-series chart: the largest value in green, the rest grey, so the eye
+ *  lands on the finding. Ties go to the first bar. */
+export function peakCells(rows: AnyRow[], key: string) {
+  let top = -1;
+  rows.forEach((r, i) => {
+    if (top < 0 || (r[key] ?? 0) > (rows[top]?.[key] ?? 0)) top = i;
+  });
+  return rows.map((_, i) => <Cell key={i} fill={i === top ? GREEN : CONTEXT} />);
+}
+
 export const tip = {
   contentStyle: {
     background: "var(--popover)",
@@ -236,11 +243,7 @@ export function ListeningClock({ hours, size = 260 }: { hours: AnyRow[]; size?: 
               style={{ transformOrigin: "center" }}
               d={`M ${p(a0, r0)} L ${p(a0, r)} A ${r} ${r} 0 0 1 ${p(a1, r)} L ${p(a1, r0)} A ${r0} ${r0} 0 0 0 ${p(a0, r0)}`}
               fill={
-                hover?.hour === h.hour
-                  ? "var(--chart-3)"
-                  : h.hour >= 6 && h.hour < 18
-                    ? "var(--chart-1)"
-                    : "var(--chart-5)"
+                hover?.hour === h.hour ? "var(--foreground)" : h.minutes === max ? GREEN : CONTEXT
               }
               opacity={h.minutes ? 0.9 : 0.15}
               onMouseEnter={() => setHover(h)}
@@ -295,11 +298,7 @@ export function WeekHourMatrix({ cells }: { cells: AnyRow[] }) {
                   key={h}
                   title={`${d} ${hourLabel(h)} — ${duration(v)}`}
                   className="m-[1px] aspect-square flex-1 rounded-[4px]"
-                  style={{
-                    background: v
-                      ? `color-mix(in oklab, var(--chart-2) ${15 + (v / max) * 85}%, var(--muted))`
-                      : "var(--muted)",
-                  }}
+                  style={{ background: heat(v ? v / max : null) }}
                 />
               );
             })}
@@ -319,15 +318,26 @@ export function WeekHourMatrix({ cells }: { cells: AnyRow[] }) {
 
 /* ------------------------------------------------------------------ mood map */
 
-export function MoodMap({ points }: { points: AnyRow[] }) {
+const quadrant = (p: AnyRow) =>
+  p.energy >= 0.5 ? (p.valence < 0.5 ? "intense" : "pumped") : p.valence < 0.5 ? "moody" : "chill";
+
+export function MoodMap({ points, headline }: { points: AnyRow[]; headline?: string | null }) {
   if (!points.length) return <Empty />;
   return (
     <div className="relative h-96">
       <div className="pointer-events-none absolute inset-0 z-10 grid grid-cols-2 grid-rows-2 p-8 text-[11px] font-bold tracking-widest text-muted-foreground/70 uppercase">
-        <span>Intense</span>
-        <span className="text-right">Pumped</span>
-        <span className="self-end">Moody</span>
-        <span className="self-end text-right">Chill</span>
+        {(["intense", "pumped", "moody", "chill"] as const).map((q, i) => (
+          <span
+            key={q}
+            className={cn(
+              i % 2 === 1 && "text-right",
+              i >= 2 && "self-end",
+              q === headline && "text-foreground",
+            )}
+          >
+            {q}
+          </span>
+        ))}
       </div>
       <ResponsiveContainer>
         <ScatterChart margin={{ top: 10, right: 10, bottom: 10, left: -20 }}>
@@ -371,7 +381,11 @@ export function MoodMap({ points }: { points: AnyRow[] }) {
               );
             }}
           />
-          <Scatter data={points} fill="var(--chart-1)" fillOpacity={0.65} />
+          <Scatter data={points} fillOpacity={0.75}>
+            {points.map((p, i) => (
+              <Cell key={i} fill={!headline || quadrant(p) === headline ? GREEN : CONTEXT} />
+            ))}
+          </Scatter>
         </ScatterChart>
       </ResponsiveContainer>
     </div>

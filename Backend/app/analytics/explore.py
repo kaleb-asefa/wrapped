@@ -386,6 +386,7 @@ def behavior(ctx: Ctx) -> dict[str, Any]:
     sessions = ctx.row(
         """
         SELECT count(*) AS count, median(wall_minutes) AS median_minutes, avg(wall_minutes) AS avg_minutes,
+               avg(plays) AS avg_tracks,
                count(*) FILTER (WHERE wall_minutes < 15) AS b1,
                count(*) FILTER (WHERE wall_minutes >= 15 AND wall_minutes < 30) AS b2,
                count(*) FILTER (WHERE wall_minutes >= 30 AND wall_minutes < 60) AS b3,
@@ -552,7 +553,6 @@ MILESTONES = [1, 100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000
 
 
 def life(ctx: Ctx) -> dict[str, Any]:
-    ensure_sessions(ctx)
     moments = ctx.rows(
         """
         WITH dd AS (SELECT d, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams FROM p
@@ -565,11 +565,6 @@ def life(ctx: Ctx) -> dict[str, Any]:
     )
     for m in moments:
         with_image("tracks", m)
-    sess = ctx.row(
-        "SELECT median(wall_minutes) AS typical, max(wall_minutes) AS longest, count(*) AS count, "
-        "avg(plays) AS avg_tracks FROM sess"
-    )
-    longest = ctx.row("SELECT * FROM sess ORDER BY wall_minutes DESC LIMIT 1")
     milestones = ctx.rows(
         """
         WITH c AS (SELECT *, row_number() OVER (ORDER BY ts) AS n FROM pa WHERE counted)
@@ -600,8 +595,6 @@ def life(ctx: Ctx) -> dict[str, Any]:
         with_image("tracks", first_ever)
     return {
         "biggest_days": moments,
-        "sessions": sess,
-        "longest_session": longest or None,
         "milestones": milestones,
         "hour_milestones": hours,
         "biggest_months": months,

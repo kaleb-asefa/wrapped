@@ -1,19 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  CalendarCheck,
-  Clock,
-  Disc3,
-  Flame,
-  Headphones,
-  Library,
-  Lightbulb,
-  Mic2,
-  Music2,
-  SkipForward,
-  Tags,
-  ThumbsDown,
-  Users,
-} from "lucide-react";
+import { CalendarCheck, Flame, SkipForward, ThumbsDown } from "lucide-react";
 import { motion } from "motion/react";
 import {
   Area,
@@ -38,7 +24,7 @@ import {
   SkeletonGrid,
   Stat,
 } from "@/components/kit";
-import { axis, CalendarHeatmap, tip } from "@/components/viz";
+import { axis, CalendarHeatmap, peakCells, tip } from "@/components/viz";
 import { useApi, type AnyRow, type Entity, type Totals } from "@/lib/api";
 import { useLazyApi } from "@/lib/lazy";
 import { date, DOW, duration, fmt, hourLabel, hours, monthLabel, pct } from "@/lib/format";
@@ -95,77 +81,45 @@ function Overview() {
         <Stat
           label="Hours"
           value={hours(t.minutes)}
-          icon={<Clock className="size-4" />}
           change={c.minutes}
           sub={vs ?? `${fmt(t.minutes)} min`}
           className="col-span-2 lg:col-span-1"
         />
-        <Stat
-          label="Streams"
-          value={fmt(t.streams)}
-          icon={<Headphones className="size-4" />}
-          change={c.streams}
-          sub={vs ?? "played 30s+"}
-        />
-        <Stat
-          label="Tracks"
-          value={fmt(t.tracks)}
-          icon={<Music2 className="size-4" />}
-          change={c.tracks}
-          sub={vs ?? "unique songs"}
-        />
+        <Stat label="Streams" value={fmt(t.streams)} change={c.streams} sub={vs ?? "played 30s+"} />
+        <Stat label="Tracks" value={fmt(t.tracks)} change={c.tracks} sub={vs ?? "unique songs"} />
         <Stat
           label="Artists"
           value={fmt(t.artists)}
-          icon={<Users className="size-4" />}
           change={c.artists}
           sub={vs ?? "unique artists"}
         />
         <Stat
           label="Active days"
           value={fmt(t.active_days)}
-          icon={<CalendarCheck className="size-4" />}
           change={c.active_days}
           sub={`of ${fmt(t.span_days)} days`}
         />
-        <Stat
-          label="Per day"
-          value={duration(t.minutes_per_day ?? 0)}
-          icon={<Flame className="size-4" />}
-          sub="average"
-        />
+        <Stat label="Per day" value={duration(t.minutes_per_day ?? 0)} sub="average" />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <TopCard
-          label="Top artist"
-          icon={<Mic2 className="size-4" />}
-          item={data.top.artist}
-          kind="artists"
-        />
-        <TopCard
-          label="Top track"
-          icon={<Music2 className="size-4" />}
-          item={data.top.track}
-          kind="tracks"
-        />
-        <TopCard
-          label="Top album"
-          icon={<Disc3 className="size-4" />}
-          item={data.top.album}
-          kind="albums"
-        />
+        <TopCard label="Top artist" item={data.top.artist} kind="artists" />
+        <TopCard label="Top track" item={data.top.track} kind="tracks" />
+        <TopCard label="Top album" item={data.top.album} kind="albums" />
         <GenreCard genre={data.top.genre} total={t.minutes} />
       </div>
 
-      <Panel
-        title="Listening activity"
-        sub="Minutes per day. Greener means more"
-        icon={<CalendarCheck className="size-4" />}
-      >
+      <Panel title="Listening activity" sub="Minutes per day. Greener means more">
         <CalendarHeatmap days={data.daily} />
       </Panel>
-      <Panel title="Highlights" icon={<Lightbulb className="size-4" />}>
+
+      <div ref={artists.ref} className="grid gap-6 lg:grid-cols-2">
+        <QuickList title="Top artists" kind="artists" items={artists.data?.items} />
+        <QuickList title="Top tracks" kind="tracks" items={tracks.data?.items} />
+      </div>
+      <div ref={tracks.ref} />
+
+      <Panel title="Highlights">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {data.best_day && (
             <Highlight
@@ -205,68 +159,49 @@ function Overview() {
         </div>
       </Panel>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Panel title="Over time" sub="Hours per month" className="xl:col-span-2">
-          <div className="h-64">
-            <ResponsiveContainer>
-              <AreaChart
-                data={data.monthly.map((m) => ({ ...m, hours: m.minutes / 60 }))}
-                margin={{ left: -20, right: 6, top: 6 }}
-              >
-                <defs>
-                  <linearGradient id="ov-area" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.5} />
-                    <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis
-                  dataKey="month"
-                  {...axis}
-                  tickFormatter={(m) => monthLabel(m)}
-                  minTickGap={20}
-                />
-                <YAxis {...axis} />
-                <Tooltip
-                  {...tip}
-                  labelFormatter={(m) => monthLabel(String(m), true)}
-                  formatter={(v) => [`${fmt(Number(v), 1)} h`, "Listening"]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="hours"
-                  stroke="var(--chart-1)"
-                  strokeWidth={2.5}
-                  fill="url(#ov-area)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="Did you know?" icon={<Lightbulb className="size-4" />}>
-          <ul className="space-y-3">
-            {data.fun_facts.map((f, i) => (
-              <motion.li
-                key={f}
-                initial={{ opacity: 0, x: -10 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.08 }}
-                className="flex gap-3 text-sm"
-              >
-                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                {f}
-              </motion.li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
+      <Panel title="Over time" sub="Hours per month">
+        <div className="h-64">
+          <ResponsiveContainer>
+            <AreaChart
+              data={data.monthly.map((m) => ({ ...m, hours: m.minutes / 60 }))}
+              margin={{ left: -20, right: 6, top: 6 }}
+            >
+              <defs>
+                <linearGradient id="ov-area" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.4} />
+                  <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis
+                dataKey="month"
+                {...axis}
+                tickFormatter={(m) => monthLabel(m)}
+                minTickGap={20}
+              />
+              <YAxis {...axis} />
+              <Tooltip
+                {...tip}
+                labelFormatter={(m) => monthLabel(String(m), true)}
+                formatter={(v) => [`${fmt(Number(v), 1)} h`, "Listening"]}
+              />
+              <Area
+                type="monotone"
+                dataKey="hours"
+                stroke="var(--chart-1)"
+                strokeWidth={2}
+                fill="url(#ov-area)"
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </Panel>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2">
         <Panel title="By hour" sub="When your music plays">
-          <div className="h-48">
+          <div className="h-52">
             <ResponsiveContainer>
-              <BarChart data={data.hours} margin={{ left: -20 }}>
+              <BarChart data={data.hours} margin={{ left: 0 }}>
                 <XAxis
                   dataKey="hour"
                   {...axis}
@@ -279,15 +214,17 @@ function Overview() {
                   labelFormatter={(h) => hourLabel(Number(h))}
                   formatter={(v) => [duration(Number(v)), "Listening"]}
                 />
-                <Bar dataKey="minutes" fill="var(--chart-2)" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="minutes" radius={[4, 4, 0, 0]}>
+                  {peakCells(data.hours, "minutes")}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Panel>
-        <Panel title="By weekday">
-          <div className="h-48">
+        <Panel title="By weekday" sub="Total listening per day of the week">
+          <div className="h-52">
             <ResponsiveContainer>
-              <BarChart data={data.weekdays} margin={{ left: -20 }}>
+              <BarChart data={data.weekdays} margin={{ left: 0 }}>
                 <XAxis dataKey="dow" {...axis} tickFormatter={(d) => DOW[d - 1] ?? ""} />
                 <YAxis {...axis} hide />
                 <Tooltip
@@ -295,33 +232,47 @@ function Overview() {
                   labelFormatter={(d) => DOW[Number(d) - 1]}
                   formatter={(v) => [duration(Number(v)), "Listening"]}
                 />
-                <Bar dataKey="minutes" fill="var(--chart-5)" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="minutes" radius={[6, 6, 0, 0]}>
+                  {peakCells(data.weekdays, "minutes")}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Panel>
       </div>
 
-      <div ref={artists.ref} className="grid gap-4 lg:grid-cols-2">
-        <QuickList title="Top artists" kind="artists" items={artists.data?.items} />
-        <QuickList title="Top tracks" kind="tracks" items={tracks.data?.items} />
+      {data.fun_facts.length > 0 && (
+        <Panel title="Did you know?">
+          <ul className="grid gap-3 md:grid-cols-2">
+            {data.fun_facts.map((f) => (
+              <li key={f} className="flex gap-3 text-sm">
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                {f}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      <div className="flex flex-wrap gap-3 pt-2">
+        <Link
+          to="/explore"
+          className="rounded-full bg-primary px-6 py-3 text-sm font-bold text-primary-foreground"
+        >
+          Explore the full report →
+        </Link>
+        <Link
+          to="/charts"
+          className="rounded-full border border-border px-6 py-3 text-sm font-bold hover:bg-foreground/5"
+        >
+          See your charts →
+        </Link>
       </div>
-      <div ref={tracks.ref} />
     </div>
   );
 }
 
-function TopCard({
-  label,
-  icon,
-  item,
-  kind,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  item: Entity | null;
-  kind: string;
-}) {
+function TopCard({ label, item, kind }: { label: string; item: Entity | null; kind: string }) {
   if (!item)
     return <div className="glass rounded-3xl p-5 text-sm text-muted-foreground">{label}: —</div>;
   return (
@@ -330,8 +281,7 @@ function TopCard({
       animate={{ opacity: 1, y: 0 }}
       className="glass group relative overflow-hidden rounded-3xl p-5"
     >
-      <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        <span className="text-primary">{icon}</span>
+      <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
         {label}
       </div>
       <div className="mt-4 flex items-center gap-4">
@@ -363,10 +313,9 @@ function TopCard({
 
 function GenreCard({ genre, total }: { genre: AnyRow | null; total: number }) {
   return (
-    <div className="glass relative overflow-hidden rounded-3xl p-5">
-      <div className="absolute -top-10 -right-10 size-40 rounded-full bg-chart-5/25 blur-2xl" />
-      <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        <Tags className="size-4 text-primary" /> Top genre
+    <div className="glass rounded-3xl p-5">
+      <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        Top genre
       </div>
       {genre ? (
         <>
@@ -438,7 +387,6 @@ function QuickList({
   return (
     <Panel
       title={title}
-      icon={<Library className="size-4" />}
       action={
         <Link
           to="/charts"

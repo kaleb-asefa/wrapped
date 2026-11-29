@@ -65,7 +65,6 @@ export function Cover({
 export function Panel({
   title,
   sub,
-  icon,
   action,
   info,
   children,
@@ -74,7 +73,6 @@ export function Panel({
 }: {
   title?: ReactNode;
   sub?: ReactNode;
-  icon?: ReactNode;
   action?: ReactNode;
   info?: ReactNode;
   children: ReactNode;
@@ -82,16 +80,15 @@ export function Panel({
   bodyClass?: string;
 }) {
   return (
-    <section className={cn("glass min-w-0 rounded-3xl p-5 md:p-6 2xl:p-8", className)}>
+    <section className={cn("glass min-w-0 rounded-3xl p-6 md:p-7 2xl:p-8", className)}>
       {(title || action) && (
-        <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="flex items-center gap-2 font-bold tracking-tight">
-              {icon && <span className="text-primary">{icon}</span>}
+            <h3 className="flex items-center gap-2 text-lg font-bold tracking-tight">
               {title}
               {info && <InfoTip>{info}</InfoTip>}
             </h3>
-            {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
+            {sub && <p className="mt-0.5 text-sm text-muted-foreground">{sub}</p>}
           </div>
           {action}
         </header>
@@ -162,22 +159,19 @@ export function Stat({
   label,
   value,
   sub,
-  icon,
   change,
   className,
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
-  icon?: ReactNode;
   change?: number | null;
   className?: string;
 }) {
   return (
     <div className={cn("glass rounded-3xl p-5", className)}>
-      <div className="flex items-center justify-between text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        <span>{label}</span>
-        <span className="text-primary">{icon}</span>
+      <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        {label}
       </div>
       <div className="mt-3 text-3xl font-black tracking-tight tabular-nums">{value}</div>
       <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
@@ -206,7 +200,7 @@ export function Delta({ value, suffix = "%" }: { value: number; suffix?: string 
 
 export function RankChange({ item }: { item: Pick<Entity, "change" | "is_new"> }) {
   if (item.is_new)
-    return <span className="text-[10px] font-black tracking-wider text-chart-3">NEW</span>;
+    return <span className="text-[10px] font-black tracking-wider text-primary">NEW</span>;
   if (item.change == null) return null;
   if (item.change === 0) return <span className="text-xs text-muted-foreground">–</span>;
   return (
@@ -332,7 +326,7 @@ export function Spectrum({
         {label && <span className="text-foreground">{label}</span>}
         <span>{right}</span>
       </div>
-      <div className="relative h-2.5 rounded-full bg-gradient-to-r from-chart-2/40 via-muted to-chart-1/50">
+      <div className="relative h-2.5 rounded-full bg-muted">
         {value != null && (
           <motion.div
             initial={{ left: "50%", opacity: 0 }}
@@ -370,14 +364,14 @@ export function SplitBar({
           transition={{ duration: 0.9, ease: "easeOut" }}
           className="bg-brand-gradient"
         />
-        <div className="flex-1 bg-chart-2/50" style={{ maxWidth: `${bv * 100}%` }} />
+        <div className="flex-1 bg-chart-context/60" style={{ maxWidth: `${bv * 100}%` }} />
       </div>
       <div className="mt-2 flex justify-between text-xs">
         <span>
           <b className="text-primary">{(av * 100).toFixed(0)}%</b> {aLabel}
         </span>
         <span>
-          <b className="text-chart-2">{(bv * 100).toFixed(0)}%</b> {bLabel}
+          <b>{(bv * 100).toFixed(0)}%</b> {bLabel}
         </span>
       </div>
     </div>

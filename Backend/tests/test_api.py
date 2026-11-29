@@ -179,6 +179,20 @@ def test_removed_podcasts_devices_and_countries():
             assert gone not in behavior
 
 
+def test_session_stats_live_in_behavior_only():
+    with TestClient(app) as client:
+        h = {"X-Session": "sessions-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", _fixture(seed=5), "application/json"))],
+        )
+        sessions = client.get("/api/explore/behavior", headers=h).json()["sessions"]
+        assert sessions["avg_tracks"] >= 1
+        life = client.get("/api/explore/life", headers=h).json()
+        assert "sessions" not in life and "longest_session" not in life
+
+
 @pytest.mark.skipif(not EXPORT, reason="set WRAPPED_TEST_EXPORT to test a real export")
 def test_real_export():
     with TestClient(app) as client:
