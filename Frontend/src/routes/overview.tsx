@@ -1,5 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  Flame,
+  Mountain,
+  type LucideIcon,
+  type LucideProps,
+} from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -27,7 +34,15 @@ import { axis, CalendarHeatmap, tip } from "@/components/viz";
 import { useApi, type AnyRow, type Entity, type Totals } from "@/lib/api";
 import { date, duration, fmt, hours, monthLabel, pct } from "@/lib/format";
 import { useLazyApi } from "@/lib/lazy";
-import { daysCovered, habits, records, trend, type Marker, type Trend } from "@/lib/overview";
+import {
+  daysCovered,
+  habits,
+  records,
+  trend,
+  type Marker,
+  type MarkerKind,
+  type Trend,
+} from "@/lib/overview";
 import { usePeriod } from "@/lib/session";
 
 export const Route = createFileRoute("/overview")({
@@ -254,7 +269,7 @@ function OverTime({
             />
             {markers.map((mk) => (
               <ReferenceDot
-                key={mk.n}
+                key={mk.kind}
                 x={mk.x}
                 y={y(mk.x)}
                 r={10}
@@ -267,9 +282,9 @@ function OverTime({
       {markers.length > 0 && (
         <ol className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
           {markers.map((mk) => (
-            <li key={mk.n} className="flex gap-3">
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-bold text-background">
-                {mk.n}
+            <li key={mk.kind} className="flex gap-3">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-background">
+                <MarkerIcon kind={mk.kind} className="size-3.5" />
               </span>
               <span>
                 <span className="block font-bold">{mk.label}</span>
@@ -283,7 +298,18 @@ function OverTime({
   );
 }
 
-/** A numbered pin above a point of the line; pins on the same point stack upward. */
+const MARKER_ICONS: Record<MarkerKind, LucideIcon> = {
+  peak: Mountain,
+  day: CalendarDays,
+  streak: Flame,
+};
+
+function MarkerIcon({ kind, ...rest }: { kind: MarkerKind } & LucideProps) {
+  const Icon = MARKER_ICONS[kind];
+  return <Icon aria-hidden strokeWidth={2.5} {...rest} />;
+}
+
+/** A pin above a point of the line, showing its record's icon; pins on one point stack upward. */
 function Pin({ cx = 0, cy = 0, marker }: { cx?: number; cy?: number; marker: Marker }) {
   const top = cy - 16 - marker.stack * 24;
   return (
@@ -291,14 +317,14 @@ function Pin({ cx = 0, cy = 0, marker }: { cx?: number; cy?: number; marker: Mar
       <line x1={cx} x2={cx} y1={cy} y2={top} stroke="var(--foreground)" strokeOpacity={0.4} />
       <circle cx={cx} cy={cy} r={3} fill="var(--foreground)" />
       <circle cx={cx} cy={top} r={10} fill="var(--foreground)" />
-      <text
-        x={cx}
-        y={top + 4}
-        textAnchor="middle"
-        className="fill-background text-[11px] font-bold"
-      >
-        {marker.n}
-      </text>
+      <MarkerIcon
+        kind={marker.kind}
+        x={cx - 6}
+        y={top - 6}
+        width={12}
+        height={12}
+        className="text-background"
+      />
     </g>
   );
 }

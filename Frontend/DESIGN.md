@@ -88,8 +88,9 @@ fact appears once, and detail lives in Explore.
 2. Headline stats (hours, streams, tracks, artists, active days, per day). Each tile has
    context: a sparkline of its monthly trend, plus the change vs the previous period when
    one exists.
-3. **Over time** at full width, the main visual. Records sit on the line as numbered
-   markers with a key: peak month, biggest day, longest streak.
+3. **Over time** at full width, the main visual. Records sit on the line as icon markers
+   with a key: peak month, biggest day, longest streak. Not numbers: numbered pins on an
+   hours chart read as a ranking of the months.
 4. Top artists and top tracks side by side. #1 is a larger first row with big art; then
    #2–5. Top album and top genre follow as one slim row.
 5. The activity heatmap (day-level detail, one year at a time).

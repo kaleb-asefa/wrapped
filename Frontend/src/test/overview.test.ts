@@ -44,17 +44,17 @@ describe("trend", () => {
 });
 
 describe("records", () => {
-  it("numbers the peak month, biggest day and streak, stacking pins on one point", () => {
+  it("marks the peak month, biggest day and streak by kind, stacking pins on one point", () => {
     const t = trend(months, []);
     const { markers, streakRange } = records(
       t,
       { date: "2024-02-10", minutes: 300, top_track: "Song" },
       { start: "2024-01-20", end: "2024-02-05", days: 17 },
     );
-    expect(markers.map((m) => [m.n, m.label, m.x, m.stack])).toEqual([
-      [1, "Peak month", "2024-02", 0],
-      [2, "Biggest day", "2024-02", 1],
-      [3, "Longest streak", "2024-01", 0],
+    expect(markers.map((m) => [m.kind, m.label, m.x, m.stack])).toEqual([
+      ["peak", "Peak month", "2024-02", 0],
+      ["day", "Biggest day", "2024-02", 1],
+      ["streak", "Longest streak", "2024-01", 0],
     ]);
     expect(markers[1]?.detail).toContain("mostly “Song”");
     expect(streakRange).toEqual(["2024-01", "2024-02"]);

@@ -34,8 +34,12 @@ export function trend(monthly: AnyRow[], daily: AnyRow[]): Trend {
   };
 }
 
+/** Which record a pin marks. Pins carry an icon per kind, not a number, because numbered pins on
+ *  an hours chart read as a ranking of the months. */
+export type MarkerKind = "peak" | "day" | "streak";
+
 export interface Marker {
-  n: number;
+  kind: MarkerKind;
   x: string;
   /** Markers on the same point stack upward instead of overlapping. */
   stack: number;
@@ -43,7 +47,7 @@ export interface Marker {
   detail: string;
 }
 
-/** The records worth pinning to the timeline, numbered in the order the key lists them. */
+/** The records worth pinning to the timeline, in the order the key lists them. */
 export function records(
   t: Trend,
   bestDay: AnyRow | null,
@@ -51,16 +55,18 @@ export function records(
 ): { markers: Marker[]; streakRange: [string, string] | null } {
   const at = (iso: string) => (t.unit === "month" ? iso.slice(0, 7) : iso.slice(0, 10));
   const xs = new Set(t.rows.map((r) => r.x));
-  const raw: Omit<Marker, "n" | "stack">[] = [];
+  const raw: Omit<Marker, "stack">[] = [];
   const peak = t.unit === "month" ? argmax(t.rows, (r) => r.hours) : null;
   if (peak && peak.hours > 0)
     raw.push({
+      kind: "peak",
       x: peak.x,
       label: "Peak month",
       detail: `${monthLabel(peak.x, true)} · ${duration(peak.hours * 60)}`,
     });
   if (bestDay)
     raw.push({
+      kind: "day",
       x: at(String(bestDay.date)),
       label: "Biggest day",
       detail:
@@ -69,6 +75,7 @@ export function records(
     });
   if (streak && streak.days > 1)
     raw.push({
+      kind: "streak",
       x: at(String(streak.start)),
       label: "Longest streak",
       detail: `${streak.days} days · ${date(streak.start)} – ${date(streak.end)}`,
@@ -76,10 +83,10 @@ export function records(
   const seen = new Map<string, number>();
   const markers = raw
     .filter((m) => xs.has(m.x))
-    .map((m, i) => {
+    .map((m) => {
       const stack = seen.get(m.x) ?? 0;
       seen.set(m.x, stack + 1);
-      return { ...m, n: i + 1, stack };
+      return { ...m, stack };
     });
   const streakRange: [string, string] | null =
     streak && streak.days > 1 ? [at(String(streak.start)), at(String(streak.end))] : null;
