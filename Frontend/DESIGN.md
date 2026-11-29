@@ -49,27 +49,33 @@ reduce density; it moves to where it is needed (tooltips, expandable rows, entit
   orange or grey "just to vary it".
 - Never encode the same meaning with two colours on different pages.
 
-## Section anatomy (Explore)
+## Section anatomy (card grid)
 
-Each Explore section is a **finding row** (proposed; being compared against a sample before
-the pages are rebuilt):
+Explore chapters, entity pages and the Overview use a **card grid** (chosen over a
+"finding row" layout on 2026-11-29):
 
 ```
-┌───────────────────────────┬──────────────────────────────────────────┐
-│ KICKER (what is measured) │                                          │
-│ Finding headline          │   Evidence chart (the main visual)       │
-│ One or two sentences that │                                          │
-│ explain it in plain words │                                          │
-│ 2–3 inline stats          │                                          │
-│ (?) how it's computed     │                                          │
-└───────────────────────────┴──────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ Main visual of the chapter (spans both columns)                      │
+└──────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────┐ ┌─────────────────────────────────┐
+│ Title                        (?) │ │ Title                       (?) │
+│ FINDING (one word or number)     │ │ FINDING                         │
+│ one-line context                 │ │ one-line context                │
+│ evidence: chart or list          │ │ evidence: chart or list         │
+└──────────────────────────────────┘ └─────────────────────────────────┘
 ```
 
-- Text column ~1/3, chart column ~2/3. Rows stack on mobile, text first.
-- Short supporting facts (busiest day, longest streak) are inline stats in the text column,
-  not their own cards.
+- At most two columns (`lg:grid-cols-2`). The chapter's main visual comes first and spans
+  both. Stat tiles are the only thing that may sit three or more to a row.
+- A card has a title (no icon), an optional one-line subtitle and an optional `(?)` info
+  tip. When the card has a finding, it comes first, as a big word or number, before the
+  chart.
+- Every card holds a chart or a list. A lone number, word or pill is not a card: it becomes a
+  small stat inside the card it belongs to.
+- Cards in the same row should hold similar amounts of content; merge or re-pair cards
+  rather than leaving one half empty.
 - Methodology goes behind the `(?)` info tip, never in the body copy.
-- A chapter is: chapter header → 2 to 5 finding rows → optional "more" disclosure.
 
 ## Pages
 
@@ -89,7 +95,7 @@ Answers "what does my listening look like?" in one screen and a half.
 ### Explore (`/explore`)
 
 The long-form report. Sticky numbered chapter sidebar with scrollspy (keep it; it beats a
-horizontal pill rail for 11 chapters). Each chapter follows the section anatomy above.
+horizontal pill rail for 11 chapters). Each chapter follows the card grid above.
 Animated pieces (bar race, rank velocity) are the main visual of The Climb and get full
 width; their controls stay compact and grouped.
 
@@ -103,7 +109,7 @@ picker only; no second period filter on the page.
 ### Entity pages (`/artist/$id`, `/track/$id`, `/album/$id`)
 
 This is where "details on demand" goes. Header with art and the 3–4 key stats, then
-finding rows like Explore (when you play it, how it rose, related tracks).
+the card grid like Explore (when you play it, how it rose, related tracks).
 
 ### Wrapped story (`/wrapped`)
 
@@ -112,8 +118,8 @@ than a single number or a top-5 list.
 
 ### Compare (`/compare`)
 
-Two series only: you in green, the other person in blue. Side-by-side finding rows, each
-with the difference stated in words.
+Two series only: you in green, the other person in blue. Each card states the difference
+in words.
 
 ## Copy
 
