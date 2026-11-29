@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { Backdrop } from "@/components/backdrop";
+import { TitleBackdrop } from "@/components/backdrop";
 import { Cover, Kicker, Loading, NoDataCta } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
@@ -187,8 +187,7 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
   const scrolled = useScrolled();
   const { data: session, isLoading, error } = useSession();
   return (
-    <div className="relative isolate min-h-screen">
-      <Backdrop />
+    <div className="relative isolate min-h-screen bg-app">
       <header
         className={cn(
           "sticky top-0 z-40 transition-[background-color,box-shadow,backdrop-filter] duration-300",
@@ -284,8 +283,8 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
       </main>
       <footer className="border-t border-border bg-card/40 py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm text-muted-foreground md:flex-row md:px-6">
-          <div className="flex flex-col items-center gap-2 md:items-start">
-            <Logo />
+          <div className="flex flex-col gap-1 text-center md:text-left">
+            <span className="text-xs font-bold tracking-widest uppercase">Rewind Analytics</span>
             <span>Your data stays on your own server</span>
           </div>
           <span className="text-center">Metadata from ReccoBeats, Deezer & MusicBrainz</span>
@@ -308,6 +307,7 @@ export function PageTitle({
 }) {
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4 pt-4 md:pt-10">
+      <TitleBackdrop />
       <div>
         {kicker && <Kicker className="mb-3">{kicker}</Kicker>}
         <h1 className="font-display text-5xl leading-[0.95] tracking-tight md:text-7xl">

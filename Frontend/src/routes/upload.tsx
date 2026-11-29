@@ -15,7 +15,7 @@ import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { Backdrop } from "@/components/backdrop";
+import { TitleBackdrop } from "@/components/backdrop";
 import { Kicker } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { api, apiUrl, sessionId, type SessionInfo } from "@/lib/api";
@@ -129,8 +129,8 @@ function UploadPage() {
   const totalSize = files.reduce((a, f) => a + f.size, 0);
 
   return (
-    <div className="relative isolate min-h-screen">
-      <Backdrop />
+    <div className="relative isolate min-h-screen bg-app">
+      <TitleBackdrop />
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Link to="/">
           <Logo />

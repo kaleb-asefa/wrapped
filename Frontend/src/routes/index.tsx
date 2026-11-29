@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  ArrowRight,
   ArrowUpRight,
   AudioLines,
   BarChart3,
@@ -8,6 +9,7 @@ import {
   Compass,
   Download,
   GitCompareArrows,
+  Heart,
   Lock,
   Mail,
   MousePointerClick,
@@ -21,7 +23,6 @@ import { motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { Backdrop } from "@/components/backdrop";
 import { Cover, Kicker } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
@@ -122,8 +123,7 @@ function Landing() {
   const loaded = mounted && data?.loaded;
   const scrolled = useScrolled(40);
   return (
-    <div className="relative isolate min-h-screen overflow-x-hidden">
-      <Backdrop photo={false} />
+    <div className="min-h-screen overflow-x-hidden bg-app">
       <header
         className={cn(
           "fixed inset-x-0 top-0 z-40 transition-[background-color,color,box-shadow] duration-300",
@@ -219,28 +219,25 @@ function Landing() {
           />
         </section>
 
-        <Marquee />
-
-        <section id="features" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-20">
-          <Kicker>What you get</Kicker>
-          <h2 className="mt-3 font-display text-5xl leading-none tracking-tight md:text-6xl">
-            Far beyond a <em className="text-primary">top-5 list.</em>
+        <section id="features" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-16">
+          <h2 className="text-center text-3xl font-black tracking-tight md:text-4xl">
+            Far beyond a top-5 list
           </h2>
-          <p className="mt-4 max-w-xl text-muted-foreground">
+          <p className="mx-auto mt-2 max-w-xl text-center text-muted-foreground">
             11 Explore chapters, 8 superlatives, story-mode Wrapped and detail pages for every
             artist, album and track.
           </p>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(({ icon: I, t, d }, i) => (
               <motion.div
                 key={t}
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ delay: (i % 4) * 0.08 }}
-                className="glass group rounded-3xl p-6 transition hover:-translate-y-1"
+                transition={{ delay: (i % 3) * 0.08 }}
+                className="glass rounded-3xl p-6 transition hover:-translate-y-1"
               >
-                <div className="grid size-11 place-items-center rounded-2xl bg-primary/15 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                <div className="grid size-11 place-items-center rounded-2xl bg-primary/15 text-primary">
                   <I className="size-5" />
                 </div>
                 <h3 className="mt-4 font-bold">{t}</h3>
@@ -250,78 +247,41 @@ function Landing() {
           </div>
         </section>
 
-        <section id="get-your-data" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-16">
-          <div className="glass relative overflow-hidden rounded-[2rem] p-8 md:p-12">
-            <div
-              aria-hidden
-              className="animate-drift-b absolute -right-24 -bottom-24 size-80 rounded-full bg-primary/15 blur-3xl"
-            />
-            <div className="relative">
-              <Kicker>How it works</Kicker>
-              <h2 className="mt-3 font-display text-5xl leading-none tracking-tight">
-                Get your full history<span className="text-primary">.</span>
-              </h2>
-              <p className="mt-3 text-muted-foreground">
-                It's free and takes two minutes to request.
-              </p>
-              <div className="mt-10 grid gap-8 md:grid-cols-4">
-                {STEPS.map(({ icon: I, t, d }, i) => (
-                  <div key={t}>
-                    <div className="flex items-center gap-3">
-                      <span className="font-display text-5xl leading-none text-primary italic">
-                        {String(i + 1).padStart(2, "0")}
-                      </span>
-                      <I className="size-5 text-muted-foreground" />
-                    </div>
-                    <h3 className="mt-4 font-bold">{t}</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{d}</p>
+        <section id="get-your-data" className="mx-auto max-w-7xl scroll-mt-10 px-6 py-16">
+          <div className="glass rounded-[2rem] p-8 md:p-12">
+            <h2 className="text-3xl font-black tracking-tight">Get your full history</h2>
+            <p className="mt-1 text-muted-foreground">
+              It's free and takes two minutes to request.
+            </p>
+            <div className="mt-8 grid gap-6 md:grid-cols-4">
+              {STEPS.map(({ icon: I, t, d }, i) => (
+                <div key={t}>
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 place-items-center rounded-full bg-brand-gradient font-black text-primary-foreground">
+                      {i + 1}
+                    </span>
+                    <I className="size-5 text-muted-foreground" />
                   </div>
-                ))}
-              </div>
-              <a
-                href="https://www.spotify.com/account/privacy/"
-                target="_blank"
-                rel="noreferrer"
-                className="mt-10 inline-flex items-center gap-2 font-semibold text-primary hover:underline"
-              >
-                Open Spotify privacy settings <ArrowUpRight className="size-4" />
-              </a>
+                  <h3 className="mt-4 font-bold">{t}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{d}</p>
+                </div>
+              ))}
             </div>
+            <a
+              href="https://www.spotify.com/account/privacy/"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-8 inline-flex items-center gap-2 font-semibold text-primary hover:underline"
+            >
+              Open Spotify privacy settings <ArrowRight className="size-4" />
+            </a>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-border py-10">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-6 text-xs text-muted-foreground sm:flex-row">
-          <Logo />
-          <span>Not affiliated with Spotify.</span>
-        </div>
+      <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
+        <Heart className="mr-1 inline size-3 text-primary" /> Rewind. Not affiliated with Spotify.
       </footer>
-    </div>
-  );
-}
-
-const MARQUEE = FEATURES.map((f) => f.t);
-
-/** A slow ribbon of what Rewind covers, between the hero and the feature grid. */
-function Marquee() {
-  return (
-    <div aria-hidden className="overflow-hidden border-y border-border py-5">
-      <div className="animate-marquee flex w-max">
-        {[0, 1].map((copy) => (
-          <div key={copy} className="flex shrink-0">
-            {MARQUEE.map((t) => (
-              <span
-                key={t}
-                className="flex items-center gap-8 pr-8 font-display text-3xl whitespace-nowrap italic"
-              >
-                {t}
-                <span className="size-2 rounded-full bg-primary" />
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
