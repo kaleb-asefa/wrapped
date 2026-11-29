@@ -41,39 +41,6 @@ def top_genre(ctx: Ctx) -> dict[str, Any] | None:
     return r or None
 
 
-FUN_UNITS = [
-    ("flights from New York to London", 7 * 60),
-    ("full-length movies", 120),
-    ("marathons (at a 4h pace)", 240),
-    ("trips to the Moon at highway speed", 160 * 24 * 60),
-    ("episodes of a sitcom", 22),
-]
-
-
-def fun_facts(t: dict[str, Any], top_artist: dict | None, top_track: dict | None) -> list[str]:
-    facts: list[str] = []
-    minutes = t.get("minutes") or 0
-    if minutes:
-        days = minutes / 1440
-        facts.append(f"That's {days:.1f} full days of non-stop music.")
-        for label, unit in FUN_UNITS[:3]:
-            n = minutes / unit
-            if n >= 2:
-                facts.append(f"Enough to fill {n:,.0f} {label}.")
-                break
-        if t.get("active_days"):
-            facts.append(f"On days you listened, you averaged {minutes / t['active_days']:.0f} minutes.")
-    if top_track and top_track.get("streams"):
-        facts.append(
-            f"You played “{top_track['name']}” {top_track['streams']:,} times — "
-            f"{top_track['minutes'] / 60:.1f} hours of one song."
-        )
-    if top_artist and minutes:
-        share = (top_artist["minutes"] or 0) / minutes * 100
-        facts.append(f"{top_artist['name']} took up {share:.1f}% of everything you played.")
-    return facts
-
-
 def overview(ctx: Ctx) -> dict[str, Any]:
     t = totals(ctx)
     prev = None
@@ -94,7 +61,8 @@ def overview(ctx: Ctx) -> dict[str, Any]:
     )
     monthly = ctx.rows(
         "SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, sum(mins) AS minutes, "
-        "count(*) FILTER (WHERE counted) AS streams, count(DISTINCT artist_key) AS artists "
+        "count(*) FILTER (WHERE counted) AS streams, count(DISTINCT artist_key) AS artists, "
+        "count(DISTINCT tkey) AS tracks, count(DISTINCT d) AS active_days "
         "FROM p GROUP BY 1 ORDER BY 1"
     )
     hours = ctx.rows("SELECT h AS hour, sum(mins) AS minutes FROM p GROUP BY 1 ORDER BY 1")
@@ -159,7 +127,6 @@ def overview(ctx: Ctx) -> dict[str, Any]:
         "streak": streak or None,
         "most_skipped_artist": with_image("artists", hated_artist) if hated_artist else None,
         "most_skipped_track": with_image("tracks", hated_track) if hated_track else None,
-        "fun_facts": fun_facts(t, top["artist"], top["track"]),
     }
 
 

@@ -160,12 +160,15 @@ export function Stat({
   value,
   sub,
   change,
+  trend,
   className,
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   change?: number | null;
+  /** Oldest-first values for a sparkline; needs three points to say anything. */
+  trend?: number[];
   className?: string;
 }) {
   return (
@@ -174,11 +177,38 @@ export function Stat({
         {label}
       </div>
       <div className="mt-3 text-3xl font-black tracking-tight tabular-nums">{value}</div>
+      {trend && trend.length >= 3 && <Sparkline values={trend} className="mt-3" />}
       <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
         {change != null && <Delta value={change} />}
         {sub}
       </div>
     </div>
+  );
+}
+
+export function Sparkline({ values, className }: { values: number[]; className?: string }) {
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min || 1;
+  const pts = values
+    .map((v, i) => `${(i / (values.length - 1)) * 100},${22 - ((v - min) / span) * 20}`)
+    .join(" ");
+  return (
+    <svg
+      viewBox="0 0 100 24"
+      preserveAspectRatio="none"
+      className={cn("h-6 w-full overflow-visible", className)}
+      aria-hidden
+    >
+      <polyline
+        points={pts}
+        fill="none"
+        stroke="var(--chart-1)"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
 

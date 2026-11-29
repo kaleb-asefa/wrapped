@@ -81,16 +81,21 @@ Explore chapters, entity pages and the Overview use a **card grid** (chosen over
 
 ### Overview (`/overview`)
 
-Answers "what does my listening look like?" in one screen and a half.
+Answers "what does my listening look like?" within the first screen. It is a summary: each
+fact appears once, and detail lives in Explore.
 
 1. Quiet header with the period.
-2. One row of 4–6 headline stats (hours, streams, tracks, artists, active days, per day).
-3. Top artist / track / album / genre, with art.
-4. The activity heatmap at full width (the main visual).
-5. Top artists and top tracks side by side (top 5, "Full chart →").
-6. Highlights (biggest day, longest streak, most skipped) as one compact strip.
-7. Hours over time, by hour, by weekday: two columns, each with a one-line finding.
-8. End with links into Explore and Charts. Anything else belongs in Explore.
+2. Headline stats (hours, streams, tracks, artists, active days, per day). Each tile has
+   context: a sparkline of its monthly trend, plus the change vs the previous period when
+   one exists.
+3. **Over time** at full width, the main visual. Records sit on the line as numbered
+   markers with a key: peak month, biggest day, longest streak.
+4. Top artists and top tracks side by side. #1 is a larger first row with big art; then
+   #2–5. Top album and top genre follow as one slim row.
+5. The activity heatmap (day-level detail, one year at a time).
+6. **Habits**: one line per finding (peak hour, busiest weekday, skip rate, shuffle rate),
+   each linking to its Explore chapter, plus the most-skipped artist and track.
+7. Links into Explore and Charts.
 
 ### Explore (`/explore`)
 

@@ -179,6 +179,23 @@ def test_removed_podcasts_devices_and_countries():
             assert gone not in behavior
 
 
+def test_overview_monthly_rows_carry_every_tile_metric():
+    with TestClient(app) as client:
+        h = {"X-Session": "overview-monthly-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", _fixture(seed=6), "application/json"))],
+        )
+        ov = client.get("/api/overview", headers=h).json()
+        assert "fun_facts" not in ov
+        months = ov["monthly"]
+        assert months
+        for m in months:
+            assert {"minutes", "streams", "tracks", "artists", "active_days"} <= m.keys()
+        assert sum(m["active_days"] for m in months) == ov["totals"]["active_days"]
+
+
 def test_session_stats_live_in_behavior_only():
     with TestClient(app) as client:
         h = {"X-Session": "sessions-session"}

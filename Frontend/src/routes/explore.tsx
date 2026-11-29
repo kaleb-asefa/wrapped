@@ -69,9 +69,33 @@ function useScrollSpy(ids: readonly string[]) {
 
 const SIDEBAR_KEY = "wrappedlab_explore_chapters";
 
+/** Chapters above a linked one (e.g. /explore#behavior) load lazily and grow after the first
+ *  jump, which leaves the reader short of it. Re-aim while they settle, unless the reader has
+ *  started scrolling on their own. */
+function useHashLanding() {
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id) return;
+    let moved = false;
+    const stop = () => {
+      moved = true;
+    };
+    const events = ["wheel", "touchstart", "keydown"] as const;
+    events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    const timers = [150, 900, 2000].map((ms) =>
+      setTimeout(() => !moved && document.getElementById(id)?.scrollIntoView(), ms),
+    );
+    return () => {
+      timers.forEach(clearTimeout);
+      events.forEach((e) => window.removeEventListener(e, stop));
+    };
+  }, []);
+}
+
 function Explore() {
   const { label, period } = usePeriod();
   const active = useScrollSpy(CHAPTERS.map((c) => c[0]));
+  useHashLanding();
   // Remembered per browser: people who prefer the full-width view keep it.
   const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== "closed");
   const toggle = () => {

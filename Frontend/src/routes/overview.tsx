@@ -1,12 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CalendarCheck, Flame, SkipForward, ThumbsDown } from "lucide-react";
-import { motion } from "motion/react";
+import { ArrowRight } from "lucide-react";
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
+  ReferenceArea,
+  ReferenceDot,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -24,10 +23,11 @@ import {
   SkeletonGrid,
   Stat,
 } from "@/components/kit";
-import { axis, CalendarHeatmap, peakCells, tip } from "@/components/viz";
+import { axis, CalendarHeatmap, tip } from "@/components/viz";
 import { useApi, type AnyRow, type Entity, type Totals } from "@/lib/api";
+import { date, duration, fmt, hours, monthLabel, pct } from "@/lib/format";
 import { useLazyApi } from "@/lib/lazy";
-import { date, DOW, duration, fmt, hourLabel, hours, monthLabel, pct } from "@/lib/format";
+import { daysCovered, habits, records, trend, type Marker, type Trend } from "@/lib/overview";
 import { usePeriod } from "@/lib/session";
 
 export const Route = createFileRoute("/overview")({
@@ -53,7 +53,6 @@ interface OverviewData {
   streak: AnyRow | null;
   most_skipped_artist: AnyRow | null;
   most_skipped_track: AnyRow | null;
-  fun_facts: string[];
 }
 
 function Overview() {
@@ -68,6 +67,11 @@ function Overview() {
   const t = data.totals;
   const c = data.changes ?? {};
   const vs = data.changes ? "vs previous period" : undefined;
+  const m = data.monthly;
+  const series = (k: string) => m.map((r) => r[k] ?? 0);
+  const perDay = m.map((r) => r.minutes / daysCovered(r.month, t.first_day, t.last_day));
+  const over = trend(data.monthly, data.daily);
+  const habitLines = habits(data.hours, data.weekdays, t.skip_rate, t.shuffle_rate);
 
   return (
     <div className="space-y-6">
@@ -82,177 +86,103 @@ function Overview() {
           label="Hours"
           value={hours(t.minutes)}
           change={c.minutes}
+          trend={series("minutes")}
           sub={vs ?? `${fmt(t.minutes)} min`}
-          className="col-span-2 lg:col-span-1"
         />
-        <Stat label="Streams" value={fmt(t.streams)} change={c.streams} sub={vs ?? "played 30s+"} />
-        <Stat label="Tracks" value={fmt(t.tracks)} change={c.tracks} sub={vs ?? "unique songs"} />
+        <Stat
+          label="Streams"
+          value={fmt(t.streams)}
+          change={c.streams}
+          trend={series("streams")}
+          sub={vs ?? "played 30s+"}
+        />
+        <Stat
+          label="Tracks"
+          value={fmt(t.tracks)}
+          change={c.tracks}
+          trend={series("tracks")}
+          sub={vs ?? "unique songs"}
+        />
         <Stat
           label="Artists"
           value={fmt(t.artists)}
           change={c.artists}
+          trend={series("artists")}
           sub={vs ?? "unique artists"}
         />
         <Stat
           label="Active days"
           value={fmt(t.active_days)}
           change={c.active_days}
+          trend={series("active_days")}
           sub={`of ${fmt(t.span_days)} days`}
         />
-        <Stat label="Per day" value={duration(t.minutes_per_day ?? 0)} sub="average" />
+        <Stat
+          label="Per day"
+          value={duration(t.minutes_per_day ?? 0)}
+          trend={perDay}
+          sub="average"
+        />
       </div>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        Lines show each number month by month, oldest on the left.
+      </p>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <TopCard label="Top artist" item={data.top.artist} kind="artists" />
-        <TopCard label="Top track" item={data.top.track} kind="tracks" />
-        <TopCard label="Top album" item={data.top.album} kind="albums" />
-        <GenreCard genre={data.top.genre} total={t.minutes} />
+      <OverTime t={over} bestDay={data.best_day} streak={data.streak} />
+
+      <div ref={artists.ref} className="grid gap-6 lg:grid-cols-2">
+        <TopList title="Top artists" kind="artists" items={artists.data?.items} />
+        <TopList title="Top tracks" kind="tracks" items={tracks.data?.items} />
+      </div>
+      <div ref={tracks.ref} className="grid gap-4 md:grid-cols-2">
+        <TopAlbum item={data.top.album} />
+        <TopGenre genre={data.top.genre} total={t.minutes} />
       </div>
 
       <Panel title="Listening activity" sub="Minutes per day. Greener means more">
         <CalendarHeatmap days={data.daily} />
       </Panel>
 
-      <div ref={artists.ref} className="grid gap-6 lg:grid-cols-2">
-        <QuickList title="Top artists" kind="artists" items={artists.data?.items} />
-        <QuickList title="Top tracks" kind="tracks" items={tracks.data?.items} />
-      </div>
-      <div ref={tracks.ref} />
-
-      <Panel title="Highlights">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {data.best_day && (
-            <Highlight
-              icon={<Flame className="size-4" />}
-              title="Biggest day"
-              value={`${date(data.best_day.date)} · ${duration(data.best_day.minutes)}`}
-              sub={`${fmt(data.best_day.streams)} plays, mostly “${data.best_day.top_track}”`}
-            />
-          )}
-          {data.streak && (
-            <Highlight
-              icon={<CalendarCheck className="size-4" />}
-              title="Longest streak"
-              value={`${data.streak.days} days in a row`}
-              sub={`${date(data.streak.start)} → ${date(data.streak.end)}`}
-            />
-          )}
-          {data.most_skipped_artist && (
-            <Highlight
-              icon={<ThumbsDown className="size-4" />}
-              title="Most skipped artist"
-              value={data.most_skipped_artist.name}
-              sub={`Skipped ${pct(data.most_skipped_artist.skip_rate)} of ${fmt(data.most_skipped_artist.plays)} plays`}
-              image={data.most_skipped_artist.image}
-              round
-            />
-          )}
-          {data.most_skipped_track && (
-            <Highlight
-              icon={<SkipForward className="size-4" />}
-              title="Most skipped track"
-              value={data.most_skipped_track.name}
-              sub={`${data.most_skipped_track.artist} · ${fmt(data.most_skipped_track.skips)} skips`}
-              image={data.most_skipped_track.image}
-            />
-          )}
-        </div>
-      </Panel>
-
-      <Panel title="Over time" sub="Hours per month">
-        <div className="h-64">
-          <ResponsiveContainer>
-            <AreaChart
-              data={data.monthly.map((m) => ({ ...m, hours: m.minutes / 60 }))}
-              margin={{ left: -20, right: 6, top: 6 }}
-            >
-              <defs>
-                <linearGradient id="ov-area" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.4} />
-                  <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid vertical={false} stroke="var(--border)" />
-              <XAxis
-                dataKey="month"
-                {...axis}
-                tickFormatter={(m) => monthLabel(m)}
-                minTickGap={20}
-              />
-              <YAxis {...axis} />
-              <Tooltip
-                {...tip}
-                labelFormatter={(m) => monthLabel(String(m), true)}
-                formatter={(v) => [`${fmt(Number(v), 1)} h`, "Listening"]}
-              />
-              <Area
-                type="monotone"
-                dataKey="hours"
-                stroke="var(--chart-1)"
-                strokeWidth={2}
-                fill="url(#ov-area)"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </Panel>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <Panel title="By hour" sub="When your music plays">
-          <div className="h-52">
-            <ResponsiveContainer>
-              <BarChart data={data.hours} margin={{ left: 0 }}>
-                <XAxis
-                  dataKey="hour"
-                  {...axis}
-                  tickFormatter={(h) => (h % 6 === 0 ? hourLabel(h) : "")}
-                  interval={0}
-                />
-                <YAxis {...axis} hide />
-                <Tooltip
-                  {...tip}
-                  labelFormatter={(h) => hourLabel(Number(h))}
-                  formatter={(v) => [duration(Number(v)), "Listening"]}
-                />
-                <Bar dataKey="minutes" radius={[4, 4, 0, 0]}>
-                  {peakCells(data.hours, "minutes")}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="By weekday" sub="Total listening per day of the week">
-          <div className="h-52">
-            <ResponsiveContainer>
-              <BarChart data={data.weekdays} margin={{ left: 0 }}>
-                <XAxis dataKey="dow" {...axis} tickFormatter={(d) => DOW[d - 1] ?? ""} />
-                <YAxis {...axis} hide />
-                <Tooltip
-                  {...tip}
-                  labelFormatter={(d) => DOW[Number(d) - 1]}
-                  formatter={(v) => [duration(Number(v)), "Listening"]}
-                />
-                <Bar dataKey="minutes" radius={[6, 6, 0, 0]}>
-                  {peakCells(data.weekdays, "minutes")}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      </div>
-
-      {data.fun_facts.length > 0 && (
-        <Panel title="Did you know?">
-          <ul className="grid gap-3 md:grid-cols-2">
-            {data.fun_facts.map((f) => (
-              <li key={f} className="flex gap-3 text-sm">
-                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                {f}
+      <Panel title="Habits" sub="How and when you listen. Each links to the full chapter">
+        <div className="grid gap-8 md:grid-cols-2">
+          <ul className="divide-y divide-border">
+            {habitLines.map((h) => (
+              <li key={h.text}>
+                <Link
+                  to="/explore"
+                  hash={h.chapter}
+                  className="group flex items-center justify-between gap-3 py-3"
+                >
+                  <span>
+                    <span className="block font-bold">{h.text}</span>
+                    <span className="text-xs text-muted-foreground">{h.sub}</span>
+                  </span>
+                  <ArrowRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
+                </Link>
               </li>
             ))}
           </ul>
-        </Panel>
-      )}
+          <div className="space-y-3">
+            {data.most_skipped_artist && (
+              <Skipped
+                title="Most skipped artist"
+                value={data.most_skipped_artist.name}
+                sub={`Skipped ${pct(data.most_skipped_artist.skip_rate)} of ${fmt(data.most_skipped_artist.plays)} plays`}
+                image={data.most_skipped_artist.image}
+                round
+              />
+            )}
+            {data.most_skipped_track && (
+              <Skipped
+                title="Most skipped track"
+                value={data.most_skipped_track.name}
+                sub={`${data.most_skipped_track.artist} · ${fmt(data.most_skipped_track.skips)} skips`}
+                image={data.most_skipped_track.image}
+              />
+            )}
+          </div>
+        </div>
+      </Panel>
 
       <div className="flex flex-wrap gap-3 pt-2">
         <Link
@@ -272,110 +202,110 @@ function Overview() {
   );
 }
 
-function TopCard({ label, item, kind }: { label: string; item: Entity | null; kind: string }) {
-  if (!item)
-    return <div className="glass rounded-3xl p-5 text-sm text-muted-foreground">{label}: —</div>;
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="glass group relative overflow-hidden rounded-3xl p-5"
-    >
-      <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        {label}
-      </div>
-      <div className="mt-4 flex items-center gap-4">
-        <Cover
-          src={item.image}
-          name={item.name}
-          round={kind === "artists"}
-          className="size-20 shadow-lg transition group-hover:scale-105"
-        />
-        <div className="min-w-0">
-          <EntityLink
-            kind={kind}
-            id={item.id}
-            className="line-clamp-2 text-lg leading-tight font-black"
-          >
-            {item.name}
-          </EntityLink>
-          {kind !== "artists" && (
-            <div className="truncate text-sm text-muted-foreground">{item.artist}</div>
-          )}
-          <div className="mt-1 text-xs text-muted-foreground">
-            {duration(item.minutes)} · {fmt(item.streams)} plays
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
+/* ------------------------------------------------------------------ over time */
 
-function GenreCard({ genre, total }: { genre: AnyRow | null; total: number }) {
-  return (
-    <div className="glass rounded-3xl p-5">
-      <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        Top genre
-      </div>
-      {genre ? (
-        <>
-          <div className="mt-4 text-2xl font-black capitalize">{genre.name}</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            ≈ {duration(genre.minutes)} · {pct(genre.minutes / total)} of listening
-          </div>
-          <Link
-            to="/charts"
-            search={{ tab: "genres" }}
-            className="mt-3 inline-block text-xs font-semibold text-primary hover:underline"
-          >
-            All genres →
-          </Link>
-        </>
-      ) : (
-        <div className="mt-4 text-sm text-muted-foreground">
-          Genres appear once enrichment finishes.
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Highlight({
-  icon,
-  title,
-  value,
-  sub,
-  image,
-  round,
+function OverTime({
+  t,
+  bestDay,
+  streak,
 }: {
-  icon: React.ReactNode;
-  title: string;
-  value: string;
-  sub: string;
-  image?: string;
-  round?: boolean;
+  t: Trend;
+  bestDay: AnyRow | null;
+  streak: AnyRow | null;
 }) {
+  const { markers, streakRange } = records(t, bestDay, streak);
+  const y = (x: string) => t.rows.find((r) => r.x === x)?.hours ?? 0;
+  const tickLabel = (x: string) => (t.unit === "month" ? monthLabel(x) : date(x));
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-background/40 p-3">
-      {image ? (
-        <Cover src={image} name={value} round={round} className="size-11" />
-      ) : (
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
-          {icon}
-        </span>
-      )}
-      <div className="min-w-0">
-        <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          {title}
-        </div>
-        <div className="truncate font-bold">{value}</div>
-        <div className="truncate text-xs text-muted-foreground">{sub}</div>
+    <Panel title="Over time" sub={t.unit === "month" ? "Hours per month" : "Hours per day"}>
+      <div className="h-72">
+        <ResponsiveContainer>
+          <AreaChart data={t.rows} margin={{ left: -20, right: 12, top: 28 }}>
+            <defs>
+              <linearGradient id="ov-area" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.4} />
+                <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--border)" />
+            <XAxis dataKey="x" {...axis} tickFormatter={tickLabel} minTickGap={20} />
+            <YAxis {...axis} allowDecimals={false} />
+            <Tooltip
+              {...tip}
+              labelFormatter={(x) =>
+                t.unit === "month" ? monthLabel(String(x), true) : date(String(x))
+              }
+              formatter={(v) => [duration(Number(v) * 60), "Listening"]}
+            />
+            {streakRange && (
+              <ReferenceArea
+                x1={streakRange[0]}
+                x2={streakRange[1]}
+                fill="var(--foreground)"
+                fillOpacity={0.06}
+              />
+            )}
+            <Area
+              type="monotone"
+              dataKey="hours"
+              stroke="var(--chart-1)"
+              strokeWidth={2}
+              fill="url(#ov-area)"
+            />
+            {markers.map((mk) => (
+              <ReferenceDot
+                key={mk.n}
+                x={mk.x}
+                y={y(mk.x)}
+                r={10}
+                shape={(p: { cx?: number; cy?: number }) => <Pin {...p} marker={mk} />}
+              />
+            ))}
+          </AreaChart>
+        </ResponsiveContainer>
       </div>
-    </div>
+      {markers.length > 0 && (
+        <ol className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+          {markers.map((mk) => (
+            <li key={mk.n} className="flex gap-3">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-bold text-background">
+                {mk.n}
+              </span>
+              <span>
+                <span className="block font-bold">{mk.label}</span>
+                <span className="text-xs text-muted-foreground">{mk.detail}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
   );
 }
 
-function QuickList({
+/** A numbered pin above a point of the line; pins on the same point stack upward. */
+function Pin({ cx = 0, cy = 0, marker }: { cx?: number; cy?: number; marker: Marker }) {
+  const top = cy - 16 - marker.stack * 24;
+  return (
+    <g>
+      <line x1={cx} x2={cx} y1={cy} y2={top} stroke="var(--foreground)" strokeOpacity={0.4} />
+      <circle cx={cx} cy={cy} r={3} fill="var(--foreground)" />
+      <circle cx={cx} cy={top} r={10} fill="var(--foreground)" />
+      <text
+        x={cx}
+        y={top + 4}
+        textAnchor="middle"
+        className="fill-background text-[11px] font-bold"
+      >
+        {marker.n}
+      </text>
+    </g>
+  );
+}
+
+/* ------------------------------------------------------------------ top lists */
+
+function TopList({
   title,
   kind,
   items,
@@ -384,6 +314,7 @@ function QuickList({
   kind: "artists" | "tracks";
   items?: Entity[];
 }) {
+  const [first, ...rest] = items ?? [];
   return (
     <Panel
       title={title}
@@ -397,15 +328,125 @@ function QuickList({
         </Link>
       }
     >
-      {items?.map((it) => (
+      {first && (
+        <div className="mb-2 flex items-center gap-4 rounded-2xl bg-background/40 p-3">
+          <span className="w-6 text-right font-mono text-sm font-bold text-primary">1</span>
+          <Cover
+            src={first.image}
+            name={first.name}
+            round={kind === "artists"}
+            className="size-20"
+          />
+          <div className="min-w-0 flex-1">
+            <EntityLink
+              kind={kind}
+              id={first.id}
+              className="line-clamp-2 text-lg leading-tight font-black"
+            >
+              {first.name}
+            </EntityLink>
+            {kind === "tracks" && (
+              <div className="truncate text-sm text-muted-foreground">{first.artist}</div>
+            )}
+          </div>
+          <MinutesBadge minutes={first.minutes} streams={first.streams} />
+        </div>
+      )}
+      {rest.map((it) => (
         <EntityRow
           key={it.id}
           item={it}
           kind={kind}
           rank={it.rank}
+          compact
           right={<MinutesBadge minutes={it.minutes} streams={it.streams} />}
         />
       ))}
     </Panel>
+  );
+}
+
+function TopAlbum({ item }: { item: Entity | null }) {
+  return (
+    <div className="glass flex items-center gap-4 rounded-3xl p-4">
+      {item && <Cover src={item.image} name={item.name} className="size-12" />}
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Top album
+        </div>
+        {item ? (
+          <EntityLink kind="albums" id={item.id} className="block truncate font-bold">
+            {item.name}
+          </EntityLink>
+        ) : (
+          <div className="text-sm text-muted-foreground">—</div>
+        )}
+        {item && (
+          <div className="truncate text-xs text-muted-foreground">
+            {item.artist} · {duration(item.minutes)} · {fmt(item.streams)} plays
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TopGenre({ genre, total }: { genre: AnyRow | null; total: number }) {
+  return (
+    <div className="glass flex items-center justify-between gap-4 rounded-3xl p-4">
+      <div className="min-w-0">
+        <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Top genre
+        </div>
+        {genre ? (
+          <>
+            <div className="truncate font-bold capitalize">{genre.name}</div>
+            <div className="text-xs text-muted-foreground">
+              ≈ {duration(genre.minutes)} · {pct(genre.minutes / total)} of listening
+            </div>
+          </>
+        ) : (
+          <div className="text-sm text-muted-foreground">
+            Genres appear once enrichment finishes.
+          </div>
+        )}
+      </div>
+      {genre && (
+        <Link
+          to="/charts"
+          search={{ tab: "genres" }}
+          className="shrink-0 text-xs font-semibold text-primary hover:underline"
+        >
+          All genres →
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function Skipped({
+  title,
+  value,
+  sub,
+  image,
+  round,
+}: {
+  title: string;
+  value: string;
+  sub: string;
+  image?: string;
+  round?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-background/40 p-3">
+      <Cover src={image} name={value} round={round} className="size-12" />
+      <div className="min-w-0">
+        <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          {title}
+        </div>
+        <div className="truncate font-bold">{value}</div>
+        <div className="truncate text-xs text-muted-foreground">{sub}</div>
+      </div>
+    </div>
   );
 }
