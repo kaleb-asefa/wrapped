@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { TitleBackdrop } from "@/components/backdrop";
 import { Cover, Kicker, Loading, NoDataCta } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
@@ -306,11 +305,12 @@ export function PageTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 pt-4 md:pt-10">
-      <TitleBackdrop />
+    // No photo here: data pages keep one focal point, the data. The photo belongs to the
+    // landing page, upload and the Wrapped story.
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 pt-4 md:pt-8">
       <div>
         {kicker && <Kicker className="mb-3">{kicker}</Kicker>}
-        <h1 className="font-display text-5xl leading-[0.95] tracking-tight md:text-7xl">
+        <h1 className="font-display text-5xl leading-[0.95] tracking-tight md:text-6xl">
           {title}
           <span className="text-primary">.</span>
         </h1>

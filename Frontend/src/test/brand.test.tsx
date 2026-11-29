@@ -37,4 +37,9 @@ describe("Rewind branding", () => {
     expect(screen.getByText("All time")).toBeInTheDocument();
     expect(screen.getByText("Your top tracks")).toBeInTheDocument();
   });
+
+  it("keeps the hero photo off data page titles", () => {
+    const { container } = render(<PageTitle title="Overview" />);
+    expect(container.querySelector(".bg-photo")).toBeNull();
+  });
 });
