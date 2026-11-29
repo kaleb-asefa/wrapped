@@ -1,0 +1,123 @@
+# Rewind design guide
+
+How Rewind presents a long, detailed analysis without feeling dense. The aim: keep every
+number Rewind computes, and make each page calm enough to read. Detail is never removed to
+reduce density; it moves to where it is needed (tooltips, expandable rows, entity pages).
+
+## Principles
+
+1. **Overview first, zoom and filter, details on demand.** Each page starts with the few
+   facts that matter most. Deeper numbers live one step away: a tooltip, a "show more", an
+   entity page. Never add a card when a tooltip will do.
+2. **Lead with the finding, then show the evidence.** A section's headline is what the data
+   says ("Restless", "You skip 43% of tracks"), not the chart's name ("Skip rate"). The
+   chart sits under or beside it as proof.
+3. **Size means importance.** Every chapter has one main visual at full width, with two or
+   three supporting ones smaller. Equal-sized cards in a grid tell the eye nothing is more
+   important than anything else.
+4. **Colour carries meaning, never decoration.** See [Colour](#colour).
+5. **Group with whitespace and headings, not boxes.** Use a card only when its contents must
+   read as one unit (a ranked list, a chart and its legend). No icon on every card title.
+6. **No half-empty cards.** If a card holds one number or one pill, it becomes an inline
+   stat in the section's finding, not its own box. Empty data gets an honest one-line empty
+   state, or the block is hidden.
+7. **Precision without clutter.** Prefer small multiples and sparklines to extra charts.
+   Axes show values when a reader would compare them; exact figures go in tooltips.
+
+## Layout
+
+- Content width: max `1200px` for reading pages; Charts tables may go to `1280px`.
+- At most **two** columns for charts on desktop. Three columns only for short stat tiles.
+- Vertical rhythm: `48–64px` between chapters, `24–32px` between sections in a chapter.
+- Body text 15–16px; finding headlines 28–40px; numbers in stat tiles 24–32px.
+- The photo hero belongs to the landing page and the Wrapped story. Data pages (Overview,
+  Explore, Charts, entity pages, Compare) get a short, quiet header: kicker, serif title,
+  one line of context. No full-bleed photo behind data.
+
+## Colour
+
+| Role               | Token                             | Use                                                                          |
+| ------------------ | --------------------------------- | ---------------------------------------------------------------------------- |
+| You / the subject  | `--chart-1` / `--primary` (green) | the data series being described, highlights, the current selection           |
+| Context            | `--chart-5` / `--muted` (grey)    | comparison series, other bars, baselines, gridlines                          |
+| Second series      | `--chart-2` (blue)                | only when two series are plotted together (e.g. you vs. a friend in Compare) |
+| Warning / negative | `--chart-4` (red)                 | skips, drops in rank, negative deltas                                        |
+| Categorical        | `--chart-1..4`                    | only for real categories that must be told apart (mood quadrants)            |
+
+- Every heatmap uses one sequential green scale, on every page.
+- A single-series bar or line chart is green, or grey with the peak in green. Never blue,
+  orange or grey "just to vary it".
+- Never encode the same meaning with two colours on different pages.
+
+## Section anatomy (Explore)
+
+Each Explore section is a **finding row** (proposed; being compared against a sample before
+the pages are rebuilt):
+
+```
+┌───────────────────────────┬──────────────────────────────────────────┐
+│ KICKER (what is measured) │                                          │
+│ Finding headline          │   Evidence chart (the main visual)       │
+│ One or two sentences that │                                          │
+│ explain it in plain words │                                          │
+│ 2–3 inline stats          │                                          │
+│ (?) how it's computed     │                                          │
+└───────────────────────────┴──────────────────────────────────────────┘
+```
+
+- Text column ~1/3, chart column ~2/3. Rows stack on mobile, text first.
+- Short supporting facts (busiest day, longest streak) are inline stats in the text column,
+  not their own cards.
+- Methodology goes behind the `(?)` info tip, never in the body copy.
+- A chapter is: chapter header → 2 to 5 finding rows → optional "more" disclosure.
+
+## Pages
+
+### Overview (`/overview`)
+
+Answers "what does my listening look like?" in one screen and a half.
+
+1. Quiet header with the period.
+2. One row of 4–6 headline stats (hours, streams, tracks, artists, active days, per day).
+3. Top artist / track / album / genre, with art.
+4. The activity heatmap at full width (the main visual).
+5. Top artists and top tracks side by side (top 5, "Full chart →").
+6. Highlights (biggest day, longest streak, most skipped) as one compact strip.
+7. Hours over time, by hour, by weekday: two columns, each with a one-line finding.
+8. End with links into Explore and Charts. Anything else belongs in Explore.
+
+### Explore (`/explore`)
+
+The long-form report. Sticky numbered chapter sidebar with scrollspy (keep it; it beats a
+horizontal pill rail for 11 chapters). Each chapter follows the section anatomy above.
+Animated pieces (bar race, rank velocity) are the main visual of The Climb and get full
+width; their controls stay compact and grouped.
+
+### Charts (`/charts`)
+
+A ranked table, not a gallery. Podium for the top 3, then dense rows: rank, art, name,
+share bar, secondary metrics (share %, skip %, since date), hours and plays right-aligned.
+Filters (kind, metric, size, search) sit in one toolbar. The period comes from the global
+picker only; no second period filter on the page.
+
+### Entity pages (`/artist/$id`, `/track/$id`, `/album/$id`)
+
+This is where "details on demand" goes. Header with art and the 3–4 key stats, then
+finding rows like Explore (when you play it, how it rose, related tracks).
+
+### Wrapped story (`/wrapped`)
+
+One fact per slide, full-bleed real photography (see the landing page), no charts denser
+than a single number or a top-5 list.
+
+### Compare (`/compare`)
+
+Two series only: you in green, the other person in blue. Side-by-side finding rows, each
+with the difference stated in words.
+
+## Copy
+
+- Short and factual. A finding is a word or a short sentence; no hype.
+- Each fact appears once per page. If the Overview shows it, Explore links to it rather than
+  repeating it in another card.
+- Units always shown (`h`, `min`, `plays`); round hours to one decimal below 10, whole above.

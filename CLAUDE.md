@@ -97,6 +97,7 @@ There is no CI. Run the backend and frontend checks above before calling work do
 - No `dangerouslySetInnerHTML`.
 - Empty states are honest: no fake or sample numbers.
 - UI copy is short and factual, no hype, each fact in one place.
+- Layout, colour and per-page structure follow [Frontend/DESIGN.md](Frontend/DESIGN.md).
 
 ### Changing the API contract
 The frontend's response types are hand-written. When a response shape changes, update the
