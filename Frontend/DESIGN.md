@@ -119,13 +119,15 @@ the card grid like Explore (when you play it, how it rose, related tracks).
 
 ### Wrapped share deck (`/wrapped`)
 
-rewind-v2's share deck, ported as-is (`src/lib/deck/`, `components/share-deck.tsx`): canvas
-cards in a fixed dark palette with the v2 green, whatever the page theme. Seven 1080×1920
-portrait cards (intro cover grid, top artists, songs, albums, genres, minutes, vibe) plus a
-1920×1080 recap per year (top tiles, activity heatmap, totals, never skipped): the latest
-three years on All time, the year itself on a year. The preview canvas is the exported
-image, scaled to fit the window with its controls. "Save this" saves the card shown, "Save
-all" every card (one share sheet on phones, one .zip elsewhere); exports draw at 2×.
+rewind-v2's share deck (`src/lib/deck/`, `components/share-deck.tsx`): canvas cards in a
+fixed dark palette with the v2 green, whatever the page theme. Nine 1080×1920 portrait cards
+(intro cover grid, top artist, top artists, top song, top songs, albums, genres, minutes,
+vibe) plus a 1920×1080 recap per year (top tiles, activity heatmap, totals, never skipped):
+the latest three years on All time, the year itself on a year. The preview canvas is the
+exported image, scaled to fit the window with its controls. It plays like a story: progress
+bars on top, 6.5 s per card, stops at the last; space pauses, ← → and the side arrows move,
+tapping the left third goes back and the rest goes on. "Save this" saves the card shown,
+"Save all" every card (one share sheet on phones, one .zip elsewhere); exports draw at 2×.
 
 ### Compare (`/compare`)
 

@@ -2,7 +2,7 @@
  * Canvas renderers for the Wrapped share deck, ported as-is from rewind-v2 (which ported
  * them from v1 charts_share.js).
  *
- * Seven 1080×1920 portrait story cards plus one 1920×1080 landscape recap per
+ * Nine 1080×1920 portrait story cards plus one 1920×1080 landscape recap per
  * recent year. Exported images always use this fixed dark brand palette,
  * whatever theme the page is in, so a shared card looks the same everywhere.
  */
@@ -538,7 +538,73 @@ export function cardLoading(ctx: CanvasRenderingContext2D) {
   ctx.textAlign = "left";
 }
 
-/** The deck for a dataset: 7 portrait cards + one landscape recap per year. */
+/** One entity on its own card: big art, the name, and its numbers (after the old Wrapped
+ *  story's "Your top artist" / "Your song" slides, drawn in the v2 deck's style). */
+function cardHero(
+  ctx: CanvasRenderingContext2D,
+  kicker: string,
+  it: DeckItem | undefined,
+  opts: { circle?: boolean; sub: string; line: string },
+) {
+  const { w: W, h: H } = PORTRAIT;
+  const p = painter(ctx, W, H);
+  p.background();
+  p.wordmark(P + 46);
+  ctx.textAlign = "center";
+  p.ls(6);
+  ctx.font = `700 34px ${FONT}`;
+  ctx.fillStyle = GREEN;
+  ctx.fillText(kicker, W / 2, 500);
+  p.ls(0);
+  if (!it) {
+    ctx.textAlign = "left";
+    return p.emptyNote(640);
+  }
+  const size = 720;
+  const y = 580;
+  p.cover(it.img, (W - size) / 2, y, size, size, opts.circle ? size / 2 : 48, initial(it.name));
+  ctx.textAlign = "center";
+  p.fitFont(it.name, W - P * 2, 120, 60, "800");
+  ctx.fillStyle = WHITE;
+  ctx.fillText(it.name, W / 2, y + size + 160);
+  let ty = y + size + 240;
+  if (opts.sub) {
+    ctx.font = `600 48px ${FONT}`;
+    ctx.fillStyle = GREEN;
+    ctx.fillText(p.ellipsize(opts.sub, W - P * 2), W / 2, ty);
+    ty += 76;
+  }
+  if (opts.line) {
+    ctx.font = `500 40px ${FONT}`;
+    ctx.fillStyle = GRAY;
+    ctx.fillText(p.ellipsize(opts.line, W - P * 2), W / 2, ty);
+  }
+  ctx.textAlign = "left";
+}
+
+const playsLabel = (it: DeckItem | undefined) =>
+  it?.streams == null ? "" : `${fmtInt(it.streams)} plays`;
+
+function cardTopArtist(ctx: CanvasRenderingContext2D, d: DeckData) {
+  const it = d.artists[0];
+  cardHero(ctx, "YOUR TOP ARTIST", it, {
+    circle: true,
+    sub: minutesLabel(it, true),
+    line: playsLabel(it),
+  });
+}
+
+function cardTopSong(ctx: CanvasRenderingContext2D, d: DeckData) {
+  const it = d.tracks[0];
+  const played = it?.streams == null ? "" : `Played ${fmtInt(it.streams)} times`;
+  const mins = minutesLabel(it, true);
+  cardHero(ctx, "YOUR TOP SONG", it, {
+    sub: it?.artist ?? "",
+    line: [played, mins].filter(Boolean).join(" · "),
+  });
+}
+
+/** The deck for a dataset: 9 portrait cards + one landscape recap per year. */
 export function buildDeck(d: DeckData | null): Card[] {
   const portrait = (title: string, render: Card["render"]): Card => ({
     title,
@@ -548,7 +614,9 @@ export function buildDeck(d: DeckData | null): Card[] {
   if (!d) return [portrait("Rewind", cardNoData)];
   return [
     portrait("Intro", (c) => cardIntro(c, d)),
+    portrait("Top artist", (c) => cardTopArtist(c, d)),
     portrait("Top artists", (c) => cardTop(c, "Top artists", d.artists, { circle: true })),
+    portrait("Top song", (c) => cardTopSong(c, d)),
     portrait("Top songs", (c) => cardTop(c, "Top songs", d.tracks, { showArtist: true })),
     portrait("Top albums", (c) => cardTop(c, "Top albums", d.albums, { showArtist: true })),
     portrait("Top genres", (c) => cardGenres(c, d)),

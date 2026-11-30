@@ -1,5 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Download, Images, Loader2, Share2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Images,
+  Loader2,
+  Pause,
+  Play,
+  Share2,
+} from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,6 +19,8 @@ import { canShareImages, deliver, slug } from "@/lib/share-files";
 import { cn } from "@/lib/utils";
 
 const COVER_WAIT_MS = 12_000;
+/** How long each card shows before the story moves on (the old Wrapped story's pace). */
+const STORY_MS = 6500;
 /** Exports draw each card at 2× its design size: 2160×3840 stories, 3840×2160 recaps. */
 const EXPORT_SCALE = 2;
 
@@ -59,6 +70,8 @@ export function ShareDeck({
   const below = useRef<HTMLDivElement>(null);
   const [deck, setDeck] = useState<Card[] | null>(null);
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState(false);
   const covers = useRef<Promise<void> | null>(null);
   const paintRef = useRef(() => {});
@@ -71,6 +84,7 @@ export function ShareDeck({
     let cancelled = false;
     setDeck(null);
     setIndex(0);
+    setProgress(0);
     (async () => {
       await loadFonts();
       const ys = yearsKey ? yearsKey.split(",").map(Number) : [];
@@ -87,8 +101,31 @@ export function ShareDeck({
   }, [queryClient, period, label, yearsKey]);
 
   const n = deck?.length ?? 0;
-  const current = n ? ((index % n) + n) % n : 0;
+  // A story: it stops at the first and last card instead of wrapping around.
+  const current = Math.max(0, Math.min(n - 1, index));
   const card = deck?.[current] ?? null;
+
+  const go = useCallback(
+    (i: number) => {
+      setIndex(Math.max(0, Math.min(n - 1, i)));
+      setProgress(0);
+    },
+    [n],
+  );
+
+  // Auto-advance like the old story. Progress is only read when (re)starting, so resuming
+  // after a pause carries on from where the bar stopped.
+  useEffect(() => {
+    if (!deck || paused || busy || current >= n - 1) return;
+    const start = Date.now() - progress * STORY_MS;
+    const id = setInterval(() => {
+      const p = (Date.now() - start) / STORY_MS;
+      if (p >= 1) go(current + 1);
+      else setProgress(p);
+    }, 50);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deck, paused, busy, current, n, go]);
 
   const paint = useCallback((c: Card | null) => {
     const el = canvas.current;
@@ -141,12 +178,19 @@ export function ShareDeck({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") setIndex((i) => i - 1);
-      else if (e.key === "ArrowRight") setIndex((i) => i + 1);
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (e.key === "ArrowLeft") go(current - 1);
+      else if (e.key === "ArrowRight") go(current + 1);
+      // Space on a focused button presses that button; anywhere else it pauses the story.
+      else if (e.key === " " && !target?.closest("button, a")) {
+        e.preventDefault();
+        setPaused((p) => !p);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [go, current]);
 
   const coversSettled = () =>
     Promise.race([
@@ -206,9 +250,37 @@ export function ShareDeck({
         />
         {n > 1 && (
           <>
+            {/* Story progress: one bar per card, filling while it shows. */}
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex gap-1">
+              {Array.from({ length: n }, (_, j) => (
+                <div key={j} className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
+                  <div
+                    className="h-full bg-white"
+                    style={{
+                      width: j < current ? "100%" : j === current ? `${progress * 100}%` : "0%",
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+            {/* Tap the left third to go back, the rest to go on, like the old story. */}
             <button
               type="button"
-              onClick={() => setIndex((i) => i - 1)}
+              tabIndex={-1}
+              aria-hidden
+              onClick={() => go(current - 1)}
+              className="absolute inset-y-0 left-0 z-10 w-1/3 cursor-w-resize"
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden
+              onClick={() => go(current + 1)}
+              className="absolute inset-y-0 right-0 z-10 w-2/3 cursor-e-resize"
+            />
+            <button
+              type="button"
+              onClick={() => go(current - 1)}
               aria-label="Previous card"
               className="absolute top-1/2 left-2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75 active:scale-95"
             >
@@ -216,7 +288,7 @@ export function ShareDeck({
             </button>
             <button
               type="button"
-              onClick={() => setIndex((i) => i + 1)}
+              onClick={() => go(current + 1)}
               aria-label="Next card"
               className="absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75 active:scale-95"
             >
@@ -226,8 +298,18 @@ export function ShareDeck({
         )}
       </div>
       <div ref={below} className="flex flex-col items-center gap-4">
-        <div className="text-sm font-bold text-muted-foreground" aria-live="polite">
-          {n ? `${current + 1} / ${n}` : "Loading…"}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "Play" : "Pause"}
+            className="grid size-9 place-items-center rounded-full bg-secondary hover:bg-elevated"
+          >
+            {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+          </button>
+          <div className="text-sm font-bold text-muted-foreground" aria-live="polite">
+            {n ? `${current + 1} / ${n}` : "Loading…"}
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
           {Array.from({ length: n }, (_, i) => (
@@ -236,7 +318,7 @@ export function ShareDeck({
               type="button"
               aria-label={`Card ${i + 1}`}
               aria-current={i === current}
-              onClick={() => setIndex(i)}
+              onClick={() => go(i)}
               className={cn(
                 "h-2 rounded-full transition-all",
                 i === current ? "w-5 bg-primary" : "w-2 bg-foreground/30",

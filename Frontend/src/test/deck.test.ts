@@ -100,11 +100,13 @@ describe("vibeOf", () => {
 });
 
 describe("buildDeck", () => {
-  it("has seven portrait cards and a landscape recap per year", () => {
+  it("has nine portrait cards and a landscape recap per year", () => {
     const deck = buildDeck(deckData());
     expect(deck.map((c) => c.title)).toEqual([
       "Intro",
+      "Top artist",
       "Top artists",
+      "Top song",
       "Top songs",
       "Top albums",
       "Top genres",
@@ -112,8 +114,25 @@ describe("buildDeck", () => {
       "Your vibe",
       "2025",
     ]);
-    expect(deck.slice(0, 7).every((c) => c.w === PORTRAIT.w && c.h === PORTRAIT.h)).toBe(true);
-    expect([deck[7]?.w, deck[7]?.h]).toEqual([LANDSCAPE.w, LANDSCAPE.h]);
+    expect(deck.slice(0, 9).every((c) => c.w === PORTRAIT.w && c.h === PORTRAIT.h)).toBe(true);
+    expect([deck[9]?.w, deck[9]?.h]).toEqual([LANDSCAPE.w, LANDSCAPE.h]);
+  });
+
+  it("gives the top artist and top song a card of their own", () => {
+    const d = deckData();
+    d.artists[0] = { name: "SZA", minutes: 5980, streams: 1786 };
+    d.tracks[0] = { name: "Snooze", artist: "SZA", minutes: 900, streams: 240 };
+    const [, artist, , song] = buildDeck(d);
+    const a = fakeCtx();
+    artist?.render(a.ctx);
+    expect(a.texts).toEqual(
+      expect.arrayContaining(["YOUR TOP ARTIST", "SZA", "5,980 minutes", "1,786 plays"]),
+    );
+    const s = fakeCtx();
+    song?.render(s.ctx);
+    expect(s.texts).toEqual(
+      expect.arrayContaining(["YOUR TOP SONG", "Snooze", "SZA", "Played 240 times · 900 minutes"]),
+    );
   });
 
   it("draws every card from this app's data without covers loaded", () => {
