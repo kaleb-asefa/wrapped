@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Spectrum, Still } from "@/components/kit";
 import { ShareSlides } from "@/components/share";
-import { deliver, slug } from "@/lib/share-files";
+import { unzipSync } from "fflate";
+
+import { deliver, slug, zipFiles } from "@/lib/share-files";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -20,6 +22,17 @@ function stubShare(share: (data: ShareData) => Promise<void>, canShare = true) {
   Object.defineProperty(navigator, "canShare", { configurable: true, value: () => canShare });
   Object.defineProperty(navigator, "share", { configurable: true, value: vi.fn(share) });
   return navigator.share as ReturnType<typeof vi.fn>;
+}
+
+/** Records the file name of every download the code starts. */
+function spyDownloads(): string[] {
+  const saved: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  return saved;
 }
 
 beforeEach(() => {
@@ -49,12 +62,18 @@ describe("deliver", () => {
     expect(share).toHaveBeenCalledWith({ files, title: "My Rewind" });
   });
 
-  it("downloads each file when sharing files is unsupported", async () => {
+  it("downloads several files as one zip when sharing files is unsupported", async () => {
     stubShare(async () => {}, false);
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    await deliver([png("a.png"), png("b.png")], true);
-    expect(click).toHaveBeenCalledTimes(2);
+    const saved = spyDownloads();
+    await deliver([png("a.png"), png("b.png")], true, "rewind-2025.zip");
+    expect(saved).toEqual(["rewind-2025.zip"]);
     expect(navigator.share).not.toHaveBeenCalled();
+  });
+
+  it("downloads a single file as itself", async () => {
+    const saved = spyDownloads();
+    await deliver([png("a.png")], false);
+    expect(saved).toEqual(["a.png"]);
   });
 
   it("offers a share button when the tap expired while rendering", async () => {
@@ -66,6 +85,16 @@ describe("deliver", () => {
       "2 images ready",
       expect.objectContaining({ action: expect.objectContaining({ label: "Share" }) }),
     );
+  });
+});
+
+describe("zipFiles", () => {
+  it("stores every file under its own name", async () => {
+    const zip = await zipFiles([png("a.png"), new File(["yy"], "b.png")], "x.zip");
+    expect(zip.name).toBe("x.zip");
+    const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+    expect(Object.keys(entries)).toEqual(["a.png", "b.png"]);
+    expect(new TextDecoder().decode(entries["b.png"])).toBe("yy");
   });
 });
 
@@ -83,7 +112,7 @@ describe("Spectrum", () => {
 });
 
 describe("ShareSlides", () => {
-  it("renders every slide to a 1080×1920 image and shares them together", async () => {
+  it("renders every slide to a 2160×3840 image and shares them together", async () => {
     const share = stubShare(async () => {});
     render(
       <ShareSlides
@@ -107,7 +136,7 @@ describe("ShareSlides", () => {
       expect.any(HTMLElement),
       // includeQueryParams: art URLs differ only by query, so without it every cover is the first.
       expect.objectContaining({
-        pixelRatio: 2.5,
+        pixelRatio: 5,
         fontEmbedCSS: "@font-face{}",
         includeQueryParams: true,
       }),
@@ -115,5 +144,18 @@ describe("ShareSlides", () => {
     // The offscreen frames are gone once the export is done.
     await waitFor(() => expect(screen.queryByText("Two")).toBeNull());
     expect(screen.getByRole("button", { name: "Share all 3 slides" })).toBeEnabled();
+  });
+
+  it("saves one zip where the browser can't share files", async () => {
+    const saved = spyDownloads();
+    render(
+      <ShareSlides
+        slides={[<p key="a">One</p>, <p key="b">Two</p>]}
+        backgrounds={["bg"]}
+        label="2025"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save all 2 slides" }));
+    await waitFor(() => expect(saved).toEqual(["rewind-2025.zip"]));
   });
 });

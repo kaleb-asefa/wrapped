@@ -15,13 +15,21 @@ import {
 } from "@/components/ui/dialog";
 import type { AnyRow } from "@/lib/api";
 import { duration, fmt } from "@/lib/format";
-import { deliver, exportNode, imagesSettled, nodeToFile, slug } from "@/lib/share-files";
+import {
+  canShareImages,
+  deliver,
+  exportNode,
+  imagesSettled,
+  nodeToFile,
+  slug,
+} from "@/lib/share-files";
 import { cn } from "@/lib/utils";
 
-/** 432×768 CSS px at 2.5× is 1080×1920, the size stories are posted at. */
+/** 432×768 CSS px at 5× is 2160×3840: twice the 1080×1920 story size, so text and art stay
+ *  sharp when zoomed or when an app downscales it. */
 const SLIDE_W = 432;
 const SLIDE_H = 768;
-const SLIDE_SCALE = 2.5;
+const SLIDE_SCALE = 5;
 
 /** One button that renders every story slide as its own 9:16 image and shares or saves them
  *  all. The slides render offscreen, still (no animations), only while exporting. */
@@ -36,6 +44,7 @@ export function ShareSlides({
 }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(0);
+  const [share] = useState(canShareImages);
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,7 +68,7 @@ export function ShareSlides({
           );
           setDone(j + 1);
         }
-        if (live) await deliver(files, true);
+        if (live) await deliver(files, share, `rewind-${slug(label)}.zip`);
       } catch (e) {
         if (live && (e as Error).name !== "AbortError") toast.error("Couldn't create the images.");
       } finally {
@@ -69,7 +78,7 @@ export function ShareSlides({
     return () => {
       live = false;
     };
-  }, [busy, label]);
+  }, [busy, label, share]);
 
   return (
     <>
@@ -82,7 +91,9 @@ export function ShareSlides({
         className="flex items-center gap-2 rounded-full bg-secondary px-5 py-2.5 text-sm font-bold"
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : <Images className="size-4" />}
-        {busy ? `Rendering ${done} / ${slides.length}` : `Share all ${slides.length} slides`}
+        {busy
+          ? `Rendering ${done} / ${slides.length}`
+          : `${share ? "Share" : "Save"} all ${slides.length} slides`}
       </button>
       {busy &&
         createPortal(

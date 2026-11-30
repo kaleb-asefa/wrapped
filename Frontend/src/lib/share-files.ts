@@ -1,17 +1,19 @@
+import { zipSync, type Zippable } from "fflate";
 import { toBlob } from "html-to-image";
 import { toast } from "sonner";
 
 const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const TITLE = "My Rewind";
 
-/** Renders a node to a PNG file. A batch passes `fontEmbedCSS` so web fonts are embedded once. */
+/** Renders a node to a PNG file. A batch passes `fontEmbedCSS` so web fonts are embedded once.
+ *  4× by default: a 400 px share card comes out 1600 px wide, sharp on any phone screen. */
 export async function nodeToFile(
   node: HTMLElement,
   filename: string,
   opts: { pixelRatio?: number; fontEmbedCSS?: string } = {},
 ): Promise<File> {
   const blob = await toBlob(node, {
-    pixelRatio: 2,
+    pixelRatio: 4,
     cacheBust: true,
     // Art URLs differ only in their query (/api/img/artist?name=…). html-to-image caches
     // fetched images by URL without the query by default, so every cover became the first.
@@ -25,21 +27,38 @@ export async function nodeToFile(
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-async function download(files: File[]) {
-  for (const [j, f] of files.entries()) {
-    // Browsers drop downloads started in the same tick, so space them out.
-    if (j > 0) await wait(250);
-    const url = URL.createObjectURL(f);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = f.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
+/** Bundles files into one .zip. Stored, not deflated: PNGs are already compressed. */
+export async function zipFiles(files: File[], name: string): Promise<File> {
+  const entries: Zippable = {};
+  for (const f of files) entries[f.name] = [new Uint8Array(await f.arrayBuffer()), { level: 0 }];
+  return new File([zipSync(entries)], name, { type: "application/zip" });
 }
 
-/** Opens the share sheet with the files when the browser can share them; otherwise downloads. */
-export async function deliver(files: File[], share: boolean): Promise<void> {
+/** Saves one file, or several as a single .zip: separate downloads make the browser ask for
+ *  permission or a save location once per file. */
+async function download(files: File[], archive: string) {
+  const file = files.length === 1 && files[0] ? files[0] : await zipFiles(files, archive);
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Whether this browser can put image files in the share sheet (phones, mostly). */
+export function canShareImages(): boolean {
+  if (typeof navigator === "undefined" || !navigator.canShare) return false;
+  return navigator.canShare({ files: [new File([""], "x.png", { type: "image/png" })] });
+}
+
+/** Opens the share sheet with the files when the browser can share them; otherwise downloads
+ *  them, several files as one `archive` zip. */
+export async function deliver(
+  files: File[],
+  share: boolean,
+  archive = "rewind.zip",
+): Promise<void> {
   if (share && typeof navigator !== "undefined" && navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files, title: TITLE });
@@ -54,7 +73,7 @@ export async function deliver(files: File[], share: boolean): Promise<void> {
           label: "Share",
           onClick: () => {
             navigator.share({ files, title: TITLE }).catch((err: Error) => {
-              if (err.name !== "AbortError") void download(files);
+              if (err.name !== "AbortError") void download(files, archive);
             });
           },
         },
@@ -62,7 +81,7 @@ export async function deliver(files: File[], share: boolean): Promise<void> {
       return;
     }
   }
-  await download(files);
+  await download(files, archive);
 }
 
 export async function exportNode(node: HTMLElement, filename: string, share = false) {
