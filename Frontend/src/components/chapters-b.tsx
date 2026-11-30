@@ -28,6 +28,12 @@ import {
   Spectrum,
   SplitBar,
 } from "@/components/kit";
+import {
+  Tooltip as HoverTip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { axis, GREEN, peakCells, SERIES, tip } from "@/components/viz";
 import type { AnyRow } from "@/lib/api";
 import { date, dateTime, duration, fmt, monthLabel, pct } from "@/lib/format";
@@ -123,27 +129,52 @@ export function BehaviorChapter() {
                 Completion rate {pct(d.completion_rate)}
               </p>
             </Panel>
-            <Panel title="On repeat" sub="Songs you looped back-to-back" className="lg:col-span-2">
-              <div className="grid gap-1 sm:grid-cols-2">
-                {d.on_repeat.slice(0, 6).map((t: AnyRow) => (
-                  <EntityRow
-                    key={t.k}
-                    item={tr(t)}
-                    kind="tracks"
-                    compact
-                    right={
-                      <span className="text-xs font-bold whitespace-nowrap text-primary">
-                        {t.loops}× · best {t.best}
-                      </span>
-                    }
-                  />
-                ))}
-              </div>
+            <Panel
+              title="On repeat"
+              sub="Songs you looped back-to-back"
+              className="lg:col-span-2"
+              info={
+                <>
+                  A streak is a song played two or more times in a row with nothing in between.{" "}
+                  <b>4× · best 3</b> means four separate streaks, the longest three plays in a row.
+                  Replays from repeat-one count too.
+                </>
+              }
+            >
+              <TooltipProvider delayDuration={150}>
+                <div className="grid gap-1 sm:grid-cols-2">
+                  {d.on_repeat.slice(0, 6).map((t: AnyRow) => (
+                    <EntityRow
+                      key={t.k}
+                      item={tr(t)}
+                      kind="tracks"
+                      compact
+                      right={<RepeatBadge loops={t.loops} best={t.best} />}
+                    />
+                  ))}
+                </div>
+              </TooltipProvider>
             </Panel>
           </div>
         )}
       </ChapterBody>
     </section>
+  );
+}
+
+/** "12× · best 13" reads as noise at a glance, so hovering spells it out for that song. */
+export function RepeatBadge({ loops, best }: { loops: number; best: number }) {
+  return (
+    <HoverTip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="cursor-help text-xs font-bold whitespace-nowrap text-primary">
+          {loops}× · best {best}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        Played back-to-back {loops} separate times. Longest streak: {best} in a row.
+      </TooltipContent>
+    </HoverTip>
   );
 }
 
