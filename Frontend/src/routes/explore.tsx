@@ -27,7 +27,7 @@ export const Route = createFileRoute("/explore")({
 });
 
 const CHAPTERS = [
-  ["climb", "The Climb"],
+  ["climb", "Trending Over Time"],
   ["rhythm", "When You Listen"],
   ["sound", "Your Sound"],
   ["taste", "Your Taste"],

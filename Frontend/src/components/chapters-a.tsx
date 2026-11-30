@@ -40,7 +40,7 @@ export function ChapterBody({
   );
 }
 
-/* ================================================================== 01 The Climb */
+/* ================================================================== 01 Trending over time */
 
 export function ClimbChapter() {
   const [kind, setKind] = useState<Kind>("tracks");
@@ -52,12 +52,10 @@ export function ClimbChapter() {
       <ChapterHeader
         id="climb"
         n="01"
-        title="The Climb"
+        title="Trending Over Time"
         sub="How your favourites rose, fell and fought for the top spot."
       />
       <Panel
-        title="Rank velocity"
-        sub="Press play and watch your top 8 battle for the #1 spot over time"
         action={
           <Segmented
             size="sm"
@@ -84,8 +82,7 @@ export function ClimbChapter() {
         </ChapterBody>
       </Panel>
       <Panel
-        title="All-time bar race"
-        sub="Cumulative listening time. Press play to watch it build; the final frame is your #1"
+        title="Running totals"
         action={
           <Segmented
             size="sm"

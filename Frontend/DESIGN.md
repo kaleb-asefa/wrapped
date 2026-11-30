@@ -102,7 +102,7 @@ fact appears once, and detail lives in Explore.
 
 The long-form report. Sticky numbered chapter sidebar with scrollspy (keep it; it beats a
 horizontal pill rail for 11 chapters). Each chapter follows the card grid above.
-Animated pieces (bar race, rank velocity) are the main visual of The Climb and get full
+Animated pieces (bar race, rank velocity) are the main visual of Trending Over Time and get full
 width; their controls stay compact and grouped.
 
 ### Charts (`/charts`)
