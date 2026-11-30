@@ -49,7 +49,7 @@ export function BehaviorChapter() {
         {(d) => (
           <div className="grid gap-6 lg:grid-cols-2 2xl:gap-8">
             <Panel
-              title="How you press play"
+              title="Shuffle or in order"
               info="The share of plays that started in shuffle mode. 60%+ makes you a shuffler, under 35% a curator."
             >
               <BigWord>{d.shuffle.label}</BigWord>
@@ -58,7 +58,7 @@ export function BehaviorChapter() {
               </div>
             </Panel>
             <Panel
-              title="Restless or locked in?"
+              title="Skip rate"
               info="Your skip rate: tracks you skipped (or bailed on within 30s) out of everything you started. Under 20% is locked in, 40%+ restless."
             >
               <BigWord sub={`You skip ${pct(d.skip.rate)} of tracks`}>{d.skip.label}</BigWord>
@@ -74,13 +74,13 @@ export function BehaviorChapter() {
               <div className="grid gap-8 md:grid-cols-[1fr_2fr]">
                 <div>
                   <div className="grid grid-cols-3 gap-3">
-                    <MiniStat label="Typical" value={duration(d.sessions.median_minutes)} />
+                    <MiniStat label="Typical length" value={duration(d.sessions.median_minutes)} />
                     <MiniStat label="Sessions" value={fmt(d.sessions.count)} />
-                    <MiniStat label="Tracks each" value={fmt(d.sessions.avg_tracks, 1)} />
+                    <MiniStat label="Tracks per session" value={fmt(d.sessions.avg_tracks, 1)} />
                   </div>
                   {d.longest_session && (
                     <div className="mt-3 rounded-2xl bg-primary/10 p-3 text-sm">
-                      <div className="text-xs font-semibold text-primary">Longest binge</div>
+                      <div className="text-xs font-semibold text-primary">Longest session</div>
                       <div className="font-bold">
                         {duration(d.longest_session.wall_minutes, "long")} ·{" "}
                         {fmt(d.longest_session.plays)} tracks
@@ -108,7 +108,7 @@ export function BehaviorChapter() {
                 </div>
               </div>
             </Panel>
-            <Panel title="Why tracks start">
+            <Panel title="How tracks start">
               <ReasonBars rows={d.reason_start} />
               {d.hand_picked_rate != null && (
                 <p className="mt-3 text-xs text-muted-foreground">
@@ -116,13 +116,13 @@ export function BehaviorChapter() {
                 </p>
               )}
             </Panel>
-            <Panel title="Why tracks end">
+            <Panel title="How tracks end">
               <ReasonBars rows={d.reason_end} />
               <p className="mt-3 text-xs text-muted-foreground">
-                Completion rate {pct(d.completion_rate)}
+                {pct(d.completion_rate)} of plays ran to the end.
               </p>
             </Panel>
-            <Panel title="On repeat" sub="Songs you looped back-to-back" className="lg:col-span-2">
+            <Panel title="On repeat" sub="Songs you played back-to-back" className="lg:col-span-2">
               <div className="grid gap-1 sm:grid-cols-2">
                 {d.on_repeat.slice(0, 6).map((t: AnyRow) => (
                   <EntityRow
@@ -132,7 +132,7 @@ export function BehaviorChapter() {
                     compact
                     right={
                       <span className="text-xs font-bold whitespace-nowrap text-primary">
-                        {t.loops}× · best {t.best}
+                        {t.loops}× · up to {t.best} in a row
                       </span>
                     }
                   />
@@ -179,7 +179,7 @@ export function DiscoveryChapter() {
         {(d) => (
           <div className="grid gap-6 lg:grid-cols-2 2xl:gap-8">
             <Panel
-              title="Your listening mix"
+              title="New vs familiar artists"
               className="lg:col-span-2"
               info="The share of your plays that went to artists you'd first heard within the previous 30 days. 45%+ is an explorer, under 25% a loyalist."
             >
@@ -196,7 +196,7 @@ export function DiscoveryChapter() {
                       sub="per month"
                     />
                     <MiniStat
-                      label="One-off plays"
+                      label="Played once"
                       value={fmt(d.one_offs.count)}
                       sub={`${pct(d.one_offs.count / (d.one_offs.total || 1))} of tracks`}
                     />
@@ -239,14 +239,14 @@ export function DiscoveryChapter() {
               right={(r) => `${Math.round(r.gap_days / 30)} mo gap`}
             />
             <ArtistList
-              title="Gaining momentum"
-              sub="Biggest growth over the last 90 days"
+              title="Trending up"
+              sub="Plays in the last 90 days compared with the 90 before"
               rows={d.gaining_momentum}
               right={(r) => `×${fmt(r.growth, 1)}`}
             />
             <ArtistList
-              title="Ride or die"
-              sub="Artists you played in the most different months"
+              title="Most consistent"
+              sub="Artists you played in the most months"
               rows={d.ride_or_die}
               right={(r) => `${r.months}/${d.total_months} mo`}
             />
@@ -292,7 +292,7 @@ function ArtistList({
   );
 }
 
-/* ================================================================== 07 Your listening life */
+/* ================================================================== 07 Big days & milestones */
 
 export function LifeChapter() {
   const q = useChapter("/api/explore/life");
@@ -301,13 +301,13 @@ export function LifeChapter() {
       <ChapterHeader
         id="life"
         n="07"
-        title="Your Listening Life"
-        sub="The big days, the marathons and the milestones."
+        title="Big Days & Milestones"
+        sub="Your heaviest days and the plays that marked each milestone."
       />
       <ChapterBody q={q}>
         {(d) => (
           <div className="grid gap-6 2xl:gap-8">
-            <Panel title="Biggest moments" sub="Your heaviest listening days">
+            <Panel title="Biggest days" sub="Your heaviest listening days">
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {d.biggest_days.map((m: AnyRow, i: number) => (
                   <div
@@ -321,7 +321,7 @@ export function LifeChapter() {
                     <div className="min-w-0 flex-1">
                       <div className="font-bold">{date(m.d, { weekday: "short" })}</div>
                       <div className="truncate text-xs text-muted-foreground">
-                        {duration(m.minutes)} · on repeat: {m.track}
+                        {duration(m.minutes)} · most played: {m.track}
                       </div>
                     </div>
                   </div>
@@ -330,15 +330,15 @@ export function LifeChapter() {
             </Panel>
             <Panel
               title="Milestones"
-              sub="Your first play, every big count, and the song that hit it"
+              sub="Your first play, and the song at each play count and hour mark"
             >
               <div className="no-scrollbar -mx-2 flex gap-3 overflow-x-auto px-2 pb-2">
                 {[
                   ...(d.first_ever ? [{ ...d.first_ever, label: "First play" }] : []),
-                  ...d.milestones.map((m: AnyRow) => ({ ...m, label: `Stream #${fmt(m.n)}` })),
+                  ...d.milestones.map((m: AnyRow) => ({ ...m, label: `Play #${fmt(m.n)}` })),
                   ...d.hour_milestones.map((m: AnyRow) => ({
                     ...m,
-                    label: `${fmt(m.hours)} hours`,
+                    label: `${fmt(m.hours)} hours listened`,
                   })),
                 ]
                   .sort((a: AnyRow, b: AnyRow) => String(a.at).localeCompare(String(b.at)))
@@ -366,7 +366,7 @@ export function LifeChapter() {
   );
 }
 
-/* ================================================================== 08 Your music, over time */
+/* ================================================================== 08 Year by year */
 
 export function OverTimeChapter() {
   const q = useChapter("/api/explore/over-time");
@@ -375,8 +375,8 @@ export function OverTimeChapter() {
       <ChapterHeader
         id="over-time"
         n="08"
-        title="Your Music, Over Time"
-        sub="Year by year, and how old your music really is."
+        title="Year by Year"
+        sub="Each year's totals and favourites, and how old your music is."
       />
       <ChapterBody q={q}>
         {(d) => (
@@ -439,11 +439,7 @@ export function OverTimeChapter() {
                       {d.music_age.label}
                     </BigWord>
                     <div className="mt-5">
-                      <SplitBar
-                        a={d.music_age.new_share}
-                        aLabel="new releases"
-                        bLabel="catalogue"
-                      />
+                      <SplitBar a={d.music_age.new_share} aLabel="new releases" bLabel="older" />
                     </div>
                     <div className="mt-4">
                       <MiniStat
@@ -499,7 +495,7 @@ export function EvolutionChapter() {
         id="evolution"
         n="09"
         title="How Your Taste Changes"
-        sub="Genre shifts, mood drift and day-versus-night you."
+        sub="Genre shifts, mood over time, and day versus night."
       />
       <ChapterBody q={q}>
         {(d) => {
@@ -612,7 +608,7 @@ export function EvolutionChapter() {
                 </div>
               </Panel>
               <Panel
-                title="Mood drift"
+                title="Mood over time"
                 sub={`Positivity and energy by ${d.mood_granularity}`}
                 className="lg:col-span-2"
               >
@@ -710,7 +706,7 @@ function MiniChart({
   );
 }
 
-/* ================================================================== 10 The detail in your sound */
+/* ================================================================== 10 Sound in detail */
 
 export function SoundDetailChapter() {
   const q = useChapter("/api/explore/sound-detail");
@@ -719,18 +715,14 @@ export function SoundDetailChapter() {
       <ChapterHeader
         id="sound-detail"
         n="10"
-        title="The Detail In Your Sound"
-        sub="Tempo, keys and what gets you moving."
+        title="Sound in Detail"
+        sub="Tempo, keys, and your most danceable, energetic, happy and sad tracks."
       />
       <ChapterBody q={q}>
         {(d) => (
           <NeedsMeta coverage={d.tempo_histogram.length ? 1 : 0}>
             <div className="grid gap-6 lg:grid-cols-2 2xl:gap-8">
-              <Panel
-                title="How fast you listen"
-                sub="Listening time by tempo"
-                className="lg:col-span-2"
-              >
+              <Panel title="Tempo" sub="Listening time by BPM" className="lg:col-span-2">
                 <BigWord sub={`${fmt(d.avg_tempo)} BPM on average`}>{d.pace}</BigWord>
                 <div className="mt-4 h-64">
                   <ResponsiveContainer>
@@ -818,7 +810,7 @@ function TrackList({ title, rows }: { title: string; rows: AnyRow[] }) {
   );
 }
 
-/* ================================================================== 11 Your deep cuts */
+/* ================================================================== 11 Habits & obsessions */
 
 export function DeepCutsChapter() {
   const q = useChapter("/api/explore/deep-cuts");
@@ -827,8 +819,8 @@ export function DeepCutsChapter() {
       <ChapterHeader
         id="deep-cuts"
         n="11"
-        title="Your Deep Cuts"
-        sub="Your inner circle, your album habits and your true obsessions."
+        title="Habits & Obsessions"
+        sub="Your top 10 artists, how you play albums, and the tracks you never skip."
       />
       <ChapterBody q={q}>
         {(d) => (
@@ -854,7 +846,7 @@ export function DeepCutsChapter() {
               </div>
             </Panel>
             <Panel
-              title="Album commitment"
+              title="Albums or singles"
               info="A full-album session is a run of 5+ different tracks from one album, back to back."
             >
               <BigWord sub={`${fmt(d.album_commitment.full_album_runs)} full-album sessions`}>
@@ -868,7 +860,7 @@ export function DeepCutsChapter() {
                 />
               </div>
             </Panel>
-            <Panel title="Albums you sit through">
+            <Panel title="Albums you play through" sub="Runs of 5+ tracks from one album">
               {d.most_committed_albums.length ? (
                 d.most_committed_albums.map((a: AnyRow) => (
                   <EntityRow
@@ -884,7 +876,7 @@ export function DeepCutsChapter() {
               )}
             </Panel>
             {d.most_in_one_day && (
-              <Panel title="Most in one day">
+              <Panel title="Most plays in one day">
                 <div className="flex items-center gap-4">
                   <Cover
                     src={d.most_in_one_day.image}
@@ -917,7 +909,7 @@ export function DeepCutsChapter() {
                 )}
               </Panel>
             )}
-            <Panel title="Couldn't skip" sub="5+ plays, zero skips">
+            <Panel title="Never skipped" sub="5+ plays, zero skips">
               {d.couldnt_skip.map((t: AnyRow) => (
                 <EntityRow
                   key={t.k}

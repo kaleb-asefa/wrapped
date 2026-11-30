@@ -40,7 +40,7 @@ export function ChapterBody({
   );
 }
 
-/* ================================================================== 01 The Climb */
+/* ================================================================== 01 Rankings over time */
 
 export function ClimbChapter() {
   const [kind, setKind] = useState<Kind>("tracks");
@@ -52,12 +52,12 @@ export function ClimbChapter() {
       <ChapterHeader
         id="climb"
         n="01"
-        title="The Climb"
-        sub="How your favourites rose, fell and fought for the top spot."
+        title="Rankings Over Time"
+        sub="Who you played most at each point, and how the totals added up."
       />
       <Panel
-        title="Rank velocity"
-        sub="Press play and watch your top 8 battle for the #1 spot over time"
+        title="Top 8 over time"
+        sub="What was trending for you at each point. Press play to watch the ranks change"
         action={
           <Segmented
             size="sm"
@@ -84,8 +84,8 @@ export function ClimbChapter() {
         </ChapterBody>
       </Panel>
       <Panel
-        title="All-time bar race"
-        sub="Cumulative listening time. Press play to watch it build; the final frame is your #1"
+        title="Running totals"
+        sub="Listening time added up over the period. Press play to watch it build; the last frame is your overall top"
         action={
           <Segmented
             size="sm"
@@ -449,7 +449,7 @@ export function TasteChapter() {
                 </NeedsMeta>
               </Panel>
             </div>
-            <Panel title="Hidden gems" sub="Low-popularity tracks you play a lot">
+            <Panel title="Hidden gems" sub="Tracks with popularity under 35 that you play">
               {d.hidden_gems.length ? (
                 d.hidden_gems.map((t: AnyRow) => (
                   <EntityRow
@@ -464,7 +464,7 @@ export function TasteChapter() {
                 <p className="text-sm text-muted-foreground">No hidden gems found yet.</p>
               )}
             </Panel>
-            <Panel title="Certified hits" sub="Hugely popular tracks in your rotation">
+            <Panel title="Popular hits" sub="Tracks with popularity 75+ that you play">
               {d.big_hits.map((t: AnyRow) => (
                 <EntityRow
                   key={t.k}
