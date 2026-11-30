@@ -21,18 +21,13 @@ import {
   exportNode,
   imagesSettled,
   nodeToFile,
+  SLIDE,
   slug,
 } from "@/lib/share-files";
 import { cn } from "@/lib/utils";
 
-/** 432×768 CSS px at 5× is 2160×3840: twice the 1080×1920 story size, so text and art stay
- *  sharp when zoomed or when an app downscales it. */
-const SLIDE_W = 432;
-const SLIDE_H = 768;
-const SLIDE_SCALE = 5;
-
-/** One button that renders every story slide as its own 9:16 image and shares or saves them
- *  all. The slides render offscreen, still (no animations), only while exporting. */
+/** One button that renders every story slide as its own 4:5 image (see `SLIDE`) and shares or
+ *  saves them all. The slides render offscreen, still (no animations), only while exporting. */
 export function ShareSlides({
   slides,
   backgrounds,
@@ -62,7 +57,7 @@ export function ShareSlides({
           const n = String(j + 1).padStart(2, "0");
           files.push(
             await nodeToFile(frame, `rewind-${slug(label)}-${n}.png`, {
-              pixelRatio: SLIDE_SCALE,
+              pixelRatio: SLIDE.scale,
               fontEmbedCSS,
             }),
           );
@@ -108,7 +103,7 @@ export function ShareSlides({
               {slides.map((slide, j) => (
                 <div
                   key={j}
-                  style={{ width: SLIDE_W, height: SLIDE_H }}
+                  style={{ width: SLIDE.w, height: SLIDE.h }}
                   className={cn(
                     "relative overflow-hidden bg-gradient-to-br text-white",
                     backgrounds[j % backgrounds.length],
@@ -117,10 +112,11 @@ export function ShareSlides({
                   <div className="absolute top-7 left-7 [&_*]:!text-white">
                     <Logo />
                   </div>
-                  <div className="absolute inset-0 flex flex-col justify-center px-7 pt-16 pb-12">
+                  {/* Same content box as the story on the page, so the export matches it. */}
+                  <div className="absolute inset-0 flex flex-col justify-center px-7 pt-16 pb-10">
                     {slide}
                   </div>
-                  <div className="absolute inset-x-0 bottom-5 text-center text-[10px] tracking-widest text-white/50 uppercase">
+                  <div className="absolute inset-x-0 bottom-4 text-center text-[10px] tracking-widest text-white/50 uppercase">
                     made with rewind
                   </div>
                 </div>

@@ -5,7 +5,7 @@ import { Spectrum, Still } from "@/components/kit";
 import { ShareSlides } from "@/components/share";
 import { unzipSync } from "fflate";
 
-import { deliver, slug, zipFiles } from "@/lib/share-files";
+import { deliver, fitScale, slug, zipFiles } from "@/lib/share-files";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -88,6 +88,19 @@ describe("deliver", () => {
   });
 });
 
+describe("fitScale", () => {
+  it("fits the 432×540 slide by whichever side is tighter", () => {
+    expect(fitScale(432, 2000)).toBe(1);
+    expect(fitScale(1000, 270)).toBe(0.5);
+    expect(fitScale(324, 1000)).toBe(0.75);
+  });
+
+  it("stays between 0.5× and 1.25×", () => {
+    expect(fitScale(100, 100)).toBe(0.5);
+    expect(fitScale(5000, 5000)).toBe(1.25);
+  });
+});
+
 describe("zipFiles", () => {
   it("stores every file under its own name", async () => {
     const zip = await zipFiles([png("a.png"), new File(["yy"], "b.png")], "x.zip");
@@ -112,7 +125,7 @@ describe("Spectrum", () => {
 });
 
 describe("ShareSlides", () => {
-  it("renders every slide to a 2160×3840 image and shares them together", async () => {
+  it("renders every slide to a 4:5 2160×2700 image and shares them together", async () => {
     const share = stubShare(async () => {});
     render(
       <ShareSlides
@@ -132,6 +145,8 @@ describe("ShareSlides", () => {
     ]);
     expect(htmlToImage.getFontEmbedCSS).toHaveBeenCalledOnce();
     expect(htmlToImage.toBlob).toHaveBeenCalledTimes(3);
+    const [frame] = (htmlToImage.toBlob.mock.calls as unknown as [HTMLElement][])[0] ?? [];
+    expect([frame?.style.width, frame?.style.height]).toEqual(["432px", "540px"]);
     expect(htmlToImage.toBlob).toHaveBeenCalledWith(
       expect.any(HTMLElement),
       // includeQueryParams: art URLs differ only by query, so without it every cover is the first.

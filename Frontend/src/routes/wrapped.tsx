@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Cover, ErrorBlock, Loading, Spectrum, useStill } from "@/components/kit";
@@ -10,6 +10,7 @@ import { Logo } from "@/components/theme-toggle";
 import { useApi, type AnyRow } from "@/lib/api";
 import { date, duration, fmt, hourLabel } from "@/lib/format";
 import { usePeriod } from "@/lib/session";
+import { fitScale, SLIDE } from "@/lib/share-files";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/wrapped")({
@@ -43,6 +44,7 @@ function Wrapped() {
 
 function Story({ d, label }: { d: AnyRow; label: string }) {
   const slides = buildSlides(d, label);
+  const { outer, below, scale } = useFitScale();
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const [t0, setT0] = useState(() => Date.now());
@@ -80,97 +82,130 @@ function Story({ d, label }: { d: AnyRow; label: string }) {
   }, [i, go]);
 
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center">
-      <div
-        className={cn(
-          "relative aspect-[9/16] w-full overflow-hidden rounded-[2rem] bg-gradient-to-br text-white shadow-2xl",
-          BG[i % BG.length],
-        )}
-      >
-        <div className="absolute inset-x-3 top-3 z-20 flex gap-1">
-          {slides.map((_, j) => (
-            <div key={j} className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
-              <div
-                className="h-full bg-white"
-                style={{ width: j < i ? "100%" : j === i ? `${progress * 100}%` : "0%" }}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="absolute top-7 right-3 left-3 z-20 flex items-center justify-between">
-          <div className="scale-90 [&_*]:!text-white">
-            <Logo />
-          </div>
-          <div className="flex gap-1">
-            <button
-              onClick={() => setPaused((p) => !p)}
-              className="grid size-8 place-items-center rounded-full bg-black/20"
-              aria-label="Pause"
-            >
-              {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-            </button>
-            <Link
-              to="/overview"
-              className="grid size-8 place-items-center rounded-full bg-black/20"
-              aria-label="Close"
-            >
-              <X className="size-4" />
-            </Link>
-          </div>
-        </div>
-        <button
-          className="absolute inset-y-0 left-0 z-10 w-1/3"
-          onClick={() => go(i - 1)}
-          aria-label="Previous"
-        />
-        <button
-          className="absolute inset-y-0 right-0 z-10 w-2/3"
-          onClick={() => go(i + 1)}
-          aria-label="Next"
-        />
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.97 }}
-            transition={{ duration: 0.45 }}
+    <div className="mx-auto flex max-w-xl flex-col items-center">
+      <div ref={outer} className="flex w-full justify-center">
+        <div className="relative" style={{ width: SLIDE.w * scale, height: SLIDE.h * scale }}>
+          <div
+            style={{ width: SLIDE.w, height: SLIDE.h, transform: `scale(${scale})` }}
             className={cn(
-              "absolute inset-0 flex flex-col justify-center px-7 pt-16 pb-10",
-              i === slides.length - 1 && "z-20",
+              "relative origin-top-left overflow-hidden rounded-[2rem] bg-gradient-to-br text-white shadow-2xl",
+              BG[i % BG.length],
             )}
           >
-            {slides[i]}
-          </motion.div>
-        </AnimatePresence>
+            <div className="absolute inset-x-3 top-3 z-20 flex gap-1">
+              {slides.map((_, j) => (
+                <div key={j} className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
+                  <div
+                    className="h-full bg-white"
+                    style={{ width: j < i ? "100%" : j === i ? `${progress * 100}%` : "0%" }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="absolute top-7 right-3 left-3 z-20 flex items-center justify-between">
+              <div className="scale-90 [&_*]:!text-white">
+                <Logo />
+              </div>
+              <div className="flex gap-1">
+                <button
+                  onClick={() => setPaused((p) => !p)}
+                  className="grid size-8 place-items-center rounded-full bg-black/20"
+                  aria-label="Pause"
+                >
+                  {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+                </button>
+                <Link
+                  to="/overview"
+                  className="grid size-8 place-items-center rounded-full bg-black/20"
+                  aria-label="Close"
+                >
+                  <X className="size-4" />
+                </Link>
+              </div>
+            </div>
+            <button
+              className="absolute inset-y-0 left-0 z-10 w-1/3"
+              onClick={() => go(i - 1)}
+              aria-label="Previous"
+            />
+            <button
+              className="absolute inset-y-0 right-0 z-10 w-2/3"
+              onClick={() => go(i + 1)}
+              aria-label="Next"
+            />
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, scale: 1.04 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.45 }}
+                className={cn(
+                  "absolute inset-0 flex flex-col justify-center px-7 pt-16 pb-10",
+                  i === slides.length - 1 && "z-20",
+                )}
+              >
+                {slides[i]}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
       </div>
-      <div className="mt-4 flex items-center gap-3">
-        <button
-          onClick={() => go(i - 1)}
-          className="grid size-10 place-items-center rounded-full bg-secondary"
-          aria-label="Previous slide"
-        >
-          <ChevronLeft className="size-5" />
-        </button>
-        <span className="text-sm text-muted-foreground tabular-nums">
-          {i + 1} / {slides.length}
-        </span>
-        <button
-          onClick={() => go(i + 1)}
-          className="grid size-10 place-items-center rounded-full bg-secondary"
-          aria-label="Next slide"
-        >
-          <ChevronRight className="size-5" />
-        </button>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Tap or use ← → · space to pause · change the period in the header
-      </p>
-      <div className="mt-4">
-        <ShareSlides slides={slides} backgrounds={BG} label={label} />
+      <div ref={below} className="flex flex-col items-center">
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            onClick={() => go(i - 1)}
+            className="grid size-10 place-items-center rounded-full bg-secondary"
+            aria-label="Previous slide"
+          >
+            <ChevronLeft className="size-5" />
+          </button>
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {i + 1} / {slides.length}
+          </span>
+          <button
+            onClick={() => go(i + 1)}
+            className="grid size-10 place-items-center rounded-full bg-secondary"
+            aria-label="Next slide"
+          >
+            <ChevronRight className="size-5" />
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Tap or use ← → · space to pause · change the period in the header
+        </p>
+        <div className="mt-4">
+          <ShareSlides slides={slides} backgrounds={BG} label={label} />
+        </div>
       </div>
     </div>
   );
+}
+
+/** Scale for the slide frame so it and the controls under it fit the window without scrolling,
+ *  like a phone story. Tracks window and layout (sidebar) size changes. */
+function useFitScale() {
+  const outer = useRef<HTMLDivElement>(null);
+  const below = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = outer.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const room = window.innerHeight - top - (below.current?.offsetHeight ?? 0) - 24;
+      setScale(fitScale(el.clientWidth, room));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    if (outer.current) ro?.observe(outer.current);
+    return () => {
+      window.removeEventListener("resize", fit);
+      ro?.disconnect();
+    };
+  }, []);
+  return { outer, below, scale };
 }
 
 function Rise({
@@ -376,10 +411,10 @@ function buildSlides(d: AnyRow, label: string): ReactNode[] {
         <Kicker>Your listening personality</Kicker>
       </Rise>
       <Rise delay={0.2}>
-        <div className="mt-3 text-4xl leading-tight font-black">{d.personality.archetype}</div>
+        <div className="mt-3 text-3xl leading-tight font-black">{d.personality.archetype}</div>
         <p className="mt-2 text-white/80">{d.personality.blurb}</p>
       </Rise>
-      <Rise delay={0.5} className="mt-6 space-y-5 [&_*]:text-white">
+      <Rise delay={0.5} className="mt-5 space-y-3 [&_*]:text-white">
         {d.personality.spectrums.map((sp: AnyRow) => (
           <Spectrum key={sp.id} left={sp.left} right={sp.right} value={sp.value} />
         ))}

@@ -5,6 +5,16 @@ import { toast } from "sonner";
 const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const TITLE = "My Rewind";
 
+/** Wrapped slides are laid out once at 432×540 CSS px: 4:5, the portrait post size, which a
+ *  laptop window shows whole (9:16 needed scrolling and left the slides mostly empty). The
+ *  page scales this frame to fit the window; the export renders it at 5×, 2160×2700. */
+export const SLIDE = { w: 432, h: 540, scale: 5 } as const;
+
+/** Scale that fits the slide frame inside `w`×`h` px, kept between 0.5× and 1.25×. */
+export function fitScale(w: number, h: number): number {
+  return Math.min(1.25, Math.max(0.5, Math.min(w / SLIDE.w, h / SLIDE.h)));
+}
+
 /** Renders a node to a PNG file. A batch passes `fontEmbedCSS` so web fonts are embedded once.
  *  4× by default: a 400 px share card comes out 1600 px wide, sharp on any phone screen. */
 export async function nodeToFile(
