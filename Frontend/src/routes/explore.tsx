@@ -27,17 +27,17 @@ export const Route = createFileRoute("/explore")({
 });
 
 const CHAPTERS = [
-  ["climb", "Rankings Over Time"],
+  ["climb", "The Climb"],
   ["rhythm", "When You Listen"],
   ["sound", "Your Sound"],
   ["taste", "Your Taste"],
   ["behavior", "How You Listen"],
   ["discovery", "Discovery & Loyalty"],
-  ["life", "Big Days & Milestones"],
-  ["over-time", "Year by Year"],
-  ["evolution", "How Your Taste Changes"],
-  ["sound-detail", "Sound in Detail"],
-  ["deep-cuts", "Habits & Obsessions"],
+  ["life", "Your Listening Life"],
+  ["over-time", "Over Time"],
+  ["evolution", "Taste Changes"],
+  ["sound-detail", "Sound Detail"],
+  ["deep-cuts", "Deep Cuts"],
 ] as const;
 
 function useScrollSpy(ids: readonly string[]) {

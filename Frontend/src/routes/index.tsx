@@ -62,7 +62,7 @@ const FEATURES = [
   {
     icon: Zap,
     t: "Animated bar races",
-    d: "Watch your top 8 change rank month by month, and your listening totals build up.",
+    d: "Watch your all-time favourites battle month by month, plus a rank-climb chart for your top 8.",
   },
   {
     icon: AudioLines,
