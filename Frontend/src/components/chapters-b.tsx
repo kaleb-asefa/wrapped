@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, Flag, Moon, Sparkles, Sun } from "lucide-react";
+import { Check, Copy, Moon, Sparkles, Sun } from "lucide-react";
 import { useState } from "react";
 import {
   Area,
@@ -407,81 +407,7 @@ function ArtistList({
   );
 }
 
-/* ================================================================== 07 Your listening life */
-
-export function LifeChapter() {
-  const q = useChapter("/api/explore/life");
-  return (
-    <section className="space-y-6">
-      <ChapterHeader
-        id="life"
-        n="07"
-        title="Your Listening Life"
-        sub="The big days, the marathons and the milestones."
-      />
-      <ChapterBody q={q}>
-        {(d) => (
-          <div className="grid gap-6 2xl:gap-8">
-            <Panel title="Biggest moments" sub="Your heaviest listening days">
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {d.biggest_days.map((m: AnyRow, i: number) => (
-                  <div
-                    key={m.d}
-                    className="flex items-center gap-3 rounded-2xl bg-background/40 p-3"
-                  >
-                    <span className="font-mono text-sm font-bold text-muted-foreground">
-                      {i + 1}
-                    </span>
-                    <Cover src={m.image} name={m.track} className="size-11" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-bold">{date(m.d, { weekday: "short" })}</div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {duration(m.minutes)} · on repeat: {m.track}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-            <Panel
-              title="Milestones"
-              sub="Your first play, every big count, and the song that hit it"
-            >
-              <div className="no-scrollbar -mx-2 flex gap-3 overflow-x-auto px-2 pb-2">
-                {[
-                  ...(d.first_ever ? [{ ...d.first_ever, label: "First play" }] : []),
-                  ...d.milestones.map((m: AnyRow) => ({ ...m, label: `Stream #${fmt(m.n)}` })),
-                  ...d.hour_milestones.map((m: AnyRow) => ({
-                    ...m,
-                    label: `${fmt(m.hours)} hours`,
-                  })),
-                ]
-                  .sort((a: AnyRow, b: AnyRow) => String(a.at).localeCompare(String(b.at)))
-                  .map((m: AnyRow) => (
-                    <div key={m.label} className="w-48 shrink-0 rounded-2xl bg-background/40 p-3">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                        <Flag className="size-3" /> {m.label}
-                      </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <Cover src={m.image} name={m.track} className="size-10" />
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold">{m.track}</div>
-                          <div className="truncate text-xs text-muted-foreground">{m.artist}</div>
-                        </div>
-                      </div>
-                      <div className="mt-2 text-[11px] text-muted-foreground">{date(m.at)}</div>
-                    </div>
-                  ))}
-              </div>
-            </Panel>
-          </div>
-        )}
-      </ChapterBody>
-    </section>
-  );
-}
-
-/* ================================================================== 08 Your music, over time */
+/* ================================================================== 07 Your music, over time */
 
 export function OverTimeChapter() {
   const q = useChapter("/api/explore/over-time");
@@ -489,7 +415,7 @@ export function OverTimeChapter() {
     <section className="space-y-6">
       <ChapterHeader
         id="over-time"
-        n="08"
+        n="07"
         title="Your Music, Over Time"
         sub="Year by year, and how old your music really is."
       />
@@ -604,7 +530,7 @@ function TimeMachine({ title, rows }: { title: string; rows: AnyRow[] }) {
   );
 }
 
-/* ================================================================== 09 How your taste changes */
+/* ================================================================== 08 How your taste changes */
 
 export function EvolutionChapter() {
   const q = useChapter("/api/explore/evolution");
@@ -612,9 +538,9 @@ export function EvolutionChapter() {
     <section className="space-y-6">
       <ChapterHeader
         id="evolution"
-        n="09"
+        n="08"
         title="How Your Taste Changes"
-        sub="Genre shifts, mood drift and day-versus-night you."
+        sub="Genre shifts, mood over time and day versus night."
       />
       <ChapterBody q={q}>
         {(d) => {
@@ -825,7 +751,7 @@ function MiniChart({
   );
 }
 
-/* ================================================================== 10 The detail in your sound */
+/* ================================================================== 09 The detail in your sound */
 
 export function SoundDetailChapter() {
   const q = useChapter("/api/explore/sound-detail");
@@ -833,7 +759,7 @@ export function SoundDetailChapter() {
     <section className="space-y-6">
       <ChapterHeader
         id="sound-detail"
-        n="10"
+        n="09"
         title="The Detail In Your Sound"
         sub="Tempo, keys and what gets you moving."
       />
@@ -841,11 +767,7 @@ export function SoundDetailChapter() {
         {(d) => (
           <NeedsMeta coverage={d.tempo_histogram.length ? 1 : 0}>
             <div className="grid gap-6 lg:grid-cols-2 2xl:gap-8">
-              <Panel
-                title="How fast you listen"
-                sub="Listening time by tempo"
-                className="lg:col-span-2"
-              >
+              <Panel title="Tempo" sub="Listening time by BPM" className="lg:col-span-2">
                 <BigWord sub={`${fmt(d.avg_tempo)} BPM on average`}>{d.pace}</BigWord>
                 <div className="mt-4 h-64">
                   <ResponsiveContainer>
@@ -854,8 +776,7 @@ export function SoundDetailChapter() {
                       <YAxis {...axis} hide />
                       <Tooltip
                         {...tip}
-                        labelFormatter={(v) => `${v}–${Number(v) + 9} BPM`}
-                        formatter={(v) => [duration(Number(v)), "Listening"]}
+                        content={({ payload }) => <TempoTip row={payload?.[0]?.payload} />}
                       />
                       <Bar dataKey="minutes" radius={[4, 4, 0, 0]}>
                         {peakCells(d.tempo_histogram, "minutes")}
@@ -917,6 +838,29 @@ export function SoundDetailChapter() {
   );
 }
 
+/** A tempo bar's hover card: its BPM range, listening time and the two tracks behind most of it. */
+export function TempoTip({ row }: { row?: AnyRow }) {
+  if (!row) return null;
+  const top: AnyRow[] = row.top ?? [];
+  return (
+    <div className="rounded-xl border bg-popover p-2.5 text-xs shadow-lg">
+      <div className="font-semibold text-muted-foreground">
+        {row.bpm}–{row.bpm + 9} BPM
+      </div>
+      <div className="font-bold">{duration(row.minutes)}</div>
+      {top.length > 0 && (
+        <ol className="mt-1.5 space-y-0.5">
+          {top.map((t, i) => (
+            <li key={i} className="max-w-56 truncate">
+              <b>{t.name}</b> <span className="text-muted-foreground">· {t.artist}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 function TrackList({ title, rows }: { title: string; rows: AnyRow[] }) {
   return (
     <Panel title={title}>
@@ -933,7 +877,7 @@ function TrackList({ title, rows }: { title: string; rows: AnyRow[] }) {
   );
 }
 
-/* ================================================================== 11 Your deep cuts */
+/* ================================================================== 10 Your deep cuts */
 
 export function DeepCutsChapter() {
   const q = useChapter("/api/explore/deep-cuts");
@@ -941,7 +885,7 @@ export function DeepCutsChapter() {
     <section className="space-y-6">
       <ChapterHeader
         id="deep-cuts"
-        n="11"
+        n="10"
         title="Your Deep Cuts"
         sub="Your inner circle, your album habits and your true obsessions."
       />

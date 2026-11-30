@@ -78,7 +78,6 @@ def endpoints(years):
             "behavior",
             "discovery",
             "forgotten",
-            "life",
             "over-time",
             "evolution",
             "sound-detail",
@@ -277,8 +276,8 @@ def test_session_stats_live_in_behavior_only():
         )
         sessions = client.get("/api/explore/behavior", headers=h).json()["sessions"]
         assert sessions["avg_tracks"] >= 1
-        life = client.get("/api/explore/life", headers=h).json()
-        assert "sessions" not in life and "longest_session" not in life
+        # The life chapter was removed; unknown chapters are a 404, not an empty body.
+        assert client.get("/api/explore/life", headers=h).status_code == 404
 
 
 @pytest.mark.skipif(not EXPORT, reason="set WRAPPED_TEST_EXPORT to test a real export")
@@ -347,3 +346,43 @@ def test_raw_image_proxy_prefers_hires_and_falls_back(monkeypatch):
     monkeypatch.setattr(net, "client", lambda: Fake({big}))
     r = asyncio.run(main._img(thumb, raw=True))
     assert r.body == thumb.encode() and asked == [big, thumb]
+
+
+def test_tempo_buckets_list_their_top_two_tracks():
+    from app import db
+
+    tempos = {"tempoA": 121.0, "tempoB": 125.0, "tempoC": 128.0, "tempoD": 92.0}
+    cur = db.cursor()
+    for tid, bpm in tempos.items():
+        cur.execute("INSERT OR REPLACE INTO track_meta (track_id, tempo) VALUES (?, ?)", [tid, bpm])
+    plays = {"tempoA": 5, "tempoB": 3, "tempoC": 1, "tempoD": 2}
+    t = datetime(2025, 3, 1, 12, tzinfo=UTC)
+    rows = []
+    for tid, n in plays.items():
+        for _ in range(n):
+            t += timedelta(minutes=4)
+            rows.append(
+                {
+                    "ts": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "ms_played": 200000,
+                    "master_metadata_track_name": f"Song {tid[-1]}",
+                    "master_metadata_album_artist_name": "Tempo Artist",
+                    "master_metadata_album_album_name": "Tempo Album",
+                    "spotify_track_uri": f"spotify:track:{tid}",
+                    "reason_start": "clickrow",
+                    "reason_end": "trackdone",
+                    "skipped": False,
+                }
+            )
+    with TestClient(app) as client:
+        h = {"X-Session": "tempo-session"}
+        files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+        upload(client, h, files)
+        hist = client.get("/api/explore/sound-detail", headers=h).json()["tempo_histogram"]
+
+    buckets = {b["bpm"]: b for b in hist}
+    assert set(buckets) == {90, 120}
+    # C is in the 120s bucket too, but only the two most-listened tracks are listed.
+    assert [x["name"] for x in buckets[120]["top"]] == ["Song A", "Song B"]
+    assert buckets[120]["top"][0]["artist"] == "Tempo Artist"
+    assert [x["name"] for x in buckets[90]["top"]] == ["Song D"]

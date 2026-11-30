@@ -9,7 +9,6 @@ import {
   DeepCutsChapter,
   DiscoveryChapter,
   EvolutionChapter,
-  LifeChapter,
   OverTimeChapter,
   SoundDetailChapter,
 } from "@/components/chapters-b";
@@ -33,7 +32,6 @@ const CHAPTERS = [
   ["taste", "Your Taste"],
   ["behavior", "How You Listen"],
   ["discovery", "Discovery & Loyalty"],
-  ["life", "Your Listening Life"],
   ["over-time", "Over Time"],
   ["evolution", "Taste Changes"],
   ["sound-detail", "Sound Detail"],
@@ -174,7 +172,6 @@ function Explore() {
         <TasteChapter />
         <BehaviorChapter />
         <DiscoveryChapter />
-        <LifeChapter />
         <OverTimeChapter />
         <EvolutionChapter />
         <SoundDetailChapter />

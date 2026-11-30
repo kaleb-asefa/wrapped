@@ -204,7 +204,6 @@ CHAPTERS: dict[str, Callable] = {
     "behavior": explore.behavior,
     "discovery": explore.discovery,
     "forgotten": explore.forgotten,
-    "life": explore.life,
     "over-time": explore.over_time,
     "evolution": explore.evolution,
     "sound-detail": explore.sound_detail,

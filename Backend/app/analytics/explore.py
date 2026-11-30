@@ -634,63 +634,7 @@ def _forgotten_track_record(ctx: Ctx) -> dict[str, Any] | None:
     return row
 
 
-# ------------------------------------------------------------------ 07 Your listening life
-
-
-MILESTONES = [1, 100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000]
-
-
-def life(ctx: Ctx) -> dict[str, Any]:
-    moments = ctx.rows(
-        """
-        WITH dd AS (SELECT d, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams FROM p
-                    GROUP BY d ORDER BY minutes DESC LIMIT 6)
-        SELECT dd.*, x.track, x.artist, x.track_id FROM dd
-        LEFT JOIN (
-            SELECT d, mode(track) AS track, mode(artist) AS artist, mode(track_id) AS track_id FROM p GROUP BY d
-        ) x USING (d) ORDER BY minutes DESC
-        """
-    )
-    for m in moments:
-        with_image("tracks", m)
-    milestones = ctx.rows(
-        """
-        WITH c AS (SELECT *, row_number() OVER (ORDER BY ts) AS n FROM pa WHERE counted)
-        SELECT n, lts AS at, track, artist, track_id FROM c WHERE list_contains(?, n) ORDER BY n
-        """,
-        [MILESTONES],
-    )
-    hours = ctx.rows(
-        """
-        WITH c AS (SELECT lts, track, artist, track_id, sum(mins) OVER (ORDER BY ts) / 60 AS hrs FROM pa)
-        SELECT h AS hours, min(lts) AS at, arg_min(track, lts) AS track, arg_min(artist, lts) AS artist,
-               arg_min(track_id, lts) AS track_id
-        FROM c, (SELECT unnest([10, 100, 250, 500, 1000, 2500, 5000, 10000]) AS h) hs
-        WHERE c.hrs >= hs.h GROUP BY h ORDER BY h
-        """
-    )
-    for m in milestones + hours:
-        with_image("tracks", m)
-    months = ctx.rows(
-        """
-        SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, sum(mins) AS minutes,
-               mode(artist) AS artist, mode(track) AS track
-        FROM p GROUP BY 1 ORDER BY minutes DESC LIMIT 3
-        """
-    )
-    first_ever = ctx.row("SELECT lts AS at, track, artist, track_id FROM pa ORDER BY ts LIMIT 1")
-    if first_ever:
-        with_image("tracks", first_ever)
-    return {
-        "biggest_days": moments,
-        "milestones": milestones,
-        "hour_milestones": hours,
-        "biggest_months": months,
-        "first_ever": first_ever or None,
-    }
-
-
-# ------------------------------------------------------------------ 08 Your music, over time
+# ------------------------------------------------------------------ 07 Your music, over time
 
 
 def over_time(ctx: Ctx) -> dict[str, Any]:
@@ -774,7 +718,7 @@ def over_time(ctx: Ctx) -> dict[str, Any]:
     }
 
 
-# ------------------------------------------------------------------ 09 How your taste changes
+# ------------------------------------------------------------------ 08 How your taste changes
 
 
 def evolution(ctx: Ctx) -> dict[str, Any]:
@@ -836,7 +780,7 @@ def evolution(ctx: Ctx) -> dict[str, Any]:
     }
 
 
-# ------------------------------------------------------------------ 10 The detail in your sound
+# ------------------------------------------------------------------ 09 The detail in your sound
 
 KEYS = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
 
@@ -845,8 +789,16 @@ def sound_detail(ctx: Ctx) -> dict[str, Any]:
     ensure_meta_view(ctx)
     tempo = ctx.rows(
         """
-        SELECT CAST(least(greatest(floor(tempo / 10) * 10, 60), 200) AS INTEGER) AS bpm, sum(mins) AS minutes
-        FROM pm WHERE tempo > 0 GROUP BY 1 ORDER BY 1
+        WITH t AS (
+            SELECT CAST(least(greatest(floor(tempo / 10) * 10, 60), 200) AS INTEGER) AS bpm, tkey,
+                   mode(track) AS name, mode(artist) AS artist, sum(mins) AS minutes
+            FROM pm WHERE tempo > 0 GROUP BY 1, 2
+        ), r AS (
+            SELECT *, row_number() OVER (PARTITION BY bpm ORDER BY minutes DESC, tkey) AS rk FROM t
+        )
+        SELECT bpm, sum(minutes) AS minutes,
+               coalesce(list({'name': name, 'artist': artist} ORDER BY rk) FILTER (WHERE rk <= 2), []) AS top
+        FROM r GROUP BY bpm ORDER BY bpm
         """
     )
     modes = ctx.row(
@@ -896,7 +848,7 @@ def sound_detail(ctx: Ctx) -> dict[str, Any]:
     }
 
 
-# ------------------------------------------------------------------ 11 Your deep cuts
+# ------------------------------------------------------------------ 10 Your deep cuts
 
 
 def deep_cuts(ctx: Ctx) -> dict[str, Any]:
