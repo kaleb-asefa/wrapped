@@ -1,45 +1,56 @@
 /**
- * Canvas renderers for the Wrapped share deck, ported as-is from rewind-v2 (which ported
- * them from v1 charts_share.js).
+ * Canvas renderers for the Wrapped share deck.
  *
- * Nine 1080×1920 portrait story cards plus one 1920×1080 landscape recap per
- * recent year. Exported images always use this fixed dark brand palette,
- * whatever theme the page is in, so a shared card looks the same everywhere.
+ * The deck (cards, recaps, story controls) comes from rewind-v2; the look is the old Wrapped
+ * story's: one soft diagonal gradient per card, the serif "Rewind." logo, small letter-spaced
+ * kickers in white/70, white type for names and white/70–80 for the rest, and "made with
+ * rewind" at the foot. Portrait cards are laid out in the old story's CSS units (432×768,
+ * Tailwind sizes) and scaled 2.5× onto the 1080×1920 canvas.
  */
+import { date, duration, fmt, hue } from "@/lib/format";
+
 import type { Card, DeckData, DeckItem, Recap } from "./types";
 
-export const PALETTE = {
-  green: "#1ed760",
-  white: "#ffffff",
-  gray: "rgba(255,255,255,0.5)",
-  dark: "#0e0e0e",
-  heat: [
-    "#1f1f1f",
-    "rgba(30,215,96,0.22)",
-    "rgba(30,215,96,0.45)",
-    "rgba(30,215,96,0.68)",
-    "#1ed760",
-  ],
-} as const;
-const { green: GREEN, white: WHITE, gray: GRAY, dark: DARK, heat: HEAT } = PALETTE;
-const FONT = "'Plus Jakarta Sans', system-ui, sans-serif";
 export const PORTRAIT = { w: 1080, h: 1920 };
 export const LANDSCAPE = { w: 1920, h: 1080 };
-const P = 84; // portrait padding
-const LP = 72; // landscape padding
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-const fmtInt = (n: number | null | undefined) => Math.round(n ?? 0).toLocaleString("en-US");
+/** Old story frame in CSS px; canvas units are 2.5× these. */
+const CSS = { w: 432, h: 768, scale: 2.5 };
+const PAD = 28; // px-7
+const CONTENT_W = CSS.w - PAD * 2;
+
+const SANS = "'Plus Jakarta Sans', system-ui, sans-serif";
+const SERIF = "'Instrument Serif', Georgia, serif";
+const white = (a = 1) => `rgba(255,255,255,${a})`;
+
+/** The old story's six backgrounds (oklch, "to bottom right"), as sRGB stops with the OKLab
+ *  midpoint, since canvas gradients blend in sRGB. */
+const GRADIENTS = [
+  ["#006e09", "#004826", "#002429"], // green
+  ["#ae1173", "#691a5e", "#2a1049"], // pink
+  ["#a46100", "#7c3a00", "#55120b"], // amber
+  ["#3347b2", "#082f71", "#001836"], // blue
+  ["#007b87", "#004e48", "#00240e"], // teal
+  ["#b30018", "#700622", "#330520"], // red
+] as const;
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const HEAT = [white(0.1), white(0.3), white(0.5), white(0.72), white(0.95)];
+
 const initial = (name: string | null | undefined) =>
   (
     String(name ?? "?")
+      .replace(/^the /i, "")
       .trim()
       .charAt(0) || "?"
   ).toUpperCase();
 const daysInYear = (y: number) => ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365);
 
-/** Drawing helpers bound to one context and card size. */
-function painter(ctx: CanvasRenderingContext2D, CW: number, CH: number) {
+/** Drawing helpers bound to one context; coordinates are in whatever units the caller set. */
+function painter(ctx: CanvasRenderingContext2D) {
+  const font = (weight: number, size: number, family = SANS) => {
+    ctx.font = `${weight} ${size}px ${family}`;
+  };
   const ls = (px: number) => {
     if ("letterSpacing" in ctx) (ctx as { letterSpacing: string }).letterSpacing = `${px}px`;
   };
@@ -48,6 +59,25 @@ function painter(ctx: CanvasRenderingContext2D, CW: number, CH: number) {
     if (ctx.measureText(t).width <= maxW) return t;
     while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
     return `${t}…`;
+  };
+  /** Word-wrap with the current font; at most `max` lines, the last one ellipsized. */
+  const wrap = (text: string, maxW: number, max = 3) => {
+    const lines: string[] = [];
+    let line = "";
+    for (const word of text.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > maxW) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    if (line) lines.push(line);
+    if (lines.length > max) {
+      const kept = lines.slice(0, max);
+      kept[max - 1] = ellipsize(`${kept[max - 1]} ${lines.slice(max).join(" ")}`, maxW);
+      return kept;
+    }
+    return lines;
   };
   const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
     r = Math.min(r, w / 2, h / 2);
@@ -59,45 +89,68 @@ function painter(ctx: CanvasRenderingContext2D, CW: number, CH: number) {
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   };
-  const glow = (x: number, y: number, r: number, alpha: number) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(30,215,96,${alpha})`);
-    g.addColorStop(1, "rgba(30,215,96,0)");
+  /** CSS `linear-gradient(to bottom right, …)` over a w×h box. */
+  const background = (w: number, h: number, bg: number) => {
+    const stops = GRADIENTS[((bg % GRADIENTS.length) + GRADIENTS.length) % GRADIENTS.length]!;
+    const len = Math.hypot(w, h);
+    const half = (w * h) / len;
+    const [dx, dy] = [h / len, w / len];
+    const g = ctx.createLinearGradient(
+      w / 2 - dx * half,
+      h / 2 - dy * half,
+      w / 2 + dx * half,
+      h / 2 + dy * half,
+    );
+    stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, CW, CH);
+    ctx.fillRect(0, 0, w, h);
   };
-  const background = () => {
-    ctx.fillStyle = DARK;
-    ctx.fillRect(0, 0, CW, CH);
-    const r = Math.min(CW, CH);
-    glow(CW * 0.92, CH * 0.06, r * 0.8, 0.22);
-    glow(CW * 0.06, CH * 0.97, r * 0.85, 0.12);
-  };
-  const wordmark = (y: number, x = P) => {
-    ctx.fillStyle = GREEN;
-    ctx.beginPath();
-    ctx.moveTo(x, y - 30);
-    ctx.lineTo(x, y - 2);
-    ctx.lineTo(x + 26, y - 16);
-    ctx.closePath();
-    ctx.fill();
+  /** The app logo (lucide Rewind icon + serif "Rewind."), white, top-left corner at x, y. */
+  const logo = (x: number, y: number, scale = 1) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.save();
+    ctx.translate(0, 4);
+    ctx.scale(20 / 24, 20 / 24);
+    ctx.fillStyle = white();
+    ctx.strokeStyle = white();
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    for (const pts of [
+      [11, 19, 2, 12, 11, 5],
+      [22, 19, 13, 12, 22, 5],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0]!, pts[1]!);
+      ctx.lineTo(pts[2]!, pts[3]!);
+      ctx.lineTo(pts[4]!, pts[5]!);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore(); // also drops the icon's white fill, so set it again for the word
+    ctx.fillStyle = white();
+    font(400, 28, SERIF);
+    ls(-0.7);
     ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Rewind.", 28, 15);
     ls(0);
-    ctx.font = `800 42px ${FONT}`;
-    ctx.fillStyle = WHITE;
-    ctx.fillText("Rewind", x + 42, y);
+    ctx.restore();
   };
+  /** Cover art, or the old Cover's hue gradient with an initial when there is none. */
   const cover = (
     img: HTMLImageElement | null | undefined,
     x: number,
     y: number,
     w: number,
     h: number,
-    radius: number,
-    fallback: string,
+    r: number,
+    name: string,
   ) => {
     ctx.save();
-    roundRect(x, y, w, h, radius);
+    roundRect(x, y, w, h, r);
     ctx.clip();
     if (img) {
       const s = Math.max(w / img.width, h / img.height);
@@ -109,207 +162,328 @@ function painter(ctx: CanvasRenderingContext2D, CW: number, CH: number) {
         img.height * s,
       );
     } else {
+      const hh = hue(name || "?");
       const g = ctx.createLinearGradient(x, y, x + w, y + h);
-      g.addColorStop(0, "#1c3b28");
-      g.addColorStop(1, "#0f2a1a");
+      g.addColorStop(0, `hsl(${hh} 55% 52%)`);
+      g.addColorStop(1, `hsl(${(hh + 70) % 360} 45% 28%)`);
       ctx.fillStyle = g;
       ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = "rgba(30,215,96,0.85)";
-      ctx.font = `800 ${Math.round(h * 0.42)}px ${FONT}`;
+      ctx.fillStyle = white(0.9);
+      font(800, Math.round(h * 0.4));
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(fallback, x + w / 2, y + h / 2);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
+      ctx.fillText(initial(name), x + w / 2, y + h / 2);
     }
     ctx.restore();
   };
-  const fitFont = (text: string, maxW: number, start: number, min: number, weight: string) => {
-    let px = start;
-    ctx.font = `${weight} ${px}px ${FONT}`;
-    while (px > min && ctx.measureText(text).width > maxW) {
-      px -= 4;
-      ctx.font = `${weight} ${px}px ${FONT}`;
-    }
-    return px;
-  };
-  const headline = (text: string, y: number) => {
-    ctx.textAlign = "left";
-    ctx.fillStyle = WHITE;
-    fitFont(text, CW - P * 2, 100, 64, "800");
-    ctx.fillText(text, P, y);
-  };
-  const emptyNote = (y: number) => {
-    ctx.textAlign = "left";
-    ctx.fillStyle = GRAY;
-    ctx.font = `500 40px ${FONT}`;
-    ctx.fillText("No data yet — upload your history.", P, y);
-  };
-  return { ls, ellipsize, roundRect, background, wordmark, cover, fitFont, headline, emptyNote };
+  return { font, ls, ellipsize, wrap, roundRect, background, logo, cover };
 }
 
-const minutesLabel = (it: DeckItem | undefined, long: boolean) =>
-  it?.minutes == null ? "" : `${fmtInt(it.minutes)}${long ? " minutes" : " min"}`;
+type Painter = ReturnType<typeof painter>;
+type Align = "left" | "center";
 
-function cardIntro(ctx: CanvasRenderingContext2D, d: DeckData) {
-  const { w: W, h: H } = PORTRAIT;
-  const p = painter(ctx, W, H);
-  p.background();
-  p.wordmark(P + 46);
-  const pics = (d.artists.length ? d.artists : d.albums).slice(0, 4);
-  const cell = 380;
-  const gap = 28;
-  const gridX = (W - (cell * 2 + gap)) / 2;
-  const gridY = 520;
-  pics.forEach((it, i) =>
-    p.cover(
-      it.img,
-      gridX + (i % 2) * (cell + gap),
-      gridY + Math.floor(i / 2) * (cell + gap),
-      cell,
-      cell,
-      28,
-      initial(it.name),
-    ),
-  );
-  let y = gridY + cell * 2 + gap + 156;
-  ctx.textAlign = "center";
-  ctx.font = `800 130px ${FONT}`;
-  ctx.fillStyle = WHITE;
-  ctx.fillText("Your Rewind", W / 2, y);
-  y += 84;
-  p.ls(6);
-  ctx.font = `700 32px ${FONT}`;
-  ctx.fillStyle = GRAY;
-  ctx.fillText(d.subtitle, W / 2, y);
-  p.ls(0);
-  ctx.textAlign = "left";
+/** One vertical block of a card: its height and how to draw it from a top y. */
+interface Block {
+  h: number;
+  draw: (y: number) => void;
 }
 
-function cardTop(
+/**
+ * A portrait card the way the old story drew a slide: gradient, logo top-left, content
+ * stacked and centred between pt-16 and pb-10, "made with rewind" at the foot.
+ */
+function portrait(
   ctx: CanvasRenderingContext2D,
+  bg: number,
+  content: (p: Painter, align: (a: Align) => number) => Block[],
+) {
+  ctx.save();
+  ctx.scale(CSS.scale, CSS.scale);
+  const p = painter(ctx);
+  p.background(CSS.w, CSS.h, bg);
+  p.logo(PAD, PAD);
+  const align = (a: Align) => {
+    ctx.textAlign = a;
+    ctx.textBaseline = "middle";
+    return a === "center" ? CSS.w / 2 : PAD;
+  };
+  const blocks = content(p, align);
+  const top = 64;
+  const room = CSS.h - top - 40;
+  const total = blocks.reduce((s, b) => s + b.h, 0);
+  let y = top + Math.max(0, (room - total) / 2);
+  for (const b of blocks) {
+    b.draw(y);
+    y += b.h;
+  }
+  align("center");
+  p.font(400, 10);
+  p.ls(1);
+  ctx.fillStyle = white(0.5);
+  ctx.fillText("MADE WITH REWIND", CSS.w / 2, CSS.h - 20 - 7);
+  p.ls(0);
+  ctx.restore();
+}
+
+const gap = (h: number): Block => ({ h, draw: () => {} });
+
+/** A line (or wrapped lines) of text as a block. `lh` is the CSS line height. */
+function text(
+  ctx: CanvasRenderingContext2D,
+  p: Painter,
+  align: (a: Align) => number,
+  t: string,
+  o: {
+    size: number;
+    lh: number;
+    weight: number;
+    alpha?: number;
+    a?: Align;
+    track?: number;
+    lines?: number;
+  },
+): Block {
+  p.font(o.weight, o.size);
+  p.ls(o.track ?? 0);
+  const lines = o.lines === 1 ? [p.ellipsize(t, CONTENT_W)] : p.wrap(t, CONTENT_W, o.lines ?? 3);
+  p.ls(0);
+  return {
+    h: lines.length * o.lh,
+    draw: (y) => {
+      const x = align(o.a ?? "left");
+      p.font(o.weight, o.size);
+      p.ls(o.track ?? 0);
+      ctx.fillStyle = white(o.alpha ?? 1);
+      lines.forEach((l, i) => ctx.fillText(l, x, y + i * o.lh + o.lh / 2));
+      p.ls(0);
+    },
+  };
+}
+
+/** text-xs font-bold tracking-[0.25em] text-white/70 uppercase */
+const kicker = (
+  ctx: CanvasRenderingContext2D,
+  p: Painter,
+  al: (a: Align) => number,
+  t: string,
+  a: Align = "left",
+) =>
+  text(ctx, p, al, t.toUpperCase(), {
+    size: 12,
+    lh: 16,
+    weight: 700,
+    alpha: 0.7,
+    a,
+    track: 3,
+    lines: 1,
+  });
+
+const empty = (
+  ctx: CanvasRenderingContext2D,
+  p: Painter,
+  al: (a: Align) => number,
+  a: Align = "left",
+) => [
+  gap(24),
+  text(ctx, p, al, "No data yet — upload your history.", {
+    size: 16,
+    lh: 24,
+    weight: 400,
+    alpha: 0.75,
+    a,
+  }),
+];
+
+function cardIntro(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
+  const t = d.totals;
+  portrait(ctx, bg, (p, al) => [
+    kicker(ctx, p, al, d.label, "center"),
+    gap(16),
+    text(
+      ctx,
+      p,
+      al,
+      /^\d{4}$/.test(d.label) ? `Your ${d.label} in sound.` : "Your listening, wrapped.",
+      {
+        size: 48,
+        lh: 48,
+        weight: 800,
+        a: "center",
+      },
+    ),
+    gap(16),
+    text(
+      ctx,
+      p,
+      al,
+      t.firstDay && t.lastDay
+        ? `${fmt(t.streams)} streams, from ${date(t.firstDay)} to ${date(t.lastDay)}. Let's unwrap it.`
+        : `${fmt(t.streams)} streams. Let's unwrap it.`,
+      { size: 16, lh: 24, weight: 400, alpha: 0.75, a: "center" },
+    ),
+  ]);
+}
+
+function cardMinutes(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
+  const t = d.totals;
+  portrait(ctx, bg, (p, al) => [
+    kicker(ctx, p, al, "You listened for"),
+    gap(12),
+    text(ctx, p, al, fmt(d.totalMinutes), { size: 72, lh: 72, weight: 800, lines: 1 }),
+    text(ctx, p, al, "minutes", { size: 24, lh: 32, weight: 700 }),
+    gap(24),
+    text(
+      ctx,
+      p,
+      al,
+      `That's ${fmt(d.totalMinutes / 1440, 1)} days. You pressed play on ${fmt(t.activeDays)} different days and met ${fmt(t.artists)} artists.`,
+      { size: 18, lh: 28, weight: 400, alpha: 0.8 },
+    ),
+  ]);
+}
+
+function cardGenre(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
+  const g = d.genres[0];
+  portrait(ctx, bg, (p, al) => [
+    kicker(ctx, p, al, "Your top genre"),
+    ...(g
+      ? [
+          gap(16),
+          text(
+            ctx,
+            p,
+            al,
+            g.name.replace(/\b\w/g, (c) => c.toUpperCase()),
+            {
+              size: 60,
+              lh: 60,
+              weight: 800,
+              lines: 2,
+            },
+          ),
+          gap(24),
+          text(ctx, p, al, `About ${duration(g.minutes)} of it.`, {
+            size: 16,
+            lh: 24,
+            weight: 400,
+            alpha: 0.8,
+          }),
+        ]
+      : empty(ctx, p, al)),
+  ]);
+}
+
+/** Big art, the name, and a line or two under it (old "Your top artist" / "Your song" slides). */
+function cardHero(
+  ctx: CanvasRenderingContext2D,
+  bg: number,
+  title: string,
+  it: DeckItem | undefined,
+  o: { circle?: boolean; nameSize: number; sub?: string; line: string },
+) {
+  portrait(ctx, bg, (p, al) => {
+    if (!it) return [kicker(ctx, p, al, title, "center"), ...empty(ctx, p, al, "center")];
+    const size = 208; // size-52
+    const art: Block = {
+      h: size,
+      draw: (y) => {
+        const x = (CSS.w - size) / 2;
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.35)";
+        ctx.shadowBlur = 40;
+        ctx.shadowOffsetY = 20;
+        p.roundRect(x, y, size, size, o.circle ? size / 2 : 8);
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.fill();
+        ctx.restore();
+        p.cover(it.img, x, y, size, size, o.circle ? size / 2 : 8, it.name);
+        if (o.circle) {
+          // ring-4 ring-white/20
+          ctx.beginPath();
+          ctx.arc(CSS.w / 2, y + size / 2, size / 2 + 2, 0, Math.PI * 2);
+          ctx.strokeStyle = white(0.2);
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
+      },
+    };
+    return [
+      kicker(ctx, p, al, title, "center"),
+      gap(24),
+      art,
+      gap(24),
+      text(ctx, p, al, it.name, {
+        size: o.nameSize,
+        lh: o.nameSize * 1.25,
+        weight: 800,
+        a: "center",
+        lines: 2,
+      }),
+      ...(o.sub
+        ? [
+            text(ctx, p, al, o.sub, {
+              size: 16,
+              lh: 24,
+              weight: 400,
+              alpha: 0.75,
+              a: "center",
+              lines: 1,
+            }),
+          ]
+        : []),
+      gap(o.sub ? 12 : 8),
+      text(ctx, p, al, o.line, {
+        size: 16,
+        lh: 24,
+        weight: 400,
+        alpha: 0.8,
+        a: "center",
+        lines: 1,
+      }),
+    ];
+  });
+}
+
+/** The old story's top-5 list: rank, cover, name and a quieter line under it. */
+function cardList(
+  ctx: CanvasRenderingContext2D,
+  bg: number,
   title: string,
   items: DeckItem[],
-  opts: { circle?: boolean; showArtist?: boolean },
+  o: { circle?: boolean; sub: (it: DeckItem) => string },
 ) {
-  const { w: W, h: H } = PORTRAIT;
-  const p = painter(ctx, W, H);
-  p.background();
-  p.wordmark(P + 46);
-  p.headline(title, P + 216);
-  const hero = items[0];
-  if (!hero) return p.emptyNote(P + 360);
-  const size = 420;
-  const hy = 380;
-  p.cover(
-    hero.img,
-    (W - size) / 2,
-    hy,
-    size,
-    size,
-    opts.circle ? size / 2 : 40,
-    initial(hero.name),
-  );
-  ctx.textAlign = "center";
-  p.fitFont(hero.name, W - P * 2, 88, 46, "800");
-  ctx.fillStyle = WHITE;
-  ctx.fillText(hero.name, W / 2, hy + size + 100);
-  const heroSub = opts.showArtist ? hero.artist : minutesLabel(hero, true);
-  if (heroSub) {
-    ctx.font = `500 40px ${FONT}`;
-    ctx.fillStyle = GREEN;
-    ctx.fillText(p.ellipsize(heroSub, W - P * 2), W / 2, hy + size + 158);
-  }
-  ctx.textAlign = "left";
-  const rows = items.slice(1, 5);
-  if (!rows.length) return;
-  ctx.strokeStyle = "rgba(255,255,255,0.10)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(P, 1024);
-  ctx.lineTo(W - P, 1024);
-  ctx.stroke();
-  const top = 1090;
-  const rowH = (H - 150 - top) / rows.length;
-  const thumb = Math.min(124, rowH - 46);
-  const coverX = P + 84;
-  const nameX = coverX + thumb + 32;
-  const maxW = W - nameX - P;
-  rows.forEach((it, i) => {
-    const cy = top + i * rowH + rowH / 2;
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = GREEN;
-    ctx.font = `800 48px ${FONT}`;
-    ctx.fillText(String(i + 2), P, cy);
-    p.cover(
-      it.img,
-      coverX,
-      cy - thumb / 2,
-      thumb,
-      thumb,
-      opts.circle ? thumb / 2 : 20,
-      initial(it.name),
-    );
-    const sub = opts.showArtist ? it.artist : minutesLabel(it, false);
-    ctx.fillStyle = WHITE;
-    ctx.font = `700 46px ${FONT}`;
-    ctx.fillText(p.ellipsize(it.name, maxW), nameX, sub ? cy - 20 : cy);
-    if (sub) {
-      ctx.fillStyle = GRAY;
-      ctx.font = `500 32px ${FONT}`;
-      ctx.fillText(p.ellipsize(sub, maxW), nameX, cy + 26);
-    }
-    ctx.textBaseline = "alphabetic";
+  portrait(ctx, bg, (p, al) => {
+    const rows = items.slice(0, 5);
+    if (!rows.length) return [kicker(ctx, p, al, title), ...empty(ctx, p, al)];
+    const row = 48;
+    const list: Block = {
+      h: rows.length * row + (rows.length - 1) * 12,
+      draw: (y) => {
+        rows.forEach((it, i) => {
+          const top = y + i * (row + 12);
+          const mid = top + row / 2;
+          al("left");
+          p.font(800, 18);
+          ctx.fillStyle = white(0.6);
+          ctx.fillText(String(i + 1), PAD, mid);
+          const cx = PAD + 20 + 12;
+          p.cover(it.img, cx, top, row, row, o.circle ? row / 2 : 8, it.name);
+          const nx = cx + row + 12;
+          const maxW = CSS.w - PAD - nx;
+          const sub = o.sub(it);
+          p.font(700, 16);
+          ctx.fillStyle = white();
+          ctx.fillText(p.ellipsize(it.name, maxW), nx, sub ? mid - 8 : mid);
+          if (sub) {
+            p.font(400, 12);
+            ctx.fillStyle = white(0.65);
+            ctx.fillText(p.ellipsize(sub, maxW), nx, mid + 12);
+          }
+        });
+      },
+    };
+    return [kicker(ctx, p, al, title), gap(24), list];
   });
-}
-
-function cardGenres(ctx: CanvasRenderingContext2D, d: DeckData) {
-  const { w: W, h: H } = PORTRAIT;
-  const p = painter(ctx, W, H);
-  p.background();
-  p.wordmark(P + 46);
-  p.headline("Top genres", P + 216);
-  const rows = d.genres.slice(0, 5);
-  if (!rows.length) return p.emptyNote(P + 360);
-  const top = 500;
-  const rowH = (H - 180 - top) / rows.length;
-  const barH = Math.min(150, rowH - 34);
-  rows.forEach((it, i) => {
-    const y = top + i * rowH + (rowH - barH) / 2;
-    p.roundRect(P, y, W - P * 2, barH, barH / 2);
-    ctx.fillStyle = `hsl(146,63%,${60 - i * 8}%)`;
-    ctx.fill();
-    ctx.fillStyle = i < 2 ? "#0b1f13" : "rgba(255,255,255,0.92)";
-    ctx.font = `800 52px ${FONT}`;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(String(i + 1), P + 52, y + barH / 2);
-    ctx.fillText(p.ellipsize(it.name, W - P * 2 - 220), P + 160, y + barH / 2);
-    ctx.textBaseline = "alphabetic";
-  });
-}
-
-function cardMinutes(ctx: CanvasRenderingContext2D, d: DeckData) {
-  const { w: W, h: H } = PORTRAIT;
-  const p = painter(ctx, W, H);
-  p.background();
-  p.wordmark(P + 46);
-  ctx.textAlign = "center";
-  p.ls(6);
-  ctx.font = `700 34px ${FONT}`;
-  ctx.fillStyle = GREEN;
-  ctx.fillText("YOU LISTENED FOR", W / 2, H / 2 - 190);
-  p.ls(0);
-  const total = fmtInt(d.totalMinutes);
-  p.fitFont(total, W - P * 2, 250, 110, "800");
-  ctx.fillStyle = WHITE;
-  ctx.fillText(total, W / 2, H / 2 + 40);
-  p.ls(8);
-  ctx.font = `700 34px ${FONT}`;
-  ctx.fillStyle = GRAY;
-  ctx.fillText("MINUTES OF MUSIC", W / 2, H / 2 + 150);
-  p.ls(0);
-  ctx.textAlign = "left";
 }
 
 export function vibeOf(v: DeckData["vibe"]) {
@@ -323,41 +497,20 @@ export function vibeOf(v: DeckData["vibe"]) {
     : { word: "Moody", phrase: "slow, emotional songs" };
 }
 
-function cardVibe(ctx: CanvasRenderingContext2D, d: DeckData) {
-  const { w: W, h: H } = PORTRAIT;
-  const p = painter(ctx, W, H);
+function cardVibe(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
   const vibe = vibeOf(d.vibe);
-  const back = d.tracks[0]?.img ?? d.artists[0]?.img;
-  p.background();
-  if (back) {
-    ctx.save();
-    ctx.globalAlpha = 0.28;
-    const s = Math.max(W / back.width, H / back.height);
-    ctx.drawImage(
-      back,
-      (W - back.width * s) / 2,
-      (H - back.height * s) / 2,
-      back.width * s,
-      back.height * s,
-    );
-    ctx.restore();
-    ctx.fillStyle = "rgba(14,14,14,0.62)";
-    ctx.fillRect(0, 0, W, H);
-  }
-  p.wordmark(P + 46);
-  ctx.textAlign = "center";
-  p.ls(6);
-  ctx.font = `700 30px ${FONT}`;
-  ctx.fillStyle = GREEN;
-  ctx.fillText("YOUR VIBE", W / 2, H / 2 - 120);
-  p.ls(0);
-  ctx.font = `800 150px ${FONT}`;
-  ctx.fillStyle = WHITE;
-  ctx.fillText(vibe.word, W / 2, H / 2 + 20);
-  ctx.font = `500 46px ${FONT}`;
-  ctx.fillStyle = GRAY;
-  ctx.fillText(`You lean toward ${vibe.phrase}.`, W / 2, H / 2 + 110);
-  ctx.textAlign = "left";
+  portrait(ctx, bg, (p, al) => [
+    kicker(ctx, p, al, "Your vibe"),
+    gap(16),
+    text(ctx, p, al, vibe.word, { size: 60, lh: 60, weight: 800, lines: 1 }),
+    gap(24),
+    text(ctx, p, al, `You lean toward ${vibe.phrase}.`, {
+      size: 16,
+      lh: 24,
+      weight: 400,
+      alpha: 0.8,
+    }),
+  ]);
 }
 
 interface Tile {
@@ -367,56 +520,60 @@ interface Tile {
   img?: HTMLImageElement | null;
   withImg?: boolean;
   circle?: boolean;
-  accent?: boolean;
 }
 
-function cardRecap(ctx: CanvasRenderingContext2D, r: Recap) {
+/** rewind-v2's yearly recap layout, in the old story's colours (native 1920×1080 units). */
+function cardRecap(ctx: CanvasRenderingContext2D, r: Recap, bg: number) {
   const { w: W, h: H } = LANDSCAPE;
-  const p = painter(ctx, W, H);
+  const LP = 72;
+  const p = painter(ctx);
   const heat = r.heat;
-  p.background();
-  p.wordmark(LP + 46, LP);
+  p.background(W, H, bg);
+  p.logo(LP, LP - 6, CSS.scale);
   ctx.textAlign = "right";
-  ctx.font = `800 62px ${FONT}`;
-  ctx.fillStyle = GREEN;
+  ctx.textBaseline = "alphabetic";
+  p.font(800, 62);
+  ctx.fillStyle = white();
   ctx.fillText(String(r.year), W - LP, LP + 50);
   ctx.textAlign = "left";
-  const gap = 24;
-  const tw = (W - LP * 2 - gap * 3) / 4;
+  const gapX = 24;
+  const tw = (W - LP * 2 - gapX * 3) / 4;
   const th = 214;
 
   const tile = (x: number, y: number, t: Tile) => {
-    p.roundRect(x, y, tw, th, 24);
-    ctx.fillStyle = "rgba(255,255,255,0.045)";
+    p.roundRect(x, y, tw, th, 30);
+    ctx.fillStyle = white(0.1);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.07)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
     ctx.textAlign = "left";
-    p.ls(3);
-    ctx.font = `700 22px ${FONT}`;
-    ctx.fillStyle = GRAY;
+    p.ls(5);
+    p.font(700, 22);
+    ctx.fillStyle = white(0.6);
     ctx.fillText(p.ellipsize(t.label, tw - 60), x + 30, y + 52);
     p.ls(0);
     let tx = x + 30;
     if (t.withImg) {
       const s = 76;
-      p.cover(t.img, x + 30, y + 84, s, s, t.circle ? s / 2 : 14, initial(t.value));
+      p.cover(t.img, x + 30, y + 84, s, s, t.circle ? s / 2 : 16, t.value);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
       tx += s + 20;
     }
     const maxW = tw - (tx - x) - 30;
-    ctx.fillStyle = WHITE;
-    p.fitFont(t.value, maxW, 46, 28, "800");
+    ctx.fillStyle = white();
+    // Shrink long names before cutting them (v2's fitFont), 42 px down to 28 px.
+    let size = 42;
+    p.font(700, size);
+    while (size > 28 && ctx.measureText(t.value).width > maxW) p.font(700, (size -= 2));
     ctx.fillText(p.ellipsize(t.value, maxW), tx, y + 136);
     if (t.sub) {
-      ctx.fillStyle = t.accent ? GREEN : GRAY;
-      ctx.font = `500 26px ${FONT}`;
+      ctx.fillStyle = white(0.7);
+      p.font(400, 26);
       ctx.fillText(p.ellipsize(t.sub, maxW), tx, y + 176);
     }
   };
   const streams = (it: DeckItem | null) =>
-    it?.streams != null ? `${fmtInt(it.streams)} streams` : "";
-  [
+    it?.streams != null ? `${fmt(it.streams)} streams` : "";
+  const tiles: Tile[] = [
     {
       label: "TOP ARTIST",
       value: r.artist?.name ?? "—",
@@ -443,9 +600,10 @@ function cardRecap(ctx: CanvasRenderingContext2D, r: Recap) {
     {
       label: "TOP GENRE",
       value: r.genre?.name ?? "—",
-      sub: streams(r.genre) || minutesLabel(r.genre ?? undefined, true),
+      sub: streams(r.genre) || (r.genre?.minutes != null ? `${fmt(r.genre.minutes)} minutes` : ""),
     },
-  ].forEach((t, i) => tile(LP + i * (tw + gap), 170, t));
+  ];
+  tiles.forEach((t, i) => tile(LP + i * (tw + gapX), 170, t));
 
   // Activity heatmap
   const gridY = 480;
@@ -455,17 +613,16 @@ function cardRecap(ctx: CanvasRenderingContext2D, r: Recap) {
   const step = (W - LP * 2 - 54) / Math.ceil(total / 7);
   const cell = step - 5;
   const level = new Map(heat.days.map((d) => [d.date, d.level]));
-  ctx.textAlign = "left";
   p.ls(2);
-  ctx.font = `600 22px ${FONT}`;
-  ctx.fillStyle = GRAY;
+  p.font(600, 22);
+  ctx.fillStyle = white(0.6);
   for (let m = 0; m < 12; m++) {
     const day = offset + Math.round((Date.UTC(r.year, m, 1) - Date.UTC(r.year, 0, 1)) / 86400000);
     ctx.fillText(MONTHS[m]!, gx + Math.floor(day / 7) * step, gridY - 16);
   }
   p.ls(0);
   ctx.textAlign = "right";
-  ctx.font = `500 20px ${FONT}`;
+  p.font(400, 20);
   ["", "Mon", "", "Wed", "", "Fri", ""].forEach(
     (lab, row) => lab && ctx.fillText(lab, gx - 16, gridY + row * step + cell * 0.8),
   );
@@ -473,14 +630,13 @@ function cardRecap(ctx: CanvasRenderingContext2D, r: Recap) {
   for (let i = offset; i < total; i++) {
     const day = new Date(Date.UTC(r.year, 0, 1 + i - offset)).toISOString().slice(0, 10);
     p.roundRect(gx + Math.floor(i / 7) * step, gridY + (i % 7) * step, cell, cell, 4);
-    ctx.fillStyle = HEAT[level.get(day) ?? 0] ?? HEAT[0];
+    ctx.fillStyle = HEAT[level.get(day) ?? 0] ?? HEAT[0]!;
     ctx.fill();
   }
-  // Legend
   const ly = gridY + 7 * step + 34;
-  ctx.font = `500 20px ${FONT}`;
+  p.font(400, 20);
   let lx = W - LP - 212;
-  ctx.fillStyle = GRAY;
+  ctx.fillStyle = white(0.6);
   ctx.fillText("Less", lx, ly);
   lx += 46;
   HEAT.forEach((c) => {
@@ -489,143 +645,110 @@ function cardRecap(ctx: CanvasRenderingContext2D, r: Recap) {
     ctx.fill();
     lx += 22;
   });
-  ctx.fillStyle = GRAY;
+  ctx.fillStyle = white(0.6);
   ctx.fillText("More", lx + 8, ly);
 
   const loyal = r.loyal;
-  [
+  const bottom: Tile[] = [
     {
       label: "MINUTES",
-      value: fmtInt(heat.total_minutes),
-      sub: `${fmtInt(heat.total_minutes / 60)} hours`,
-      accent: true,
+      value: fmt(heat.total_minutes),
+      sub: `${fmt(heat.total_minutes / 60)} hours`,
     },
-    { label: "STREAMS", value: fmtInt(heat.total_streams), sub: "songs played" },
-    { label: "ACTIVE DAYS", value: fmtInt(heat.active_days), sub: `of ${daysInYear(r.year)}` },
+    { label: "STREAMS", value: fmt(heat.total_streams), sub: "songs played" },
+    { label: "ACTIVE DAYS", value: fmt(heat.active_days), sub: `of ${daysInYear(r.year)}` },
     {
-      label:
-        loyal?.plays != null ? `NEVER SKIPPED · ${fmtInt(loyal.plays)} plays` : "NEVER SKIPPED",
+      label: loyal?.plays != null ? `NEVER SKIPPED · ${fmt(loyal.plays)} plays` : "NEVER SKIPPED",
       value: loyal?.name ?? "—",
       sub: loyal?.artist ?? "",
       img: loyal?.img,
       withImg: true,
     },
-  ].forEach((t, i) => tile(LP + i * (tw + gap), 768, t));
+  ];
+  bottom.forEach((t, i) => tile(LP + i * (tw + gapX), 768, t));
+
+  ctx.textAlign = "center";
+  p.ls(2.5);
+  p.font(400, 25);
+  ctx.fillStyle = white(0.5);
+  ctx.fillText("MADE WITH REWIND", W / 2, H - 40);
+  p.ls(0);
+  ctx.textAlign = "left";
 }
 
-export function cardNoData(ctx: CanvasRenderingContext2D) {
-  const { w: W, h: H } = PORTRAIT;
-  const p = painter(ctx, W, H);
-  p.background();
-  p.wordmark(200);
-  ctx.textAlign = "center";
-  ctx.fillStyle = WHITE;
-  ctx.font = `800 68px ${FONT}`;
-  ctx.fillText("Nothing to share yet", W / 2, H / 2 - 20);
-  ctx.fillStyle = GRAY;
-  ctx.font = `500 42px ${FONT}`;
-  ctx.fillText("Upload your Spotify history first.", W / 2, H / 2 + 54);
-  ctx.textAlign = "left";
+function cardNoData(ctx: CanvasRenderingContext2D) {
+  portrait(ctx, 0, (p, al) => [
+    text(ctx, p, al, "Nothing to share yet", { size: 30, lh: 36, weight: 800, a: "center" }),
+    gap(8),
+    text(ctx, p, al, "Upload your Spotify history first.", {
+      size: 16,
+      lh: 24,
+      weight: 400,
+      alpha: 0.75,
+      a: "center",
+    }),
+  ]);
 }
 
 export function cardLoading(ctx: CanvasRenderingContext2D) {
-  const { w: W, h: H } = PORTRAIT;
-  painter(ctx, W, H).background();
-  ctx.textAlign = "center";
-  ctx.fillStyle = WHITE;
-  ctx.font = `700 52px ${FONT}`;
-  ctx.fillText("Building your cards…", W / 2, H / 2);
-  ctx.textAlign = "left";
+  portrait(ctx, 0, (p, al) => [
+    text(ctx, p, al, "Building your cards…", {
+      size: 20,
+      lh: 28,
+      weight: 600,
+      alpha: 0.8,
+      a: "center",
+    }),
+  ]);
 }
 
-/** One entity on its own card: big art, the name, and its numbers (after the old Wrapped
- *  story's "Your top artist" / "Your song" slides, drawn in the v2 deck's style). */
-function cardHero(
-  ctx: CanvasRenderingContext2D,
-  kicker: string,
-  it: DeckItem | undefined,
-  opts: { circle?: boolean; sub: string; line: string },
-) {
-  const { w: W, h: H } = PORTRAIT;
-  const p = painter(ctx, W, H);
-  p.background();
-  p.wordmark(P + 46);
-  ctx.textAlign = "center";
-  p.ls(6);
-  ctx.font = `700 34px ${FONT}`;
-  ctx.fillStyle = GREEN;
-  ctx.fillText(kicker, W / 2, 500);
-  p.ls(0);
-  if (!it) {
-    ctx.textAlign = "left";
-    return p.emptyNote(640);
-  }
-  const size = 720;
-  const y = 580;
-  p.cover(it.img, (W - size) / 2, y, size, size, opts.circle ? size / 2 : 48, initial(it.name));
-  ctx.textAlign = "center";
-  p.fitFont(it.name, W - P * 2, 120, 60, "800");
-  ctx.fillStyle = WHITE;
-  ctx.fillText(it.name, W / 2, y + size + 160);
-  let ty = y + size + 240;
-  if (opts.sub) {
-    ctx.font = `600 48px ${FONT}`;
-    ctx.fillStyle = GREEN;
-    ctx.fillText(p.ellipsize(opts.sub, W - P * 2), W / 2, ty);
-    ty += 76;
-  }
-  if (opts.line) {
-    ctx.font = `500 40px ${FONT}`;
-    ctx.fillStyle = GRAY;
-    ctx.fillText(p.ellipsize(opts.line, W - P * 2), W / 2, ty);
-  }
-  ctx.textAlign = "left";
-}
-
-const playsLabel = (it: DeckItem | undefined) =>
-  it?.streams == null ? "" : `${fmtInt(it.streams)} plays`;
-
-function cardTopArtist(ctx: CanvasRenderingContext2D, d: DeckData) {
-  const it = d.artists[0];
-  cardHero(ctx, "YOUR TOP ARTIST", it, {
-    circle: true,
-    sub: minutesLabel(it, true),
-    line: playsLabel(it),
-  });
-}
-
-function cardTopSong(ctx: CanvasRenderingContext2D, d: DeckData) {
-  const it = d.tracks[0];
-  const played = it?.streams == null ? "" : `Played ${fmtInt(it.streams)} times`;
-  const mins = minutesLabel(it, true);
-  cardHero(ctx, "YOUR TOP SONG", it, {
-    sub: it?.artist ?? "",
-    line: [played, mins].filter(Boolean).join(" · "),
-  });
-}
-
-/** The deck for a dataset: 9 portrait cards + one landscape recap per year. */
+/** The deck in the old story's order, each card on the gradient the old story gave it: nine
+ *  portrait cards, then one landscape recap per year. */
 export function buildDeck(d: DeckData | null): Card[] {
-  const portrait = (title: string, render: Card["render"]): Card => ({
-    title,
-    ...PORTRAIT,
-    render,
-  });
-  if (!d) return [portrait("Rewind", cardNoData)];
+  const card = (title: string, render: Card["render"]): Card => ({ title, ...PORTRAIT, render });
+  if (!d) return [card("Rewind", cardNoData)];
+  const artistLine = (it: DeckItem) =>
+    [
+      it.minutes != null ? duration(it.minutes) : "",
+      it.streams != null ? `${fmt(it.streams)} plays` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return [
-    portrait("Intro", (c) => cardIntro(c, d)),
-    portrait("Top artist", (c) => cardTopArtist(c, d)),
-    portrait("Top artists", (c) => cardTop(c, "Top artists", d.artists, { circle: true })),
-    portrait("Top song", (c) => cardTopSong(c, d)),
-    portrait("Top songs", (c) => cardTop(c, "Top songs", d.tracks, { showArtist: true })),
-    portrait("Top albums", (c) => cardTop(c, "Top albums", d.albums, { showArtist: true })),
-    portrait("Top genres", (c) => cardGenres(c, d)),
-    portrait("Minutes", (c) => cardMinutes(c, d)),
-    portrait("Your vibe", (c) => cardVibe(c, d)),
-    ...d.recaps.map((r) => ({
+    card("Intro", (c) => cardIntro(c, d, 0)),
+    card("Minutes", (c) => cardMinutes(c, d, 1)),
+    card("Top genre", (c) => cardGenre(c, d, 2)),
+    card("Top artist", (c) =>
+      cardHero(c, 3, "Your top artist", d.artists[0], {
+        circle: true,
+        nameSize: 36,
+        line: d.artists[0] ? artistLine(d.artists[0]) : "",
+      }),
+    ),
+    card("Top artists", (c) =>
+      cardList(c, 4, "Your top artists", d.artists, {
+        circle: true,
+        sub: (it) => duration(it.minutes),
+      }),
+    ),
+    card("Top song", (c) =>
+      cardHero(c, 5, "Your song of the period", d.tracks[0], {
+        nameSize: 30,
+        sub: d.tracks[0]?.artist ?? "",
+        line: d.tracks[0]?.streams != null ? `Played ${fmt(d.tracks[0].streams)} times.` : "",
+      }),
+    ),
+    card("Top songs", (c) =>
+      cardList(c, 0, "Your top songs", d.tracks, { sub: (it) => it.artist ?? "" }),
+    ),
+    card("Top albums", (c) =>
+      cardList(c, 1, "Your top albums", d.albums, { sub: (it) => it.artist ?? "" }),
+    ),
+    card("Your vibe", (c) => cardVibe(c, d, 2)),
+    ...d.recaps.map((r, i) => ({
       title: String(r.year),
       ...LANDSCAPE,
-      render: (c: CanvasRenderingContext2D) => cardRecap(c, r),
+      render: (c: CanvasRenderingContext2D) => cardRecap(c, r, 3 + i),
     })),
   ];
 }

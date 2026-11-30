@@ -6,7 +6,8 @@ import { ShareDeck } from "@/components/share-deck";
 import type { DeckData } from "@/lib/deck/types";
 
 const data: DeckData = {
-  subtitle: "ALL-TIME LISTENING",
+  label: "All time",
+  totals: { streams: 10, activeDays: 2, artists: 1, firstDay: null, lastDay: null },
   artists: [{ name: "SZA" }],
   tracks: [{ name: "Snooze", artist: "SZA" }],
   albums: [],

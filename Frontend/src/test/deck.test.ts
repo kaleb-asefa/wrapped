@@ -17,7 +17,8 @@ function fakeCtx() {
   const ctx = new Proxy(state, {
     get(t, k) {
       if (k in t) return t[k];
-      if (k === "measureText") return (s: string) => ({ width: s.length * 20 });
+      // Roughly a 16 px font: cards lay out in the old story's 432 px-wide units.
+      if (k === "measureText") return (s: string) => ({ width: s.length * 8 });
       if (k === "fillText") return (s: string) => texts.push(s);
       if (k === "createLinearGradient" || k === "createRadialGradient")
         return () => ({ addColorStop() {} });
@@ -39,7 +40,14 @@ const item = (name: string, extra: object = {}) => ({
 });
 
 const deckData = (): DeckData => ({
-  subtitle: "ALL-TIME LISTENING",
+  label: "All time",
+  totals: {
+    streams: 19277,
+    activeDays: 512,
+    artists: 1400,
+    firstDay: "2022-12-27",
+    lastDay: "2026-09-04",
+  },
   artists: [item("SZA"), item("Drake")],
   tracks: [item("Snooze"), item("Good Days")],
   albums: [item("SOS")],
@@ -100,17 +108,17 @@ describe("vibeOf", () => {
 });
 
 describe("buildDeck", () => {
-  it("has nine portrait cards and a landscape recap per year", () => {
+  it("has nine portrait cards in the old story's order and a landscape recap per year", () => {
     const deck = buildDeck(deckData());
     expect(deck.map((c) => c.title)).toEqual([
       "Intro",
+      "Minutes",
+      "Top genre",
       "Top artist",
       "Top artists",
       "Top song",
       "Top songs",
       "Top albums",
-      "Top genres",
-      "Minutes",
       "Your vibe",
       "2025",
     ]);
@@ -118,27 +126,56 @@ describe("buildDeck", () => {
     expect([deck[9]?.w, deck[9]?.h]).toEqual([LANDSCAPE.w, LANDSCAPE.h]);
   });
 
-  it("gives the top artist and top song a card of their own", () => {
+  it("writes the top artist and top song cards like the old story", () => {
     const d = deckData();
-    d.artists[0] = { name: "SZA", minutes: 5980, streams: 1786 };
-    d.tracks[0] = { name: "Snooze", artist: "SZA", minutes: 900, streams: 240 };
-    const [, artist, , song] = buildDeck(d);
+    d.artists[0] = { name: "Drake", minutes: 3060, streams: 788 };
+    d.tracks[0] = { name: "Hours In Silence", artist: "Drake", minutes: 120, streams: 33 };
+    const deck = buildDeck(d);
     const a = fakeCtx();
-    artist?.render(a.ctx);
+    deck[3]?.render(a.ctx);
     expect(a.texts).toEqual(
-      expect.arrayContaining(["YOUR TOP ARTIST", "SZA", "5,980 minutes", "1,786 plays"]),
+      expect.arrayContaining(["YOUR TOP ARTIST", "Drake", "51 h · 788 plays"]),
     );
     const s = fakeCtx();
-    song?.render(s.ctx);
+    deck[5]?.render(s.ctx);
     expect(s.texts).toEqual(
-      expect.arrayContaining(["YOUR TOP SONG", "Snooze", "SZA", "Played 240 times · 900 minutes"]),
+      expect.arrayContaining([
+        "YOUR SONG OF THE PERIOD",
+        "Hours In Silence",
+        "Drake",
+        "Played 33 times.",
+      ]),
     );
+  });
+
+  it("brings back the old intro and minutes wording", () => {
+    const deck = buildDeck(deckData());
+    const intro = fakeCtx();
+    deck[0]?.render(intro.ctx);
+    expect(intro.texts).toEqual(expect.arrayContaining(["ALL TIME", "MADE WITH REWIND"]));
+    // Headline and paragraph wrap over several lines.
+    expect(intro.texts.join(" ")).toContain("Your listening, wrapped.");
+    expect(intro.texts.join(" ")).toContain(
+      "19,277 streams, from Dec 27, 2022 to Sep 4, 2026. Let's unwrap it.",
+    );
+    const year = fakeCtx();
+    buildDeck({ ...deckData(), label: "2025" })[0]?.render(year.ctx);
+    expect(year.texts.join(" ")).toContain("Your 2025 in sound.");
+    const mins = fakeCtx();
+    deck[1]?.render(mins.ctx);
+    expect(mins.texts).toEqual(expect.arrayContaining(["YOU LISTENED FOR", "63,152", "minutes"]));
   });
 
   it("draws every card from this app's data without covers loaded", () => {
     const { ctx, texts } = fakeCtx();
     for (const card of buildDeck(deckData())) card.render(ctx);
-    for (const s of ["Your Rewind", "ALL-TIME LISTENING", "Top artists", "63,152", "Intense"])
+    for (const s of [
+      "YOUR TOP ARTISTS",
+      "YOUR TOP SONGS",
+      "YOUR TOP ALBUMS",
+      "YOUR TOP GENRE",
+      "Intense",
+    ])
       expect(texts).toContain(s);
     // The recap's genre tile falls back to minutes, since top genres carry no stream count.
     expect(texts).toContain("3,000 minutes");
@@ -150,7 +187,7 @@ describe("buildDeck", () => {
     const deck = buildDeck(null);
     expect(deck).toHaveLength(1);
     deck[0]?.render(ctx);
-    expect(texts).toContain("Nothing to share yet");
+    expect(texts.join(" ")).toContain("Nothing to share yet");
   });
 });
 
@@ -164,7 +201,14 @@ describe("loadDeckData", () => {
     "/api/top/genres": { items: [{ name: "r&b", minutes: 3000, streams: 700 }] },
     "/api/explore/sound": { averages: { energy: 0.4, valence: 0.6 } },
     "/api/overview": {
-      totals: { minutes: 63152, streams: 19277, active_days: 300 },
+      totals: {
+        minutes: 63152,
+        streams: 19277,
+        active_days: 300,
+        artists: 1400,
+        first_day: "2022-12-27",
+        last_day: "2026-09-04",
+      },
       daily: [{ date: "2025-03-01", minutes: 60, streams: 20 }],
       top: { artist: { name: "SZA", streams: 900 }, genre: { name: "r&b", minutes: 3000 } },
     },
@@ -181,7 +225,14 @@ describe("loadDeckData", () => {
   it("maps the API into deck data, with a recap per year", async () => {
     respond();
     const d = await loadDeckData(new QueryClient(), "all", "All time", [2025]);
-    expect(d?.subtitle).toBe("ALL-TIME LISTENING");
+    expect(d?.label).toBe("All time");
+    expect(d?.totals).toEqual({
+      streams: 19277,
+      activeDays: 300,
+      artists: 1400,
+      firstDay: "2022-12-27",
+      lastDay: "2026-09-04",
+    });
     expect(d?.artists[0]).toMatchObject({
       name: "SZA",
       minutes: 6000,
@@ -199,10 +250,10 @@ describe("loadDeckData", () => {
     expect(api).toHaveBeenCalledWith("/api/top/artists", { params: { period: "all", limit: 5 } });
   });
 
-  it("names the period on the intro card", async () => {
+  it("carries the period label and no recaps for a range", async () => {
     respond();
     const d = await loadDeckData(new QueryClient(), "last90", "Last 90 days", [2025]);
-    expect(d?.subtitle).toBe("LAST 90 DAYS LISTENING");
+    expect(d?.label).toBe("Last 90 days");
     expect(d?.recaps).toEqual([]);
   });
 

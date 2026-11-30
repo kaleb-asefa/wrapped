@@ -111,8 +111,16 @@ export async function loadDeckData(
     Promise.all(recapYears(period, years).map((y) => loadRecap(qc, y))),
   ]);
   const avg = sound?.averages;
+  const t = ov?.totals ?? {};
   return {
-    subtitle: `${period === "all" ? "ALL-TIME" : label.toUpperCase()} LISTENING`,
+    label,
+    totals: {
+      streams: t.streams ?? 0,
+      activeDays: t.active_days ?? 0,
+      artists: t.artists ?? 0,
+      firstDay: t.first_day ?? null,
+      lastDay: t.last_day ?? null,
+    },
     artists: artists ?? [],
     tracks: tracks ?? [],
     albums: albums ?? [],

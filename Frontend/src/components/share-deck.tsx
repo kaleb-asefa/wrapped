@@ -29,9 +29,10 @@ const EXPORT_SCALE = 2;
 async function loadFonts() {
   if (typeof document === "undefined" || !document.fonts) return;
   await Promise.all(
-    ["500", "600", "700", "800"].map((w) =>
-      document.fonts.load(`${w} 40px 'Plus Jakarta Sans'`).catch(() => undefined),
-    ),
+    [
+      ...["400", "600", "700", "800"].map((w) => `${w} 40px 'Plus Jakarta Sans'`),
+      "400 40px 'Instrument Serif'", // the "Rewind." logo
+    ].map((f) => document.fonts.load(f).catch(() => undefined)),
   );
 }
 
