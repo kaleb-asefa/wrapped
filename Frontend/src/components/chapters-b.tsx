@@ -229,7 +229,7 @@ export function DiscoveryChapter() {
                       sub="per month"
                     />
                     <MiniStat
-                      label="One-off plays"
+                      label="Played once"
                       value={fmt(d.one_offs.count)}
                       sub={`${pct(d.one_offs.count / (d.one_offs.total || 1))} of tracks`}
                     />
@@ -272,13 +272,13 @@ export function DiscoveryChapter() {
               right={(r) => `${Math.round(r.gap_days / 30)} mo gap`}
             />
             <ArtistList
-              title="Gaining momentum"
-              sub="Biggest growth over the last 90 days"
+              title="Trending up"
+              sub="Last 90 days vs the 90 before"
               rows={d.gaining_momentum}
               right={(r) => `×${fmt(r.growth, 1)}`}
             />
             <ArtistList
-              title="Ride or die"
+              title="Always on rotation"
               sub="Artists you played in the most different months"
               rows={d.ride_or_die}
               right={(r) => `${r.months}/${d.total_months} mo`}
