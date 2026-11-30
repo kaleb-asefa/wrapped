@@ -1,9 +1,10 @@
-import { toPng } from "html-to-image";
-import { Download, Loader2, Share2 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { getFontEmbedCSS } from "html-to-image";
+import { Download, Images, Loader2, Share2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
-import { Cover } from "@/components/kit";
+import { Cover, Still } from "@/components/kit";
 import { Logo } from "@/components/theme-toggle";
 import {
   Dialog,
@@ -14,23 +15,111 @@ import {
 } from "@/components/ui/dialog";
 import type { AnyRow } from "@/lib/api";
 import { duration, fmt } from "@/lib/format";
+import { deliver, exportNode, imagesSettled, nodeToFile, slug } from "@/lib/share-files";
+import { cn } from "@/lib/utils";
 
-const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+/** 432×768 CSS px at 2.5× is 1080×1920, the size stories are posted at. */
+const SLIDE_W = 432;
+const SLIDE_H = 768;
+const SLIDE_SCALE = 2.5;
 
-export async function exportNode(node: HTMLElement, filename: string, share = false) {
-  const dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true, imagePlaceholder: PIXEL });
-  if (share && typeof navigator !== "undefined" && navigator.canShare) {
-    const blob = await (await fetch(dataUrl)).blob();
-    const file = new File([blob], filename, { type: "image/png" });
-    if (navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: "My Rewind" });
-      return;
-    }
-  }
-  const a = document.createElement("a");
-  a.href = dataUrl;
-  a.download = filename;
-  a.click();
+/** One button that renders every story slide as its own 9:16 image and shares or saves them
+ *  all. The slides render offscreen, still (no animations), only while exporting. */
+export function ShareSlides({
+  slides,
+  backgrounds,
+  label,
+}: {
+  slides: ReactNode[];
+  backgrounds: readonly string[];
+  label: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(0);
+  const host = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = host.current;
+    if (!busy || !root) return;
+    let live = true;
+    (async () => {
+      try {
+        await imagesSettled(root);
+        const frames = Array.from(root.children) as HTMLElement[];
+        const fontEmbedCSS = frames[0] ? await getFontEmbedCSS(frames[0]) : undefined;
+        const files: File[] = [];
+        for (const [j, frame] of frames.entries()) {
+          if (!live) return;
+          const n = String(j + 1).padStart(2, "0");
+          files.push(
+            await nodeToFile(frame, `rewind-${slug(label)}-${n}.png`, {
+              pixelRatio: SLIDE_SCALE,
+              fontEmbedCSS,
+            }),
+          );
+          setDone(j + 1);
+        }
+        if (live) await deliver(files, true);
+      } catch (e) {
+        if (live && (e as Error).name !== "AbortError") toast.error("Couldn't create the images.");
+      } finally {
+        if (live) setBusy(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [busy, label]);
+
+  return (
+    <>
+      <button
+        onClick={() => {
+          setDone(0);
+          setBusy(true);
+        }}
+        disabled={busy}
+        className="flex items-center gap-2 rounded-full bg-secondary px-5 py-2.5 text-sm font-bold"
+      >
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <Images className="size-4" />}
+        {busy ? `Rendering ${done} / ${slides.length}` : `Share all ${slides.length} slides`}
+      </button>
+      {busy &&
+        createPortal(
+          <div
+            ref={host}
+            aria-hidden
+            // Off the page but laid out, so it can be captured; transitions off so Cover's
+            // fade-in is already finished when the frame is read.
+            className="pointer-events-none fixed top-0 left-[-10000px] [&_*]:!transition-none"
+          >
+            <Still>
+              {slides.map((slide, j) => (
+                <div
+                  key={j}
+                  style={{ width: SLIDE_W, height: SLIDE_H }}
+                  className={cn(
+                    "relative overflow-hidden bg-gradient-to-br text-white",
+                    backgrounds[j % backgrounds.length],
+                  )}
+                >
+                  <div className="absolute top-7 left-7 [&_*]:!text-white">
+                    <Logo />
+                  </div>
+                  <div className="absolute inset-0 flex flex-col justify-center px-7 pt-16 pb-12">
+                    {slide}
+                  </div>
+                  <div className="absolute inset-x-0 bottom-5 text-center text-[10px] tracking-widest text-white/50 uppercase">
+                    made with rewind
+                  </div>
+                </div>
+              ))}
+            </Still>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
 }
 
 export function ShareActions({

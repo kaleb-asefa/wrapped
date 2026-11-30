@@ -120,7 +120,9 @@ the card grid like Explore (when you play it, how it rose, related tracks).
 ### Wrapped story (`/wrapped`)
 
 One fact per slide, full-bleed real photography (see the landing page), no charts denser
-than a single number or a top-5 list.
+than a single number or a top-5 list. One button under the story exports every slide as a
+1080×1920 PNG (no progress bar or controls, animations at their final frame) and opens the
+share sheet with all of them, or downloads them where sharing files isn't supported.
 
 ### Compare (`/compare`)
 

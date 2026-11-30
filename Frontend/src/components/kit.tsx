@@ -9,7 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { imgSrc, type AnyRow, type Entity } from "@/lib/api";
@@ -338,6 +338,20 @@ export function MinutesBadge({ minutes, streams }: { minutes?: number; streams?:
 
 /* ------------------------------------------------------------------ meters */
 
+/* ------------------------------------------------------------------ still frames */
+
+const StillCtx = createContext(false);
+
+/** Inside `<Still>`, animated pieces render their final frame. Image export needs this: the
+ *  offscreen copy it captures never plays an animation or scrolls into view. */
+export function Still({ children }: { children: ReactNode }) {
+  return <StillCtx.Provider value>{children}</StillCtx.Provider>;
+}
+
+export function useStill(): boolean {
+  return useContext(StillCtx);
+}
+
 export function Spectrum({
   left,
   right,
@@ -349,6 +363,10 @@ export function Spectrum({
   value: number | null | undefined;
   label?: string;
 }) {
+  const still = useStill();
+  const at = value == null ? "" : `${Math.max(2, Math.min(98, value))}%`;
+  const dot =
+    "absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-background bg-primary shadow-glow";
   return (
     <div>
       <div className="mb-2 flex justify-between text-xs font-semibold text-muted-foreground">
@@ -357,15 +375,18 @@ export function Spectrum({
         <span>{right}</span>
       </div>
       <div className="relative h-2.5 rounded-full bg-muted">
-        {value != null && (
-          <motion.div
-            initial={{ left: "50%", opacity: 0 }}
-            whileInView={{ left: `${Math.max(2, Math.min(98, value))}%`, opacity: 1 }}
-            viewport={{ once: true }}
-            transition={{ type: "spring", stiffness: 60, damping: 14 }}
-            className="absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-background bg-primary shadow-glow"
-          />
-        )}
+        {value != null &&
+          (still ? (
+            <div className={dot} style={{ left: at }} />
+          ) : (
+            <motion.div
+              initial={{ left: "50%", opacity: 0 }}
+              whileInView={{ left: at, opacity: 1 }}
+              viewport={{ once: true }}
+              transition={{ type: "spring", stiffness: 60, damping: 14 }}
+              className={dot}
+            />
+          ))}
       </div>
     </div>
   );

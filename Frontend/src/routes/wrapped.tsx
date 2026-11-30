@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AppShell } from "@/components/app-shell";
-import { Cover, ErrorBlock, Loading, Spectrum } from "@/components/kit";
-import { ShareActions } from "@/components/share";
+import { Cover, ErrorBlock, Loading, Spectrum, useStill } from "@/components/kit";
+import { ShareActions, ShareSlides } from "@/components/share";
 import { Logo } from "@/components/theme-toggle";
 import { useApi, type AnyRow } from "@/lib/api";
 import { date, duration, fmt, hourLabel } from "@/lib/format";
@@ -166,6 +166,9 @@ function Story({ d, label }: { d: AnyRow; label: string }) {
       <p className="mt-2 text-xs text-muted-foreground">
         Tap or use ← → · space to pause · change the period in the header
       </p>
+      <div className="mt-4">
+        <ShareSlides slides={slides} backgrounds={BG} label={label} />
+      </div>
     </div>
   );
 }
@@ -179,6 +182,8 @@ function Rise({
   delay?: number;
   className?: string;
 }) {
+  const still = useStill();
+  if (still) return <div className={className}>{children}</div>;
   return (
     <motion.div
       initial={{ opacity: 0, y: 24 }}
@@ -387,6 +392,7 @@ function buildSlides(d: AnyRow, label: string): ReactNode[] {
 
 function SummarySlide({ d, label }: { d: AnyRow; label: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const still = useStill();
   return (
     <div className="flex h-full flex-col justify-center gap-4">
       <div ref={ref} className="rounded-3xl bg-black/35 p-5 backdrop-blur">
@@ -445,7 +451,7 @@ function SummarySlide({ d, label }: { d: AnyRow; label: string }) {
           </div>
         </div>
       </div>
-      <ShareActions target={ref} filename="my-rewind.png" />
+      {!still && <ShareActions target={ref} filename="my-rewind.png" />}
     </div>
   );
 }
