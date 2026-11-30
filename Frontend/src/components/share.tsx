@@ -1,10 +1,8 @@
-import { getFontEmbedCSS } from "html-to-image";
-import { Download, Images, Loader2, Share2 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Download, Loader2, Share2 } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { Cover, Still } from "@/components/kit";
+import { Cover } from "@/components/kit";
 import { Logo } from "@/components/theme-toggle";
 import {
   Dialog,
@@ -15,119 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import type { AnyRow } from "@/lib/api";
 import { duration, fmt } from "@/lib/format";
-import {
-  canShareImages,
-  deliver,
-  exportNode,
-  imagesSettled,
-  nodeToFile,
-  SLIDE,
-  slug,
-} from "@/lib/share-files";
-import { cn } from "@/lib/utils";
-
-/** One button that renders every story slide as its own 4:5 image (see `SLIDE`) and shares or
- *  saves them all. The slides render offscreen, still (no animations), only while exporting. */
-export function ShareSlides({
-  slides,
-  backgrounds,
-  label,
-}: {
-  slides: ReactNode[];
-  backgrounds: readonly string[];
-  label: string;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(0);
-  const [share] = useState(canShareImages);
-  const host = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const root = host.current;
-    if (!busy || !root) return;
-    let live = true;
-    (async () => {
-      try {
-        await imagesSettled(root);
-        const frames = Array.from(root.children) as HTMLElement[];
-        const fontEmbedCSS = frames[0] ? await getFontEmbedCSS(frames[0]) : undefined;
-        const files: File[] = [];
-        for (const [j, frame] of frames.entries()) {
-          if (!live) return;
-          const n = String(j + 1).padStart(2, "0");
-          files.push(
-            await nodeToFile(frame, `rewind-${slug(label)}-${n}.png`, {
-              pixelRatio: SLIDE.scale,
-              fontEmbedCSS,
-            }),
-          );
-          setDone(j + 1);
-        }
-        if (live) await deliver(files, share, `rewind-${slug(label)}.zip`);
-      } catch (e) {
-        if (live && (e as Error).name !== "AbortError") toast.error("Couldn't create the images.");
-      } finally {
-        if (live) setBusy(false);
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [busy, label, share]);
-
-  return (
-    <>
-      <button
-        onClick={() => {
-          setDone(0);
-          setBusy(true);
-        }}
-        disabled={busy}
-        className="flex items-center gap-2 rounded-full bg-secondary px-5 py-2.5 text-sm font-bold"
-      >
-        {busy ? <Loader2 className="size-4 animate-spin" /> : <Images className="size-4" />}
-        {busy
-          ? `Rendering ${done} / ${slides.length}`
-          : `${share ? "Share" : "Save"} all ${slides.length} slides`}
-      </button>
-      {busy &&
-        createPortal(
-          <div
-            ref={host}
-            aria-hidden
-            // Off the page but laid out, so it can be captured; transitions off so Cover's
-            // fade-in is already finished when the frame is read.
-            className="pointer-events-none fixed top-0 left-[-10000px] [&_*]:!transition-none"
-          >
-            <Still>
-              {slides.map((slide, j) => (
-                <div
-                  key={j}
-                  style={{ width: SLIDE.w, height: SLIDE.h }}
-                  className={cn(
-                    "relative overflow-hidden bg-gradient-to-br text-white",
-                    backgrounds[j % backgrounds.length],
-                  )}
-                >
-                  <div className="absolute top-7 left-7 [&_*]:!text-white">
-                    <Logo />
-                  </div>
-                  {/* Same content box as the story on the page, so the export matches it. */}
-                  <div className="absolute inset-0 flex flex-col justify-center px-7 pt-16 pb-10">
-                    {slide}
-                  </div>
-                  <div className="absolute inset-x-0 bottom-4 text-center text-[10px] tracking-widest text-white/50 uppercase">
-                    made with rewind
-                  </div>
-                </div>
-              ))}
-            </Still>
-          </div>,
-          document.body,
-        )}
-    </>
-  );
-}
+import { exportNode } from "@/lib/share-files";
 
 export function ShareActions({
   target,

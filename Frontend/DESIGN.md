@@ -117,15 +117,15 @@ picker only; no second period filter on the page.
 This is where "details on demand" goes. Header with art and the 3–4 key stats, then
 the card grid like Explore (when you play it, how it rose, related tracks).
 
-### Wrapped story (`/wrapped`)
+### Wrapped share deck (`/wrapped`)
 
-One fact per slide, full-bleed real photography (see the landing page), no charts denser
-than a single number or a top-5 list. Slides are 4:5, laid out once at 432×540 and scaled to
-fit the window so the story and its controls show without scrolling (9:16 needed scrolling
-and left slides mostly empty). A slide's content must fit that frame. One button under the
-story exports every slide as a 2160×2700 PNG (the same frame at 5×; no progress bar or
-controls, animations at their final frame, full-size cover art) and opens the share sheet
-with all of them, or downloads them as one .zip where sharing files isn't supported.
+rewind-v2's share deck, ported as-is (`src/lib/deck/`, `components/share-deck.tsx`): canvas
+cards in a fixed dark palette with the v2 green, whatever the page theme. Seven 1080×1920
+portrait cards (intro cover grid, top artists, songs, albums, genres, minutes, vibe) plus a
+1920×1080 recap per year (top tiles, activity heatmap, totals, never skipped): the latest
+three years on All time, the year itself on a year. The preview canvas is the exported
+image, scaled to fit the window with its controls. "Save this" saves the card shown, "Save
+all" every card (one share sheet on phones, one .zip elsewhere); exports draw at 2×.
 
 ### Compare (`/compare`)
 

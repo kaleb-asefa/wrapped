@@ -1,0 +1,194 @@
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { buildDeck, LANDSCAPE, PORTRAIT, vibeOf } from "@/lib/deck/cards";
+import { heatLevels, loadDeckData, recapYears } from "@/lib/deck/data";
+import type { DeckData } from "@/lib/deck/types";
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api }));
+
+afterEach(() => vi.clearAllMocks());
+
+/** A 2D context that draws nothing and records every string passed to fillText. */
+function fakeCtx() {
+  const texts: string[] = [];
+  const state: Record<string | symbol, unknown> = {};
+  const ctx = new Proxy(state, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === "measureText") return (s: string) => ({ width: s.length * 20 });
+      if (k === "fillText") return (s: string) => texts.push(s);
+      if (k === "createLinearGradient" || k === "createRadialGradient")
+        return () => ({ addColorStop() {} });
+      return () => {};
+    },
+    set(t, k, v) {
+      t[k] = v;
+      return true;
+    },
+  });
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, texts };
+}
+
+const item = (name: string, extra: object = {}) => ({
+  name,
+  artist: "SZA",
+  minutes: 600,
+  ...extra,
+});
+
+const deckData = (): DeckData => ({
+  subtitle: "ALL-TIME LISTENING",
+  artists: [item("SZA"), item("Drake")],
+  tracks: [item("Snooze"), item("Good Days")],
+  albums: [item("SOS")],
+  genres: [item("r&b")],
+  totalMinutes: 63152,
+  vibe: { energy: 0.6, valence: 0.3 },
+  recaps: [
+    {
+      year: 2025,
+      heat: {
+        year: 2025,
+        active_days: 200,
+        total_streams: 5000,
+        total_minutes: 12000,
+        days: [{ date: "2025-01-02", level: 3 }],
+      },
+      artist: item("SZA", { streams: 900 }),
+      track: item("Snooze"),
+      album: item("SOS"),
+      genre: { name: "r&b", minutes: 3000 },
+      loyal: item("Saturn", { plays: 41 }),
+    },
+  ],
+});
+
+describe("heatLevels", () => {
+  it("buckets active days by quartile of their stream counts", () => {
+    const days = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((streams, i) => ({
+      date: `2025-01-0${i + 1}T00:00:00`,
+      streams,
+    }));
+    const out = heatLevels(days);
+    expect(out.map((d) => d.level)).toEqual([0, 1, 1, 1, 2, 2, 3, 3, 4]);
+    expect(out[0]?.date).toBe("2025-01-01");
+  });
+
+  it("gives every active day level 1 when there is only one", () => {
+    expect(heatLevels([{ date: "2025-01-01", streams: 5 }]).map((d) => d.level)).toEqual([1]);
+    expect(heatLevels([{ date: "2025-01-01", streams: 0 }]).map((d) => d.level)).toEqual([0]);
+  });
+});
+
+describe("recapYears", () => {
+  it("recaps the latest three years for all time and the year itself for a year", () => {
+    expect(recapYears("all", [2022, 2023, 2024, 2025, 2026])).toEqual([2026, 2025, 2024]);
+    expect(recapYears("2024", [2023, 2024])).toEqual([2024]);
+    expect(recapYears("2019", [2023, 2024])).toEqual([]);
+    expect(recapYears("last90", [2024])).toEqual([]);
+  });
+});
+
+describe("vibeOf", () => {
+  it("names the energy/valence quadrant", () => {
+    expect(vibeOf({ energy: 0.6, valence: 0.3 }).word).toBe("Intense");
+    expect(vibeOf({ energy: 0.2, valence: 0.7 }).word).toBe("Feel-good");
+    expect(vibeOf(null).word).toBe("Eclectic");
+  });
+});
+
+describe("buildDeck", () => {
+  it("has seven portrait cards and a landscape recap per year", () => {
+    const deck = buildDeck(deckData());
+    expect(deck.map((c) => c.title)).toEqual([
+      "Intro",
+      "Top artists",
+      "Top songs",
+      "Top albums",
+      "Top genres",
+      "Minutes",
+      "Your vibe",
+      "2025",
+    ]);
+    expect(deck.slice(0, 7).every((c) => c.w === PORTRAIT.w && c.h === PORTRAIT.h)).toBe(true);
+    expect([deck[7]?.w, deck[7]?.h]).toEqual([LANDSCAPE.w, LANDSCAPE.h]);
+  });
+
+  it("draws every card from this app's data without covers loaded", () => {
+    const { ctx, texts } = fakeCtx();
+    for (const card of buildDeck(deckData())) card.render(ctx);
+    for (const s of ["Your Rewind", "ALL-TIME LISTENING", "Top artists", "63,152", "Intense"])
+      expect(texts).toContain(s);
+    // The recap's genre tile falls back to minutes, since top genres carry no stream count.
+    expect(texts).toContain("3,000 minutes");
+    expect(texts).toContain("Saturn");
+  });
+
+  it("shows a single 'nothing to share' card without data", () => {
+    const { ctx, texts } = fakeCtx();
+    const deck = buildDeck(null);
+    expect(deck).toHaveLength(1);
+    deck[0]?.render(ctx);
+    expect(texts).toContain("Nothing to share yet");
+  });
+});
+
+describe("loadDeckData", () => {
+  const responses: Record<string, unknown> = {
+    "/api/top/artists": {
+      items: [{ name: "SZA", minutes: 6000, image: "/api/img/artist?name=SZA" }],
+    },
+    "/api/top/tracks": { items: [{ name: "Snooze", artist: "SZA", minutes: 900 }] },
+    "/api/top/albums": { items: [] },
+    "/api/top/genres": { items: [{ name: "r&b", minutes: 3000, streams: 700 }] },
+    "/api/explore/sound": { averages: { energy: 0.4, valence: 0.6 } },
+    "/api/overview": {
+      totals: { minutes: 63152, streams: 19277, active_days: 300 },
+      daily: [{ date: "2025-03-01", minutes: 60, streams: 20 }],
+      top: { artist: { name: "SZA", streams: 900 }, genre: { name: "r&b", minutes: 3000 } },
+    },
+    "/api/superlatives": [
+      { id: "never_skipped", items: [{ name: "Saturn", artist: "SZA", value: 41 }] },
+    ],
+  };
+  const respond = () =>
+    api.mockImplementation(async (path: string) => {
+      if (!(path in responses)) throw new Error(`unexpected ${path}`);
+      return responses[path];
+    });
+
+  it("maps the API into deck data, with a recap per year", async () => {
+    respond();
+    const d = await loadDeckData(new QueryClient(), "all", "All time", [2025]);
+    expect(d?.subtitle).toBe("ALL-TIME LISTENING");
+    expect(d?.artists[0]).toMatchObject({
+      name: "SZA",
+      minutes: 6000,
+      image: "/api/img/artist?name=SZA",
+    });
+    expect(d?.totalMinutes).toBe(63152);
+    expect(d?.vibe).toEqual({ energy: 0.4, valence: 0.6 });
+    expect(d?.recaps).toHaveLength(1);
+    expect(d?.recaps[0]?.heat).toMatchObject({
+      year: 2025,
+      active_days: 300,
+      total_streams: 19277,
+    });
+    expect(d?.recaps[0]?.loyal).toMatchObject({ name: "Saturn", plays: 41 });
+    expect(api).toHaveBeenCalledWith("/api/top/artists", { params: { period: "all", limit: 5 } });
+  });
+
+  it("names the period on the intro card", async () => {
+    respond();
+    const d = await loadDeckData(new QueryClient(), "last90", "Last 90 days", [2025]);
+    expect(d?.subtitle).toBe("LAST 90 DAYS LISTENING");
+    expect(d?.recaps).toEqual([]);
+  });
+
+  it("returns null when there is nothing to show", async () => {
+    api.mockResolvedValue({ items: [] });
+    expect(await loadDeckData(new QueryClient(), "all", "All time", [])).toBeNull();
+  });
+});
