@@ -850,8 +850,11 @@ export function TempoTip({ row }: { row?: AnyRow }) {
       <div className="font-bold">{duration(row.minutes)}</div>
       {top.length > 0 && (
         <ol className="mt-2 space-y-1.5">
-          {top.map((t, i) => (
-            <li key={i} className="flex max-w-64 items-center gap-2">
+          {top.map((t) => (
+            <li
+              key={t.track_id ?? `${t.name}-${t.artist}`}
+              className="flex max-w-64 items-center gap-2"
+            >
               <Cover src={t.image} name={t.name} className="size-9" />
               <span className="min-w-0">
                 <b className="block truncate">{t.name}</b>

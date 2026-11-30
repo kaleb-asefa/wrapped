@@ -32,7 +32,9 @@ export function Cover({
   /** Proxy image bytes through the API (needed for PNG export). */
   raw?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  // Tied to the src that failed, so a reused Cover given a new image tries it.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = src != null && failedSrc === src;
   const h = hue(name || "?");
   const shape = round ? "rounded-full" : "rounded-lg";
   return (
@@ -46,12 +48,15 @@ export function Cover({
         {(name || "?").replace(/^the /i, "").slice(0, 1).toUpperCase()}
       </span>
       {src && !failed && (
+        // Keyed by src: reusing the <img> for a new src kept the old, already faded-in picture
+        // on screen until the new one loaded, so a hover card showed the last bar's covers.
         <img
+          key={src}
           src={imgSrc(src) + (raw && src.startsWith("/api/") ? "&raw=1" : "")}
           alt=""
           loading={raw ? "eager" : "lazy"}
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={() => setFailedSrc(src)}
           className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-500"
           onLoad={(e) => e.currentTarget.classList.remove("opacity-0")}
         />
