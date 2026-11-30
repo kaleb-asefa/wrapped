@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import { AppShell, PageTitle } from "@/components/app-shell";
 import { ClimbChapter, RhythmChapter, SoundChapter, TasteChapter } from "@/components/chapters-a";
@@ -12,6 +12,7 @@ import {
   OverTimeChapter,
   SoundDetailChapter,
 } from "@/components/chapters-b";
+import { holdChapter, LoadAllChapters } from "@/lib/hold-chapter";
 import { usePeriod } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -67,33 +68,28 @@ function useScrollSpy(ids: readonly string[]) {
 
 const SIDEBAR_KEY = "wrappedlab_explore_chapters";
 
-/** Chapters above a linked one (e.g. /explore#behavior) load lazily and grow after the first
- *  jump, which leaves the reader short of it. Re-aim while they settle, unless the reader has
- *  started scrolling on their own. */
-function useHashLanding() {
+/** Holds a linked chapter (e.g. /explore#behavior) or a clicked one in place while the
+ *  chapters around it load. A new jump releases the previous hold. */
+function useChapterHold() {
+  const release = useRef<() => void>(() => {});
+  const [loadAll, setLoadAll] = useState(() => window.location.hash.length > 1);
+  const hold = useCallback((id: string) => {
+    setLoadAll(true);
+    release.current();
+    release.current = holdChapter(id);
+  }, []);
   useEffect(() => {
     const id = window.location.hash.slice(1);
-    if (!id) return;
-    let moved = false;
-    const stop = () => {
-      moved = true;
-    };
-    const events = ["wheel", "touchstart", "keydown"] as const;
-    events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
-    const timers = [150, 900, 2000].map((ms) =>
-      setTimeout(() => !moved && document.getElementById(id)?.scrollIntoView(), ms),
-    );
-    return () => {
-      timers.forEach(clearTimeout);
-      events.forEach((e) => window.removeEventListener(e, stop));
-    };
-  }, []);
+    if (id) hold(id);
+    return () => release.current();
+  }, [hold]);
+  return { hold, loadAll };
 }
 
 function Explore() {
   const { label, period } = usePeriod();
   const active = useScrollSpy(CHAPTERS.map((c) => c[0]));
-  useHashLanding();
+  const { hold, loadAll } = useChapterHold();
   // Remembered per browser: people who prefer the full-width view keep it.
   const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== "closed");
   const toggle = () => {
@@ -132,6 +128,7 @@ function Explore() {
             <a
               key={id}
               href={`#${id}`}
+              onClick={() => hold(id)}
               title={open ? undefined : t}
               aria-label={t}
               className={cn(
@@ -155,6 +152,7 @@ function Explore() {
             <a
               key={id}
               href={`#${id}`}
+              onClick={() => hold(id)}
               className={cn(
                 "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold",
                 active === id
@@ -166,17 +164,29 @@ function Explore() {
             </a>
           ))}
         </nav>
-        <ClimbChapter />
-        <RhythmChapter />
-        <SoundChapter />
-        <TasteChapter />
-        <BehaviorChapter />
-        <DiscoveryChapter />
-        <OverTimeChapter />
-        <EvolutionChapter />
-        <SoundDetailChapter />
-        <DeepCutsChapter />
+        <LoadAllChapters.Provider value={loadAll}>
+          <Chapters />
+        </LoadAllChapters.Provider>
       </div>
     </div>
   );
 }
+
+/** The scroll spy updates `active` each time a chapter boundary is crossed. Without memo that
+ *  re-rendered every chapter and its charts mid-scroll, freezing the page for most of a second. */
+const Chapters = memo(function Chapters() {
+  return (
+    <>
+      <ClimbChapter />
+      <RhythmChapter />
+      <SoundChapter />
+      <TasteChapter />
+      <BehaviorChapter />
+      <DiscoveryChapter />
+      <OverTimeChapter />
+      <EvolutionChapter />
+      <SoundDetailChapter />
+      <DeepCutsChapter />
+    </>
+  );
+});

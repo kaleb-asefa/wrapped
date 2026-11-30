@@ -4,7 +4,15 @@
  *   <BarRace>       cumulative bar-chart race: spring-eased rows, avatars riding the bar tips
  */
 import { Download, Loader2, Maximize2, Minimize2, Pause, Play, RotateCcw, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
 import { Cover, Empty } from "@/components/kit";
@@ -329,11 +337,14 @@ const slug = (s: string) =>
 /* ================================================================== RANK VELOCITY */
 
 /** Track an element's width so the SVG can use real pixels (text stays readable at any size). */
+/** Measured in a layout effect so the first paint already uses the real width: measuring after
+ *  paint drew the charts at a 1200px guess, then snapped them to a different height. */
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [w, setW] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ref.current) return;
+    setW(Math.round(ref.current.getBoundingClientRect().width));
     const ro = new ResizeObserver(([e]) => setW(Math.round(e!.contentRect.width)));
     ro.observe(ref.current);
     return () => ro.disconnect();

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import {
@@ -16,25 +16,32 @@ import {
 import { axis, ListeningClock, MoodMap, peakCells, tip } from "@/components/viz";
 import { BarRace, RankVelocity } from "@/components/animated";
 import { type AnyRow, type Kind } from "@/lib/api";
+import { LoadAllChapters } from "@/lib/hold-chapter";
 import { useLazyApi } from "@/lib/lazy";
 import { date, duration, fmt, hourLabel, pct } from "@/lib/format";
 import { usePeriod } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 /** Lazily fetch a chapter once it scrolls near the viewport. */
 export function useChapter<T = AnyRow>(path: string, extra?: Record<string, string>) {
   const { period } = usePeriod();
-  return useLazyApi<T>(path, { period, ...extra }, "600px 0px");
+  // A margin taller than any page makes every chapter count as "near" and load right away.
+  const margin = useContext(LoadAllChapters) ? "100000px 0px" : "600px 0px";
+  return useLazyApi<T>(path, { period, ...extra }, margin);
 }
 
 export function ChapterBody({
   q,
   children,
+  pending,
 }: {
   q: { ref: React.Ref<HTMLDivElement>; data?: unknown; error: unknown };
   children: (d: AnyRow) => ReactNode;
+  /** Height to hold while loading, so the content below doesn't jump when the data lands. */
+  pending?: string;
 }) {
   return (
-    <div ref={q.ref} className="min-h-40">
+    <div ref={q.ref} className={cn("min-h-40", !q.data && !q.error && pending)}>
       {q.error ? <ErrorBlock error={q.error} /> : q.data ? children(q.data as AnyRow) : <Loading />}
     </div>
   );
@@ -69,7 +76,7 @@ export function ClimbChapter() {
           />
         }
       >
-        <ChapterBody q={climb}>
+        <ChapterBody q={climb} pending="min-h-[520px]">
           {(d) => (
             <RankVelocity
               periods={d.periods}
@@ -96,7 +103,7 @@ export function ClimbChapter() {
           />
         }
       >
-        <ChapterBody q={race}>
+        <ChapterBody q={race} pending="min-h-[520px]">
           {(d) => (
             <BarRace
               periods={d.periods}
