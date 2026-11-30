@@ -42,6 +42,37 @@ cd Frontend && npm run format                          # Prettier
 - When a dev server is already running, inspect the DB on a **copy** of `data/wrapped.duckdb`
   (and its `.wal`) rather than opening the live file.
 
+## Parallel agents (worktrees)
+
+Two long-lived worktrees let two agents work at the same time. The user's first prompt names
+the tree (`tweaks` or `features`). Switch into it with `EnterWorktree` (`path`) before anything
+else and do all work there. Don't create another worktree, and don't edit the other tree or the
+main checkout (fast-forwarding `main` is the one exception).
+
+| Tree | Path | Branch | For | API / web |
+|---|---|---|---|---|
+| tweaks | `.claude/worktrees/tweaks` | `worktree-tweaks` | small frontend tweaks, quick backend analysis | 8001 / 3001 |
+| features | `.claude/worktrees/features` | `worktree-features` | new features | 8002 / 3002 |
+| main checkout | `/home/kala/wrapped` | `main` | the user's own `./dev.sh` | 8000 / 3000 |
+
+- **Start of a task:** the tree must be clean. Run `git rebase main` so you build on what the
+  other agent already landed.
+- **Run the app on your tree's ports, never `./dev.sh`** (it takes 8000/3000), e.g. for tweaks:
+  `cd Backend && uv run uvicorn app.main:app --port 8001 --reload` and
+  `cd Frontend && API_PROXY_TARGET=http://127.0.0.1:8001 npm run dev -- --port 3001`.
+- Each tree has its own gitignored `Backend/data/` holding a copy of the main DB, plus its own
+  `node_modules` and `.venv` (run `npm install` / `uv sync` if missing). Never point
+  `WRAPPED_DATA_DIR` at another tree's DB: DuckDB is single-writer. To refresh the copy, stop
+  your server and copy `/home/kala/wrapped/Backend/data/wrapped.duckdb*` over it.
+- **Landing work:** commit, `git rebase main`, rerun the checks, then fast-forward `main`:
+  `git -C /home/kala/wrapped merge --ff-only worktree-<tree>`. If that refuses, `main` moved:
+  rebase again. Don't push unless asked. Keep the tree and branch afterwards.
+- **Avoid collisions:** before editing shared files (`kit.tsx`, `viz.tsx`, `DESIGN.md`,
+  `analytics/common.py`, `api.ts`), check what the other tree has in flight
+  (`git log main..worktree-<other> --stat` and its `git status`) and don't overlap.
+- **Features:** one feature at a time; agree on the design (plan mode) before building, then
+  land it in self-contained commits.
+
 There is no CI. Run the backend and frontend checks above before calling work done.
 
 ## Code style
