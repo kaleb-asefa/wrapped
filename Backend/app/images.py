@@ -17,6 +17,26 @@ from .enrich import SPOTIFY_ID, fold
 from .net import get_json, get_text
 
 MISS_RETRY = timedelta(days=3)
+
+# Size codes in Spotify CDN image ids: covers come as 64/300/640 px, artist photos as
+# 160/320/640 px. Deezer encodes the size in the path and serves up to 1000 px.
+_SPOTIFY_COVER = re.compile(r"/image/ab67616d0000(?:4851|1e02)")
+_SPOTIFY_ARTIST = re.compile(r"/image/ab676161(?:0000f178|00005174)")
+_DEEZER_SIZE = re.compile(r"/\d+x\d+-000000-\d+-0-0\.jpg$")
+
+
+def hires(url: str) -> str | None:
+    """The largest variant of a cached CDN image url, or None when it already is the largest.
+
+    Only the export proxy (`?raw=1`) uses it: the UI shows small tiles, but a share image draws
+    covers several hundred pixels wide, and the cached thumbnails are 300-500 px.
+    """
+    big = _SPOTIFY_COVER.sub("/image/ab67616d0000b273", url)
+    big = _SPOTIFY_ARTIST.sub("/image/ab6761610000e5eb", big)
+    big = _DEEZER_SIZE.sub("/1000x1000-000000-80-0-0.jpg", big)
+    return big if big != url else None
+
+
 _mem: dict[str, str] = {}
 _inflight: dict[str, asyncio.Future] = {}
 

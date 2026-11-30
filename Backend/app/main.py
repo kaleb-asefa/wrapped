@@ -311,16 +311,18 @@ async def _img(url: str | None, raw: bool = False) -> Response:
     if not url:
         return Response(status_code=404, headers={"Cache-Control": "public, max-age=3600"})
     if raw:
-        try:
-            r = await net.client().get(url)
+        # Exports draw art large, so try the CDN's biggest variant before the cached thumbnail.
+        for candidate in filter(None, (images.hires(url), url)):
+            try:
+                r = await net.client().get(candidate)
+            except Exception:  # try the next candidate, then fall back to a redirect
+                continue
             if r.status_code == 200:
                 return Response(
                     r.content,
                     media_type=r.headers.get("content-type", "image/jpeg"),
                     headers={"Cache-Control": "public, max-age=604800"},
                 )
-        except Exception:  # fall back to a redirect
-            pass
     return RedirectResponse(url, status_code=302, headers={"Cache-Control": "public, max-age=604800"})
 
 

@@ -230,3 +230,49 @@ def test_rejects_garbage():
         )
         assert r.status_code == 422
         assert client.get("/api/overview").status_code == 400
+
+
+def test_hires_upgrades_cdn_thumbnails():
+    from app.images import hires
+
+    assert hires("https://i.scdn.co/image/ab67616d00001e02aa") == "https://i.scdn.co/image/ab67616d0000b273aa"
+    assert (
+        hires("https://image-cdn-ak.spotifycdn.com/image/ab67616100005174bb")
+        == "https://image-cdn-ak.spotifycdn.com/image/ab6761610000e5ebbb"
+    )
+    assert (
+        hires("https://cdn-images.dzcdn.net/images/cover/cc/500x500-000000-80-0-0.jpg")
+        == "https://cdn-images.dzcdn.net/images/cover/cc/1000x1000-000000-80-0-0.jpg"
+    )
+    # Already the largest variant, or not a CDN we know.
+    assert hires("https://i.scdn.co/image/ab67616d0000b273aa") is None
+    assert hires("https://example.com/a.jpg") is None
+
+
+def test_raw_image_proxy_prefers_hires_and_falls_back(monkeypatch):
+    import asyncio
+
+    from app import main, net
+
+    asked: list[str] = []
+
+    class Fake:
+        def __init__(self, missing: set[str]):
+            self.missing = missing
+
+        async def get(self, url: str):
+            asked.append(url)
+            status = 404 if url in self.missing else 200
+            return type("R", (), {"status_code": status, "content": url.encode(), "headers": {}})()
+
+    thumb = "https://i.scdn.co/image/ab67616d00001e02aa"
+    big = "https://i.scdn.co/image/ab67616d0000b273aa"
+
+    monkeypatch.setattr(net, "client", lambda: Fake(set()))
+    r = asyncio.run(main._img(thumb, raw=True))
+    assert r.body == big.encode() and asked == [big]
+
+    asked.clear()
+    monkeypatch.setattr(net, "client", lambda: Fake({big}))
+    r = asyncio.run(main._img(thumb, raw=True))
+    assert r.body == thumb.encode() and asked == [big, thumb]
