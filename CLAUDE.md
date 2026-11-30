@@ -42,6 +42,8 @@ cd Frontend && npm run format                          # Prettier
 - When a dev server is already running, inspect the DB on a **copy** of `data/wrapped.duckdb`
   (and its `.wal`) rather than opening the live file.
 
+There is no CI. Run the backend and frontend checks above before calling work done.
+
 ## Parallel agents (worktrees)
 
 Two long-lived worktrees let two agents work at the same time. The user's first prompt names
@@ -64,16 +66,16 @@ main checkout (fast-forwarding `main` is the one exception).
   `node_modules` and `.venv` (run `npm install` / `uv sync` if missing). Never point
   `WRAPPED_DATA_DIR` at another tree's DB: DuckDB is single-writer. To refresh the copy, stop
   your server and copy `/home/kala/wrapped/Backend/data/wrapped.duckdb*` over it.
-- **Landing work:** commit, `git rebase main`, rerun the checks, then fast-forward `main`:
-  `git -C /home/kala/wrapped merge --ff-only worktree-<tree>`. If that refuses, `main` moved:
-  rebase again. Don't push unless asked. Keep the tree and branch afterwards.
+- **Landing work:** commit, `git rebase main`, rerun the checks, then `ExitWorktree` (`keep`)
+  and from the main checkout run `git merge --ff-only worktree-<tree>` (the harness refuses
+  `git -C` into the main checkout from inside a worktree). If that refuses, `main` moved: re-enter,
+  rebase again. Re-enter the tree with `EnterWorktree` (`path`) for the next task. Don't push
+  unless asked. Keep the tree and branch afterwards.
 - **Avoid collisions:** before editing shared files (`kit.tsx`, `viz.tsx`, `DESIGN.md`,
-  `analytics/common.py`, `api.ts`), check what the other tree has in flight
-  (`git log main..worktree-<other> --stat` and its `git status`) and don't overlap.
+  `analytics/common.py`, `api.ts`), check what the other tree has committed but not landed
+  (`git log main..worktree-<other> --stat`) and don't overlap.
 - **Features:** one feature at a time; agree on the design (plan mode) before building, then
   land it in self-contained commits.
-
-There is no CI. Run the backend and frontend checks above before calling work done.
 
 ## Code style
 
