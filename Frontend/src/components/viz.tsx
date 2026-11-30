@@ -280,42 +280,6 @@ export function ListeningClock({ hours, size = 260 }: { hours: AnyRow[]; size?: 
   );
 }
 
-/* ------------------------------------------------------------------ weekday × hour matrix */
-
-export function WeekHourMatrix({ cells }: { cells: AnyRow[] }) {
-  const map = new Map(cells.map((c) => [`${c.dow}-${c.hour}`, c.minutes as number]));
-  const max = Math.max(1, ...cells.map((c) => c.minutes));
-  return (
-    <div className="no-scrollbar overflow-x-auto">
-      <div className="min-w-[520px]">
-        {DOW.map((d, i) => (
-          <div key={d} className="flex items-center gap-1">
-            <span className="w-8 text-[10px] text-muted-foreground">{d}</span>
-            {Array.from({ length: 24 }).map((_, h) => {
-              const v = map.get(`${i + 1}-${h}`) ?? 0;
-              return (
-                <div
-                  key={h}
-                  title={`${d} ${hourLabel(h)} — ${duration(v)}`}
-                  className="m-[1px] aspect-square flex-1 rounded-[4px]"
-                  style={{ background: heat(v ? v / max : null) }}
-                />
-              );
-            })}
-          </div>
-        ))}
-        <div className="mt-1 flex pl-9 text-[9px] text-muted-foreground">
-          {Array.from({ length: 24 }).map((_, h) => (
-            <span key={h} className="flex-1 text-center">
-              {h % 6 === 0 ? hourLabel(h) : ""}
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ mood map */
 
 const quadrant = (p: AnyRow) =>

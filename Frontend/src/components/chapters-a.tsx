@@ -13,7 +13,7 @@ import {
   Segmented,
   Spectrum,
 } from "@/components/kit";
-import { axis, ListeningClock, MoodMap, peakCells, tip, WeekHourMatrix } from "@/components/viz";
+import { axis, ListeningClock, MoodMap, peakCells, tip } from "@/components/viz";
 import { BarRace, RankVelocity } from "@/components/animated";
 import { type AnyRow, type Kind } from "@/lib/api";
 import { useLazyApi } from "@/lib/lazy";
@@ -164,13 +164,6 @@ export function RhythmChapter() {
                   <ListeningClock hours={d.clock} size={300} />
                 </div>
               </div>
-            </Panel>
-            <Panel
-              title="Week × hour"
-              sub="Total listening for each hour of the week"
-              className="lg:col-span-2"
-            >
-              <WeekHourMatrix cells={d.matrix} />
             </Panel>
             <Panel title="Weekday rhythm" sub="Average minutes on days you listened">
               <div className="h-64">

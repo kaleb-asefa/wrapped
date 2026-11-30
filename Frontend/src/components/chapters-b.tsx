@@ -74,9 +74,9 @@ export function BehaviorChapter() {
               <div className="grid gap-8 md:grid-cols-[1fr_2fr]">
                 <div>
                   <div className="grid grid-cols-3 gap-3">
-                    <MiniStat label="Typical" value={duration(d.sessions.median_minutes)} />
+                    <MiniStat label="Typical length" value={duration(d.sessions.median_minutes)} />
                     <MiniStat label="Sessions" value={fmt(d.sessions.count)} />
-                    <MiniStat label="Tracks each" value={fmt(d.sessions.avg_tracks, 1)} />
+                    <MiniStat label="Tracks per session" value={fmt(d.sessions.avg_tracks, 1)} />
                   </div>
                   {d.longest_session && (
                     <div className="mt-3 rounded-2xl bg-primary/10 p-3 text-sm">

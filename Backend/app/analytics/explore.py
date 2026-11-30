@@ -181,7 +181,6 @@ def rhythm(ctx: Ctx) -> dict[str, Any]:
         w["label"] = DOW[w["dow"] - 1]
     busiest = max(weekday, key=lambda r: r["minutes"]) if weekday else None
     months = ctx.rows("SELECT month(d) AS month, sum(mins) AS minutes FROM p GROUP BY 1 ORDER BY 1")
-    matrix = ctx.rows("SELECT dow, h AS hour, sum(mins) AS minutes FROM p GROUP BY 1, 2")
     calendar = ctx.rows("SELECT d AS date, sum(mins) AS minutes FROM p GROUP BY 1 ORDER BY 1")
     streaks = ctx.rows(
         """
@@ -200,7 +199,6 @@ def rhythm(ctx: Ctx) -> dict[str, Any]:
         "weekday": weekday,
         "busiest_weekday": busiest["label"] if busiest else None,
         "months": months,
-        "matrix": matrix,
         "calendar": calendar,
         "longest_streak": longest,
         "latest_streak": streaks[0] if streaks else None,
