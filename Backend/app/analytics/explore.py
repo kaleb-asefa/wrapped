@@ -544,6 +544,96 @@ def discovery(ctx: Ctx) -> dict[str, Any]:
     }
 
 
+FORGOTTEN_MIN_PLAYS = 5
+FORGOTTEN_QUIET_DAYS = 90
+FORGOTTEN_HORIZON_DAYS = 180
+FORGOTTEN_LIST = 10
+
+
+def forgotten(ctx: Ctx) -> dict[str, Any]:
+    """Songs played a lot in the period that have gone quiet for 90+ days.
+
+    Ranked by plain play count: on a real history, finished/chosen/skip-based "love" scores
+    did no better than play count at predicting which quiet songs came back (see
+    docs/forgotten-favourites.md), so the simplest rule ships.
+    """
+    if ctx.last is None:
+        return {"tracks": [], "total": 0, "track_record": None, "quiet_days": FORGOTTEN_QUIET_DAYS}
+    quiet_before = ctx.last - timedelta(days=FORGOTTEN_QUIET_DAYS)
+    tracks = ctx.rows(
+        """
+        WITH last AS (SELECT tkey, max(d) AS last_played FROM pa GROUP BY 1)
+        SELECT p.tkey AS k, mode(p.track) AS name, mode(p.artist) AS artist, mode(p.track_id) AS track_id,
+               count(*) FILTER (WHERE p.counted) AS plays, any_value(l.last_played) AS last_played,
+               count(*) OVER () AS total
+        FROM p JOIN last l USING (tkey)
+        WHERE l.last_played < ?
+        GROUP BY p.tkey
+        HAVING count(*) FILTER (WHERE p.counted) >= ?
+        ORDER BY plays DESC, last_played DESC, k
+        LIMIT ?
+        """,
+        [quiet_before, FORGOTTEN_MIN_PLAYS, FORGOTTEN_LIST],
+    )
+    total = tracks[0]["total"] if tracks else 0
+    for r in tracks:
+        del r["total"]
+        r["id"] = r["k"]
+        r["quiet_days"] = (ctx.last - r["last_played"]).days
+        with_image("tracks", r)
+    return {
+        "tracks": tracks,
+        "total": total,
+        "track_record": _forgotten_track_record(ctx),
+        "quiet_days": FORGOTTEN_QUIET_DAYS,
+    }
+
+
+def _forgotten_track_record(ctx: Ctx) -> dict[str, Any] | None:
+    """Backtest the rule on the user's own past: at each month start, build the list from
+    earlier plays only and check whether its songs were played again within 180 days."""
+    row = ctx.row(
+        """
+        WITH cut AS (
+            SELECT CAST(t AS DATE) AS t
+            FROM generate_series(date_trunc('month', ?::DATE + 240), ?::DATE - ?, INTERVAL 1 MONTH) g(t)
+        ),
+        hist AS (
+            SELECT cut.t, pa.tkey, count(*) FILTER (WHERE pa.counted) AS plays, max(pa.d) AS last_played
+            FROM cut JOIN pa ON pa.d < cut.t GROUP BY 1, 2
+        ),
+        cand AS (
+            SELECT *, row_number() OVER (PARTITION BY t ORDER BY plays DESC, last_played DESC, tkey) AS rk
+            FROM hist WHERE plays >= ? AND last_played < t - ?
+        ),
+        fut AS (
+            SELECT DISTINCT cut.t, pa.tkey FROM cut JOIN pa ON pa.counted AND pa.d >= cut.t AND pa.d < cut.t + ?
+        ),
+        scored AS (
+            SELECT c.t, c.rk, f.tkey IS NOT NULL AS back FROM cand c LEFT JOIN fut f USING (t, tkey)
+        ),
+        per AS (  -- months without a full list can't say how good the list is
+            SELECT t, avg(back::INT) FILTER (WHERE rk <= ?) AS list_rate, avg(back::INT) AS any_rate
+            FROM scored GROUP BY t HAVING count(*) >= 2 * ?
+        )
+        SELECT count(*) AS cutoffs, avg(list_rate) AS list_rate, avg(any_rate) AS any_rate FROM per
+        """,
+        [
+            ctx.first,
+            ctx.last,
+            FORGOTTEN_HORIZON_DAYS,
+            FORGOTTEN_MIN_PLAYS,
+            FORGOTTEN_QUIET_DAYS,
+            FORGOTTEN_HORIZON_DAYS,
+            FORGOTTEN_LIST,
+            FORGOTTEN_LIST,
+        ],
+    )
+    if not row or (row["cutoffs"] or 0) < 3:
+        return None
+    return row
+
+
 # ------------------------------------------------------------------ 07 Your listening life
 
 

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Flag, Moon, Sparkles, Sun } from "lucide-react";
+import { Check, Copy, Flag, Moon, Sparkles, Sun } from "lucide-react";
+import { useState } from "react";
 import {
   Area,
   AreaChart,
@@ -167,6 +168,7 @@ function ReasonBars({ rows }: { rows: AnyRow[] }) {
 
 export function DiscoveryChapter() {
   const q = useChapter("/api/explore/discovery");
+  const forgotten = useChapter("/api/explore/forgotten");
   return (
     <section className="space-y-6">
       <ChapterHeader
@@ -253,7 +255,89 @@ export function DiscoveryChapter() {
           </div>
         )}
       </ChapterBody>
+      <ChapterBody q={forgotten}>{(d) => <ForgottenFavourites d={d} />}</ChapterBody>
     </section>
+  );
+}
+
+export function ForgottenFavourites({ d }: { d: AnyRow }) {
+  const tracks: AnyRow[] = d.tracks;
+  const rec = d.track_record;
+  const links = tracks.filter((t) => t.track_id).map((t) => spotifyTrackUrl(t.track_id));
+  return (
+    <Panel
+      title="Songs you forgot you loved"
+      sub={
+        rec
+          ? `Tested on your past: ${pct(rec.list_rate)} of songs on lists like this came back within 6 months, vs ${pct(rec.any_rate)} of all quiet songs.`
+          : undefined
+      }
+      info={
+        <>
+          Songs you played at least 5 times in this period that haven't played at all in the{" "}
+          {d.quiet_days} days before your history ends, most played first. The track record replays
+          this rule at the start of each past month, using only earlier plays, and checks which
+          songs you played again within 6 months. Ranking by plain play count did as well as scores
+          built from skips, finished plays and songs you picked yourself, so the simplest rule is
+          used.
+        </>
+      }
+      action={links.length > 0 && <CopyLinks links={links} />}
+    >
+      {tracks.length ? (
+        <>
+          <BigWord
+            sub={`played 5+ times and not heard in ${d.quiet_days}+ days${d.total > tracks.length ? `. Your top ${tracks.length}:` : ""}`}
+          >
+            {fmt(d.total)} {d.total === 1 ? "song" : "songs"}
+          </BigWord>
+          <div className="mt-5 grid gap-x-6 sm:grid-cols-2">
+            {tracks.map((t) => (
+              <EntityRow
+                key={t.k}
+                item={t}
+                kind="tracks"
+                compact
+                right={
+                  <span className="text-right text-xs whitespace-nowrap text-muted-foreground">
+                    <span className="font-bold text-primary">{fmt(t.plays)} plays</span>
+                    <br />
+                    last {date(t.last_played, { day: undefined })}
+                  </span>
+                }
+              />
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Every song you played 5+ times here was heard in the last {d.quiet_days} days.
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+const spotifyTrackUrl = (id: string) => `https://open.spotify.com/track/${id}`;
+
+/** Spotify desktop adds every track when a list of track links is pasted into a playlist, so
+ *  this gets the songs back without asking for a Spotify login. */
+function CopyLinks({ links }: { links: string[] }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(links.join("\n"));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button
+      onClick={copy}
+      title="Paste into a Spotify desktop playlist to add them all"
+      className="flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm font-semibold transition hover:bg-primary/15 hover:text-primary"
+    >
+      {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+      {copied ? "Copied" : "Copy Spotify links"}
+    </button>
   );
 }
 

@@ -77,6 +77,7 @@ def endpoints(years):
             "taste",
             "behavior",
             "discovery",
+            "forgotten",
             "life",
             "over-time",
             "evolution",
@@ -147,6 +148,76 @@ def test_climb_and_race_shapes():
         assert all(len(i["values"]) == len(race["periods"]) for i in race["items"])
         # cumulative values never decrease
         assert all(a <= b for i in race["items"] for a, b in zip(i["values"], i["values"][1:], strict=False))
+
+
+def _play(day: datetime, name: str, ms: int = 180000, reason_end: str = "trackdone") -> dict:
+    return {
+        "ts": day.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ms_played": ms,
+        "master_metadata_track_name": f"Track {name}",
+        "master_metadata_album_artist_name": "Artist",
+        "master_metadata_album_album_name": "Album",
+        "spotify_track_uri": f"spotify:track:forgot{name}",
+        "reason_start": "clickrow",
+        "reason_end": reason_end,
+        "skipped": reason_end == "fwdbtn",
+    }
+
+
+def test_forgotten_favourites():
+    jan = datetime(2025, 1, 10, 12, tzinfo=UTC)
+    end = datetime(2025, 6, 1, 12, tzinfo=UTC)
+    rows = [_play(jan + timedelta(hours=i), "A") for i in range(8)]
+    rows += [_play(jan - timedelta(days=30, hours=i), "E") for i in range(8)]  # ties A, but older
+    rows += [_play(jan + timedelta(hours=i), "B") for i in range(3)]  # too few plays
+    rows += [_play(jan + timedelta(days=1, hours=i), "C") for i in range(10)]
+    rows += [_play(end - timedelta(days=10), "C", ms=5000, reason_end="fwdbtn")]  # a recent skip still counts
+    rows += [_play(end - timedelta(hours=i), "D") for i in range(10)]  # still in rotation
+    with TestClient(app) as client:
+        h = {"X-Session": "forgotten-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
+        )
+        out = client.get("/api/explore/forgotten", headers=h).json()
+        assert [t["name"] for t in out["tracks"]] == ["Track A", "Track E"]
+        assert out["total"] == 2
+        a = out["tracks"][0]
+        assert a["plays"] == 8 and a["track_id"] == "forgotA" and a["quiet_days"] == 142
+        assert out["track_record"] is None  # five months is too short to backtest
+        # songs from the last 90 days can't have gone quiet yet
+        assert client.get("/api/explore/forgotten?period=last90", headers=h).json()["tracks"] == []
+
+
+def test_forgotten_track_record():
+    # 25 songs played in Jan 2023; the 10 most played (0-9) come back on 2024-09-01, the rest
+    # never do. A daily filler track keeps the history going until 2024-11-01.
+    start = datetime(2023, 1, 1, 12, tzinfo=UTC)
+    rows = [_play(start + timedelta(days=d), "filler") for d in range(671)]
+    for n in range(25):
+        day = start + timedelta(days=n if n < 10 else 30)
+        rows += [
+            _play(day + timedelta(minutes=10 * n + i + 1), f"{n:02d}") for i in range(20 if n < 10 else 5)
+        ]
+    rows += [_play(datetime(2024, 9, 1, 12 + n, tzinfo=UTC), f"{n:02d}") for n in range(10)]
+    with TestClient(app) as client:
+        h = {"X-Session": "forgotten-record-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2023.json", orjson.dumps(rows), "application/json"))],
+        )
+        out = client.get("/api/explore/forgotten", headers=h).json()
+        # Monthly cutoffs run 2023-08-01..2024-05-01 (10). Only the last two are within 180
+        # days of the return, and there the list (songs 0-9) all came back vs 10 of 25 quiet songs.
+        rec = out["track_record"]
+        assert rec["cutoffs"] == 10
+        assert rec["list_rate"] == pytest.approx(2 / 10)
+        assert rec["any_rate"] == pytest.approx(2 / 10 * 10 / 25)
+        # songs 0-9 are back in rotation; 10-24 tie on plays and last play, so the key decides
+        assert [t["name"] for t in out["tracks"]] == [f"Track {n}" for n in range(10, 20)]
+        assert out["total"] == 15  # the list shows 10 of them
 
 
 def test_paging():
