@@ -11,6 +11,7 @@ import {
   Menu,
   Search,
   Sparkles,
+  Trophy,
   Upload,
   X,
 } from "lucide-react";
@@ -45,6 +46,7 @@ const NAV = [
   { to: "/charts", label: "Charts", icon: BarChart3 },
   { to: "/wrapped", label: "Wrapped", icon: Sparkles },
   { to: "/compare", label: "Compare", icon: GitCompareArrows },
+  { to: "/fans", label: "Fans", icon: Trophy },
 ] as const;
 
 export function PeriodPicker() {

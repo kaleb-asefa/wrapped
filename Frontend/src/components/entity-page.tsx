@@ -24,6 +24,7 @@ import {
 } from "recharts";
 
 import { MiniStat } from "@/components/chapters-a";
+import { TopFansPanel } from "@/components/fans";
 import {
   Cover,
   EntityLink,
@@ -271,6 +272,7 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
             </ResponsiveContainer>
           </div>
         </Panel>
+        {kind === "artist" && <TopFansPanel artist={info.name ?? id} />}
       </div>
 
       {data.tracks?.length > 0 && (

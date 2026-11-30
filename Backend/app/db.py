@@ -90,6 +90,22 @@ CREATE TABLE IF NOT EXISTS image_cache (
     url VARCHAR,
     fetched TIMESTAMP DEFAULT current_timestamp
 );
+-- Sessions that opted in to fan rankings. nick_fold is unique by app logic, not a UNIQUE
+-- index, because DuckDB can't UPDATE a column that an index covers.
+CREATE TABLE IF NOT EXISTS fans (
+    sid VARCHAR PRIMARY KEY,
+    nickname VARCHAR NOT NULL,
+    nick_fold VARCHAR NOT NULL,
+    joined TIMESTAMP DEFAULT current_timestamp
+);
+-- Each fan's all-time minutes per artist, so a board never scans every session's plays.
+CREATE TABLE IF NOT EXISTS fan_hours (
+    sid VARCHAR NOT NULL,
+    artist_fold VARCHAR NOT NULL,
+    artist VARCHAR NOT NULL,
+    minutes DOUBLE NOT NULL,
+    PRIMARY KEY (sid, artist_fold)
+);
 """
 
 _lock = threading.Lock()

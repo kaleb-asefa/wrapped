@@ -13,8 +13,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from pydantic import BaseModel
 
-from . import db, enrich, images, ingest, net
+from . import db, enrich, fans, images, ingest, net
 from .analytics import explore, extras, overview
 from .config import settings
 
@@ -141,6 +142,7 @@ async def upload(
         if size > limit:
             raise HTTPException(413, f"Upload larger than {settings.max_upload_mb} MB")
         payload.append((f.filename or "upload.json", data))
+    nickname = (await run_in_threadpool(fans.me, sid))["nickname"]
     if replace:
         await run_in_threadpool(ingest.delete_session, sid)
     try:
@@ -154,6 +156,13 @@ async def upload(
             "No Spotify streaming history found. Upload Streaming_History_Audio_*.json files "
             "(or the .zip Spotify emailed you).",
         )
+    if nickname:
+        # A fan stays on the boards with their new totals; one whose new upload fails the
+        # plausibility check is taken off them by join().
+        try:
+            await run_in_threadpool(fans.join, sid, nickname)
+        except fans.FanError:
+            pass
     enrich.start(sid)
     return {**result.__dict__, "session": await run_in_threadpool(_session_info, sid)}
 
@@ -256,6 +265,48 @@ def get_search(q: Annotated[str, Query(min_length=1, max_length=100)], x_session
 def get_compare(a: str, b: str, x_session: SessionHeader = None):
     sid = _sid(x_session)
     return {"a": _run(sid, a, extras.compare_side), "b": _run(sid, b, extras.compare_side)}
+
+
+# ------------------------------------------------------------------ fan rankings
+
+
+class Nickname(BaseModel):
+    nickname: str
+
+
+async def _fans(fn: Callable, *args) -> Any:
+    try:
+        return await run_in_threadpool(fn, *args)
+    except fans.FanError as e:
+        raise HTTPException(e.status, e.detail) from e
+
+
+@app.get("/api/fans/me")
+async def get_fan(x_session: SessionHeader = None):
+    return await _fans(fans.me, _sid(x_session))
+
+
+@app.put("/api/fans/me")
+async def join_fans(body: Nickname, x_session: SessionHeader = None):
+    return await _fans(fans.join, _sid(x_session), body.nickname)
+
+
+@app.delete("/api/fans/me")
+async def leave_fans(x_session: SessionHeader = None):
+    await _fans(fans.leave, _sid(x_session))
+    return {"joined": False, "nickname": None}
+
+
+@app.get("/api/fans/artist")
+async def get_artist_fans(
+    name: Annotated[str, Query(min_length=1, max_length=300)], x_session: SessionHeader = None
+):
+    return await _fans(fans.artist_board, _sid(x_session), name)
+
+
+@app.get("/api/fans/ranks")
+async def get_fan_ranks(x_session: SessionHeader = None):
+    return await _fans(fans.my_ranks, _sid(x_session))
 
 
 # ------------------------------------------------------------------ export

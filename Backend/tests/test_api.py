@@ -219,6 +219,118 @@ def test_forgotten_track_record():
         assert out["total"] == 15  # the list shows 10 of them
 
 
+def _artist_plays(
+    artist: str, n: int, start: datetime, ms: int = 180000, offline: bool = False
+) -> list[dict]:
+    return [
+        {
+            "ts": (start + timedelta(minutes=5 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "ms_played": ms,
+            "master_metadata_track_name": f"{artist} song {i % 3}",
+            "master_metadata_album_artist_name": artist,
+            "master_metadata_album_album_name": "Album",
+            "spotify_track_uri": f"spotify:track:fan{abs(hash(artist)) % 10**6}{i % 3}",
+            "reason_start": "clickrow",
+            "reason_end": "trackdone",
+            "offline": offline,
+        }
+        for i in range(n)
+    ]
+
+
+def _fan_upload(client, sid: str, rows: list[dict], replace: bool = False) -> dict:
+    files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+    data = {"tz": "UTC", "replace": "true" if replace else "false"}
+    r = client.post("/api/upload", headers={"X-Session": sid}, files=files, data=data)
+    assert r.status_code == 200, r.text
+    return {"X-Session": sid}
+
+
+def test_fan_rankings():
+    t = datetime(2025, 3, 1, 8, tzinfo=UTC)
+    with TestClient(app) as client:
+        one = _fan_upload(client, "fan-one-session", _artist_plays("Giveon", 10, t))  # 0.5 h
+        two = _fan_upload(
+            client,
+            "fan-two-session",
+            _artist_plays("GIVĒON", 20, t) + _artist_plays("Other", 5, t + timedelta(days=1)),
+        )  # 1 h, spelled differently
+        three = _fan_upload(client, "fan-three-session", _artist_plays("giveon ", 10, t))  # ties with one
+        lurker = _fan_upload(client, "fan-lurker-session", _artist_plays("Giveon", 50, t))  # never joins
+
+        board = lambda h: client.get("/api/fans/artist", params={"name": "giveon"}, headers=h).json()  # noqa: E731
+        assert board(one) == {"artist": "giveon", "total": 0, "top": [], "you": None}
+
+        assert client.put("/api/fans/me", json={"nickname": "  Alpha  "}, headers=one).json() == {
+            "joined": True,
+            "nickname": "Alpha",
+        }
+        assert client.put("/api/fans/me", json={"nickname": "beta"}, headers=two).status_code == 200
+        assert client.put("/api/fans/me", json={"nickname": "Gamma"}, headers=three).status_code == 200
+
+        # nicknames: unique ignoring case, and a whitelist of characters
+        r = client.put("/api/fans/me", json={"nickname": "ALPHA"}, headers=three)
+        assert r.status_code == 409 and r.json()["detail"] == "That nickname is taken"
+        for bad in ("ab", "<b>hi</b>", "x" * 21):
+            assert client.put("/api/fans/me", json={"nickname": bad}, headers=three).status_code == 400
+
+        b = board(lurker)
+        assert b["artist"] == "GIVĒON"  # the spelling with the most hours
+        assert b["total"] == 3 and b["you"] is None  # the lurker never joined, so isn't ranked
+        assert [(f["rank"], f["nickname"], f["hours"]) for f in b["top"]] == [
+            (1, "beta", 1.0),
+            (2, "Alpha", 0.5),
+            (3, "Gamma", 0.5),  # same hours as Alpha, joined later
+        ]
+        assert board(three)["you"] == {"rank": 3, "hours": 0.5, "top_share": None}
+
+        # renaming keeps your place in the queue for ties
+        client.put("/api/fans/me", json={"nickname": "Alpha 2"}, headers=one)
+        ranks = client.get("/api/fans/ranks", headers=one).json()
+        assert [(r["artist"], r["rank"], r["total"]) for r in ranks["ranks"]] == [("Giveon", 2, 3)]
+        # nobody else plays "Other": that board is counted, not listed
+        ranks = client.get("/api/fans/ranks", headers=two).json()
+        assert [r["artist"] for r in ranks["ranks"]] == ["GIVĒON"] and ranks["solo"] == 1
+
+        # a new upload updates a fan's hours
+        _fan_upload(client, "fan-one-session", _artist_plays("Giveon", 30, t + timedelta(days=2)))
+        assert board(one)["you"]["rank"] == 1
+
+        # leaving, or deleting your data, takes you off every board
+        assert client.delete("/api/fans/me", headers=two).json() == {"joined": False, "nickname": None}
+        assert client.delete("/api/session", headers=three).status_code == 200
+        assert [f["nickname"] for f in board(lurker)["top"]] == ["Alpha 2"]
+        assert client.get("/api/fans/me", headers=three).json() == {"joined": False, "nickname": None}
+
+
+def test_fan_rankings_refuse_impossible_histories():
+    t = datetime(2025, 3, 1, 0, 5, tzinfo=UTC)
+    with TestClient(app) as client:
+        r = client.put(
+            "/api/fans/me", json={"nickname": "Nobody"}, headers={"X-Session": "fan-empty-session"}
+        )
+        assert r.status_code == 400 and r.json()["detail"] == "Upload your listening history first"
+
+        # 10 plays of 3 h each in one day
+        fake = _fan_upload(client, "fan-fake-session", _artist_plays("Giveon", 10, t, ms=3 * 3600 * 1000))
+        r = client.put("/api/fans/me", json={"nickname": "Faker"}, headers=fake)
+        assert r.status_code == 400 and "more than 24 hours" in r.json()["detail"]
+
+        # offline plays are logged at sync time and may pile up on one day: that's allowed
+        synced = _fan_upload(
+            client, "fan-synced-session", _artist_plays("Giveon", 10, t, ms=3 * 3600 * 1000, offline=True)
+        )
+        assert client.put("/api/fans/me", json={"nickname": "Synced"}, headers=synced).status_code == 200
+
+        # a fan whose replacement upload is impossible drops off the boards
+        ok = _fan_upload(client, "fan-later-fake-session", _artist_plays("Giveon", 5, t))
+        assert client.put("/api/fans/me", json={"nickname": "Later"}, headers=ok).status_code == 200
+        _fan_upload(
+            client, "fan-later-fake-session", _artist_plays("Giveon", 10, t, ms=3 * 3600 * 1000), replace=True
+        )
+        assert client.get("/api/fans/me", headers=ok).json()["joined"] is False
+
+
 def test_paging():
     with TestClient(app) as client:
         h = {"X-Session": "paging-session"}
