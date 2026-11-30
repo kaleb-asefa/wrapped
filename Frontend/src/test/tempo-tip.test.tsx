@@ -16,17 +16,19 @@ describe("TempoTip", () => {
           bpm: 120,
           minutes: 95,
           top: [
-            { name: "Lost Me", artist: "GIVĒON" },
-            { name: "Snooze", artist: "SZA" },
+            { name: "Lost Me", artist: "GIVĒON", image: "/api/img/track?id=a" },
+            { name: "Snooze", artist: "SZA", image: "/api/img/track?id=b" },
           ],
         }}
       />,
     );
     expect(screen.getByText("120–129 BPM")).toBeTruthy();
-    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Lost Me · GIVĒON",
-      "Snooze · SZA",
-    ]);
+    const [first, second, ...rest] = screen.getAllByRole("listitem");
+    expect(rest).toHaveLength(0);
+    expect(first).toHaveTextContent(/Lost Me.*GIVĒON/);
+    expect(second).toHaveTextContent(/Snooze.*SZA/);
+    expect(first?.querySelector("img")?.getAttribute("src")).toContain("id=a");
+    expect(second?.querySelector("img")?.getAttribute("src")).toContain("id=b");
   });
 
   it("leaves the list out when a bar has no tracks", () => {

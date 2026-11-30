@@ -385,4 +385,5 @@ def test_tempo_buckets_list_their_top_two_tracks():
     # C is in the 120s bucket too, but only the two most-listened tracks are listed.
     assert [x["name"] for x in buckets[120]["top"]] == ["Song A", "Song B"]
     assert buckets[120]["top"][0]["artist"] == "Tempo Artist"
+    assert all(x["image"] for x in buckets[120]["top"])
     assert [x["name"] for x in buckets[90]["top"]] == ["Song D"]

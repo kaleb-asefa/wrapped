@@ -791,16 +791,19 @@ def sound_detail(ctx: Ctx) -> dict[str, Any]:
         """
         WITH t AS (
             SELECT CAST(least(greatest(floor(tempo / 10) * 10, 60), 200) AS INTEGER) AS bpm, tkey,
-                   mode(track) AS name, mode(artist) AS artist, sum(mins) AS minutes
+                   mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id, sum(mins) AS minutes
             FROM pm WHERE tempo > 0 GROUP BY 1, 2
         ), r AS (
             SELECT *, row_number() OVER (PARTITION BY bpm ORDER BY minutes DESC, tkey) AS rk FROM t
         )
         SELECT bpm, sum(minutes) AS minutes,
-               coalesce(list({'name': name, 'artist': artist} ORDER BY rk) FILTER (WHERE rk <= 2), []) AS top
+               coalesce(list({'name': name, 'artist': artist, 'track_id': track_id} ORDER BY rk) FILTER (WHERE rk <= 2), []) AS top
         FROM r GROUP BY bpm ORDER BY bpm
         """
     )
+    for b in tempo:
+        for t in b["top"]:
+            with_image("tracks", t)
     modes = ctx.row(
         "SELECT sum(mins) FILTER (WHERE musical_mode = 1) / nullif(sum(mins) FILTER (WHERE musical_mode IS NOT NULL), 0) AS major FROM pm"
     )
