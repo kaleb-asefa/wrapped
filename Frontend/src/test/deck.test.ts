@@ -41,13 +41,8 @@ const item = (name: string, extra: object = {}) => ({
 
 const deckData = (): DeckData => ({
   label: "All time",
-  totals: {
-    streams: 19277,
-    activeDays: 512,
-    artists: 1400,
-    firstDay: "2022-12-27",
-    lastDay: "2026-09-04",
-  },
+  subtitle: "ALL-TIME LISTENING",
+  totals: { activeDays: 512, artists: 1400 },
   artists: [item("SZA"), item("Drake")],
   tracks: [item("Snooze"), item("Good Days")],
   albums: [item("SOS")],
@@ -148,19 +143,16 @@ describe("buildDeck", () => {
     );
   });
 
-  it("brings back the old intro and minutes wording", () => {
+  it("opens with v2's 'Your Rewind' intro naming the period, then the old minutes card", () => {
     const deck = buildDeck(deckData());
     const intro = fakeCtx();
     deck[0]?.render(intro.ctx);
-    expect(intro.texts).toEqual(expect.arrayContaining(["ALL TIME", "MADE WITH REWIND"]));
-    // Headline and paragraph wrap over several lines.
-    expect(intro.texts.join(" ")).toContain("Your listening, wrapped.");
-    expect(intro.texts.join(" ")).toContain(
-      "19,277 streams, from Dec 27, 2022 to Sep 4, 2026. Let's unwrap it.",
+    expect(intro.texts).toEqual(
+      expect.arrayContaining(["Rewind", "Your Rewind", "ALL-TIME LISTENING"]),
     );
     const year = fakeCtx();
-    buildDeck({ ...deckData(), label: "2025" })[0]?.render(year.ctx);
-    expect(year.texts.join(" ")).toContain("Your 2025 in sound.");
+    buildDeck({ ...deckData(), subtitle: "2025 LISTENING" })[0]?.render(year.ctx);
+    expect(year.texts).toContain("2025 LISTENING");
     const mins = fakeCtx();
     deck[1]?.render(mins.ctx);
     expect(mins.texts).toEqual(expect.arrayContaining(["YOU LISTENED FOR", "63,152", "minutes"]));
@@ -226,13 +218,8 @@ describe("loadDeckData", () => {
     respond();
     const d = await loadDeckData(new QueryClient(), "all", "All time", [2025]);
     expect(d?.label).toBe("All time");
-    expect(d?.totals).toEqual({
-      streams: 19277,
-      activeDays: 300,
-      artists: 1400,
-      firstDay: "2022-12-27",
-      lastDay: "2026-09-04",
-    });
+    expect(d?.subtitle).toBe("ALL-TIME LISTENING");
+    expect(d?.totals).toEqual({ activeDays: 300, artists: 1400 });
     expect(d?.artists[0]).toMatchObject({
       name: "SZA",
       minutes: 6000,
@@ -254,7 +241,10 @@ describe("loadDeckData", () => {
     respond();
     const d = await loadDeckData(new QueryClient(), "last90", "Last 90 days", [2025]);
     expect(d?.label).toBe("Last 90 days");
+    expect(d?.subtitle).toBe("LAST 90 DAYS LISTENING");
     expect(d?.recaps).toEqual([]);
+    const y = await loadDeckData(new QueryClient(), "2025", "2025", [2025]);
+    expect(y?.subtitle).toBe("2025 LISTENING");
   });
 
   it("returns null when there is nothing to show", async () => {

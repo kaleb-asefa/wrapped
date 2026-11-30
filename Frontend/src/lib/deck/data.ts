@@ -114,13 +114,8 @@ export async function loadDeckData(
   const t = ov?.totals ?? {};
   return {
     label,
-    totals: {
-      streams: t.streams ?? 0,
-      activeDays: t.active_days ?? 0,
-      artists: t.artists ?? 0,
-      firstDay: t.first_day ?? null,
-      lastDay: t.last_day ?? null,
-    },
+    subtitle: `${period === "all" ? "ALL-TIME" : label.toUpperCase()} LISTENING`,
+    totals: { activeDays: t.active_days ?? 0, artists: t.artists ?? 0 },
     artists: artists ?? [],
     tracks: tracks ?? [],
     albums: albums ?? [],

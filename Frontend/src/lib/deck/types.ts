@@ -36,14 +36,10 @@ export interface Recap {
 export interface DeckData {
   /** Period label from the header, e.g. "All time" or "2025". */
   label: string;
-  /** For the intro and minutes cards. */
-  totals: {
-    streams: number;
-    activeDays: number;
-    artists: number;
-    firstDay: string | null;
-    lastDay: string | null;
-  };
+  /** Under "Your Rewind" on the intro: "ALL-TIME LISTENING", "2025 LISTENING", … */
+  subtitle: string;
+  /** For the minutes card. */
+  totals: { activeDays: number; artists: number };
   artists: DeckItem[];
   tracks: DeckItem[];
   albums: DeckItem[];

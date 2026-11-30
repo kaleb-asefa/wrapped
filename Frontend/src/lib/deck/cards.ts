@@ -1,18 +1,20 @@
 /**
  * Canvas renderers for the Wrapped share deck.
  *
- * The deck (cards, recaps, story controls) comes from rewind-v2; the look is the old Wrapped
- * story's: one soft diagonal gradient per card, the serif "Rewind." logo, small letter-spaced
- * kickers in white/70, white type for names and white/70–80 for the rest, and "made with
- * rewind" at the foot. Portrait cards are laid out in the old story's CSS units (432×768,
- * Tailwind sizes) and scaled 2.5× onto the 1080×1920 canvas.
+ * The deck (cards, recaps, story controls) comes from rewind-v2. The intro and the yearly
+ * recaps keep v2's dark-and-green look (v2.ts); every other card has the old Wrapped story's:
+ * one soft diagonal gradient per card, the serif "Rewind." logo, small letter-spaced kickers
+ * in white/70, white type for names and white/70–80 for the rest, and "made with rewind" at
+ * the foot. Those are laid out in the old story's CSS units (432×768, Tailwind sizes) and
+ * scaled 2.5× onto the 1080×1920 canvas.
  */
-import { date, duration, fmt, hue } from "@/lib/format";
+import { duration, fmt, hue } from "@/lib/format";
 
-import type { Card, DeckData, DeckItem, Recap } from "./types";
+import { LANDSCAPE, PORTRAIT } from "./size";
+import type { Card, DeckData, DeckItem } from "./types";
+import { cardIntro, cardRecap } from "./v2";
 
-export const PORTRAIT = { w: 1080, h: 1920 };
-export const LANDSCAPE = { w: 1920, h: 1080 };
+export { LANDSCAPE, PORTRAIT };
 
 /** Old story frame in CSS px; canvas units are 2.5× these. */
 const CSS = { w: 432, h: 768, scale: 2.5 };
@@ -34,9 +36,6 @@ const GRADIENTS = [
   ["#b30018", "#700622", "#330520"], // red
 ] as const;
 
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const HEAT = [white(0.1), white(0.3), white(0.5), white(0.72), white(0.95)];
-
 const initial = (name: string | null | undefined) =>
   (
     String(name ?? "?")
@@ -44,7 +43,6 @@ const initial = (name: string | null | undefined) =>
       .trim()
       .charAt(0) || "?"
   ).toUpperCase();
-const daysInYear = (y: number) => ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365);
 
 /** Drawing helpers bound to one context; coordinates are in whatever units the caller set. */
 function painter(ctx: CanvasRenderingContext2D) {
@@ -294,36 +292,6 @@ const empty = (
   }),
 ];
 
-function cardIntro(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
-  const t = d.totals;
-  portrait(ctx, bg, (p, al) => [
-    kicker(ctx, p, al, d.label, "center"),
-    gap(16),
-    text(
-      ctx,
-      p,
-      al,
-      /^\d{4}$/.test(d.label) ? `Your ${d.label} in sound.` : "Your listening, wrapped.",
-      {
-        size: 48,
-        lh: 48,
-        weight: 800,
-        a: "center",
-      },
-    ),
-    gap(16),
-    text(
-      ctx,
-      p,
-      al,
-      t.firstDay && t.lastDay
-        ? `${fmt(t.streams)} streams, from ${date(t.firstDay)} to ${date(t.lastDay)}. Let's unwrap it.`
-        : `${fmt(t.streams)} streams. Let's unwrap it.`,
-      { size: 16, lh: 24, weight: 400, alpha: 0.75, a: "center" },
-    ),
-  ]);
-}
-
 function cardMinutes(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
   const t = d.totals;
   portrait(ctx, bg, (p, al) => [
@@ -513,169 +481,6 @@ function cardVibe(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
   ]);
 }
 
-interface Tile {
-  label: string;
-  value: string;
-  sub?: string;
-  img?: HTMLImageElement | null;
-  withImg?: boolean;
-  circle?: boolean;
-}
-
-/** rewind-v2's yearly recap layout, in the old story's colours (native 1920×1080 units). */
-function cardRecap(ctx: CanvasRenderingContext2D, r: Recap, bg: number) {
-  const { w: W, h: H } = LANDSCAPE;
-  const LP = 72;
-  const p = painter(ctx);
-  const heat = r.heat;
-  p.background(W, H, bg);
-  p.logo(LP, LP - 6, CSS.scale);
-  ctx.textAlign = "right";
-  ctx.textBaseline = "alphabetic";
-  p.font(800, 62);
-  ctx.fillStyle = white();
-  ctx.fillText(String(r.year), W - LP, LP + 50);
-  ctx.textAlign = "left";
-  const gapX = 24;
-  const tw = (W - LP * 2 - gapX * 3) / 4;
-  const th = 214;
-
-  const tile = (x: number, y: number, t: Tile) => {
-    p.roundRect(x, y, tw, th, 30);
-    ctx.fillStyle = white(0.1);
-    ctx.fill();
-    ctx.textAlign = "left";
-    p.ls(5);
-    p.font(700, 22);
-    ctx.fillStyle = white(0.6);
-    ctx.fillText(p.ellipsize(t.label, tw - 60), x + 30, y + 52);
-    p.ls(0);
-    let tx = x + 30;
-    if (t.withImg) {
-      const s = 76;
-      p.cover(t.img, x + 30, y + 84, s, s, t.circle ? s / 2 : 16, t.value);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
-      tx += s + 20;
-    }
-    const maxW = tw - (tx - x) - 30;
-    ctx.fillStyle = white();
-    // Shrink long names before cutting them (v2's fitFont), 42 px down to 28 px.
-    let size = 42;
-    p.font(700, size);
-    while (size > 28 && ctx.measureText(t.value).width > maxW) p.font(700, (size -= 2));
-    ctx.fillText(p.ellipsize(t.value, maxW), tx, y + 136);
-    if (t.sub) {
-      ctx.fillStyle = white(0.7);
-      p.font(400, 26);
-      ctx.fillText(p.ellipsize(t.sub, maxW), tx, y + 176);
-    }
-  };
-  const streams = (it: DeckItem | null) =>
-    it?.streams != null ? `${fmt(it.streams)} streams` : "";
-  const tiles: Tile[] = [
-    {
-      label: "TOP ARTIST",
-      value: r.artist?.name ?? "—",
-      sub: streams(r.artist),
-      img: r.artist?.img,
-      withImg: true,
-      circle: true,
-    },
-    {
-      label: "TOP SONG",
-      value: r.track?.name ?? "—",
-      sub: r.track?.artist ?? "",
-      img: r.track?.img,
-      withImg: true,
-    },
-    {
-      label: "TOP ALBUM",
-      value: r.album?.name ?? "—",
-      sub: r.album?.artist ?? "",
-      img: r.album?.img,
-      withImg: true,
-    },
-    // This API's top genre carries minutes, not streams.
-    {
-      label: "TOP GENRE",
-      value: r.genre?.name ?? "—",
-      sub: streams(r.genre) || (r.genre?.minutes != null ? `${fmt(r.genre.minutes)} minutes` : ""),
-    },
-  ];
-  tiles.forEach((t, i) => tile(LP + i * (tw + gapX), 170, t));
-
-  // Activity heatmap
-  const gridY = 480;
-  const gx = LP + 54;
-  const offset = new Date(Date.UTC(r.year, 0, 1)).getUTCDay();
-  const total = offset + daysInYear(r.year);
-  const step = (W - LP * 2 - 54) / Math.ceil(total / 7);
-  const cell = step - 5;
-  const level = new Map(heat.days.map((d) => [d.date, d.level]));
-  p.ls(2);
-  p.font(600, 22);
-  ctx.fillStyle = white(0.6);
-  for (let m = 0; m < 12; m++) {
-    const day = offset + Math.round((Date.UTC(r.year, m, 1) - Date.UTC(r.year, 0, 1)) / 86400000);
-    ctx.fillText(MONTHS[m]!, gx + Math.floor(day / 7) * step, gridY - 16);
-  }
-  p.ls(0);
-  ctx.textAlign = "right";
-  p.font(400, 20);
-  ["", "Mon", "", "Wed", "", "Fri", ""].forEach(
-    (lab, row) => lab && ctx.fillText(lab, gx - 16, gridY + row * step + cell * 0.8),
-  );
-  ctx.textAlign = "left";
-  for (let i = offset; i < total; i++) {
-    const day = new Date(Date.UTC(r.year, 0, 1 + i - offset)).toISOString().slice(0, 10);
-    p.roundRect(gx + Math.floor(i / 7) * step, gridY + (i % 7) * step, cell, cell, 4);
-    ctx.fillStyle = HEAT[level.get(day) ?? 0] ?? HEAT[0]!;
-    ctx.fill();
-  }
-  const ly = gridY + 7 * step + 34;
-  p.font(400, 20);
-  let lx = W - LP - 212;
-  ctx.fillStyle = white(0.6);
-  ctx.fillText("Less", lx, ly);
-  lx += 46;
-  HEAT.forEach((c) => {
-    p.roundRect(lx, ly - 14, 16, 16, 4);
-    ctx.fillStyle = c;
-    ctx.fill();
-    lx += 22;
-  });
-  ctx.fillStyle = white(0.6);
-  ctx.fillText("More", lx + 8, ly);
-
-  const loyal = r.loyal;
-  const bottom: Tile[] = [
-    {
-      label: "MINUTES",
-      value: fmt(heat.total_minutes),
-      sub: `${fmt(heat.total_minutes / 60)} hours`,
-    },
-    { label: "STREAMS", value: fmt(heat.total_streams), sub: "songs played" },
-    { label: "ACTIVE DAYS", value: fmt(heat.active_days), sub: `of ${daysInYear(r.year)}` },
-    {
-      label: loyal?.plays != null ? `NEVER SKIPPED · ${fmt(loyal.plays)} plays` : "NEVER SKIPPED",
-      value: loyal?.name ?? "—",
-      sub: loyal?.artist ?? "",
-      img: loyal?.img,
-      withImg: true,
-    },
-  ];
-  bottom.forEach((t, i) => tile(LP + i * (tw + gapX), 768, t));
-
-  ctx.textAlign = "center";
-  p.ls(2.5);
-  p.font(400, 25);
-  ctx.fillStyle = white(0.5);
-  ctx.fillText("MADE WITH REWIND", W / 2, H - 40);
-  p.ls(0);
-  ctx.textAlign = "left";
-}
-
 function cardNoData(ctx: CanvasRenderingContext2D) {
   portrait(ctx, 0, (p, al) => [
     text(ctx, p, al, "Nothing to share yet", { size: 30, lh: 36, weight: 800, a: "center" }),
@@ -715,7 +520,7 @@ export function buildDeck(d: DeckData | null): Card[] {
       .filter(Boolean)
       .join(" · ");
   return [
-    card("Intro", (c) => cardIntro(c, d, 0)),
+    card("Intro", (c) => cardIntro(c, d)),
     card("Minutes", (c) => cardMinutes(c, d, 1)),
     card("Top genre", (c) => cardGenre(c, d, 2)),
     card("Top artist", (c) =>
@@ -745,10 +550,10 @@ export function buildDeck(d: DeckData | null): Card[] {
       cardList(c, 1, "Your top albums", d.albums, { sub: (it) => it.artist ?? "" }),
     ),
     card("Your vibe", (c) => cardVibe(c, d, 2)),
-    ...d.recaps.map((r, i) => ({
+    ...d.recaps.map((r) => ({
       title: String(r.year),
       ...LANDSCAPE,
-      render: (c: CanvasRenderingContext2D) => cardRecap(c, r, 3 + i),
+      render: (c: CanvasRenderingContext2D) => cardRecap(c, r),
     })),
   ];
 }

@@ -7,7 +7,8 @@ import type { DeckData } from "@/lib/deck/types";
 
 const data: DeckData = {
   label: "All time",
-  totals: { streams: 10, activeDays: 2, artists: 1, firstDay: null, lastDay: null },
+  subtitle: "ALL-TIME LISTENING",
+  totals: { activeDays: 2, artists: 1 },
   artists: [{ name: "SZA" }],
   tracks: [{ name: "Snooze", artist: "SZA" }],
   albums: [],
