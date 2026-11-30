@@ -233,7 +233,6 @@ def sound(ctx: Ctx) -> dict[str, Any]:
         q: (agg.get(q) or 0) / covered if covered else 0 for q in ("pumped", "intense", "chill", "moody")
     }
     headline = max(quads, key=quads.get) if covered else None
-    words = {"pumped": "Euphoric", "intense": "Fierce", "chill": "Mellow", "moody": "Brooding"}
     tempo = agg.get("tempo")
     pace = _label(tempo, [(95, "Laid-back"), (112, "Steady"), (126, "Upbeat")], "Racing")
     vibe = []
@@ -266,7 +265,7 @@ def sound(ctx: Ctx) -> dict[str, Any]:
         "coverage": covered / agg["total"] if agg.get("total") else 0,
         "quadrants": quads,
         "headline": headline,
-        "word": words.get(headline) if headline else None,
+        "word": headline.capitalize() if headline else None,
         "averages": {
             k: agg.get(k)
             for k in (

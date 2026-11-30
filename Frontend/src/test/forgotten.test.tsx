@@ -38,8 +38,8 @@ describe("ForgottenFavourites", () => {
       />,
     );
     expect(screen.getByText("37 songs")).toBeTruthy();
-    expect(screen.getByText(/Your top 3:/)).toBeTruthy();
-    expect(screen.getByText(/54% of songs on lists like this came back/)).toBeTruthy();
+    expect(screen.getByText(/top 3 shown/)).toBeTruthy();
+    expect(screen.getByText(/54% of songs like these got played again/)).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByText("Copy Spotify links")));
     expect(writeText).toHaveBeenCalledWith(
       "https://open.spotify.com/track/abc\nhttps://open.spotify.com/track/def",
@@ -53,6 +53,6 @@ describe("ForgottenFavourites", () => {
     );
     expect(screen.getByText(/was heard in the last 90 days/)).toBeTruthy();
     expect(screen.queryByText("Copy Spotify links")).toBeNull();
-    expect(screen.queryByText(/Tested on your past/)).toBeNull();
+    expect(screen.queryByText(/got played again/)).toBeNull();
   });
 });

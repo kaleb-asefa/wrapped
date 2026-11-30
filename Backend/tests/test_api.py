@@ -387,3 +387,42 @@ def test_tempo_buckets_list_their_top_two_tracks():
     assert buckets[120]["top"][0]["artist"] == "Tempo Artist"
     assert all(x["image"] for x in buckets[120]["top"])
     assert [x["name"] for x in buckets[90]["top"]] == ["Song D"]
+
+
+def test_sound_word_is_the_leading_mood_name():
+    from app import db
+
+    cur = db.cursor()
+    # Mostly calm and downbeat (moody), a little upbeat (pumped).
+    moods = {"moodA": (0.2, 0.2, 6), "moodB": (0.8, 0.8, 2)}
+    rows = []
+    t = datetime(2025, 4, 1, 12, tzinfo=UTC)
+    for tid, (valence, energy, n) in moods.items():
+        cur.execute(
+            "INSERT OR REPLACE INTO track_meta (track_id, valence, energy) VALUES (?, ?, ?)",
+            [tid, valence, energy],
+        )
+        for _ in range(n):
+            t += timedelta(minutes=4)
+            rows.append(
+                {
+                    "ts": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "ms_played": 200000,
+                    "master_metadata_track_name": f"Mood {tid[-1]}",
+                    "master_metadata_album_artist_name": "Mood Artist",
+                    "master_metadata_album_album_name": "Mood Album",
+                    "spotify_track_uri": f"spotify:track:{tid}",
+                    "reason_start": "clickrow",
+                    "reason_end": "trackdone",
+                    "skipped": False,
+                }
+            )
+    with TestClient(app) as client:
+        h = {"X-Session": "mood-session"}
+        files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+        upload(client, h, files)
+        sound = client.get("/api/explore/sound", headers=h).json()
+
+    # The big word must match the mood names on the chart, not a second vocabulary ("Brooding").
+    assert sound["headline"] == "moody"
+    assert sound["word"] == "Moody"

@@ -300,7 +300,7 @@ export function ForgottenFavourites({ d }: { d: AnyRow }) {
       title="Songs you forgot you loved"
       sub={
         rec
-          ? `Tested on your past: ${pct(rec.list_rate)} of songs on lists like this came back within 6 months, vs ${pct(rec.any_rate)} of all quiet songs.`
+          ? `${pct(rec.list_rate)} of songs like these got played again within 6 months, vs ${pct(rec.any_rate)} of other songs you stopped playing`
           : undefined
       }
       info={
@@ -318,7 +318,7 @@ export function ForgottenFavourites({ d }: { d: AnyRow }) {
       {tracks.length ? (
         <>
           <BigWord
-            sub={`played 5+ times and not heard in ${d.quiet_days}+ days${d.total > tracks.length ? `. Your top ${tracks.length}:` : ""}`}
+            sub={`played 5+ times, not heard in the last ${d.quiet_days} days${d.total > tracks.length ? ` · top ${tracks.length} shown` : ""}`}
           >
             {fmt(d.total)} {d.total === 1 ? "song" : "songs"}
           </BigWord>
@@ -920,7 +920,7 @@ export function DeepCutsChapter() {
               </div>
             </Panel>
             <Panel
-              title="Album commitment"
+              title="Albums or singles"
               info="A full-album session is a run of 5+ different tracks from one album, back to back."
             >
               <BigWord sub={`${fmt(d.album_commitment.full_album_runs)} full-album sessions`}>
@@ -934,7 +934,7 @@ export function DeepCutsChapter() {
                 />
               </div>
             </Panel>
-            <Panel title="Albums you sit through">
+            <Panel title="Albums you play through" sub="5+ tracks in a row">
               {d.most_committed_albums.length ? (
                 d.most_committed_albums.map((a: AnyRow) => (
                   <EntityRow
@@ -950,7 +950,7 @@ export function DeepCutsChapter() {
               )}
             </Panel>
             {d.most_in_one_day && (
-              <Panel title="Most in one day">
+              <Panel title="Most plays in one day">
                 <div className="flex items-center gap-4">
                   <Cover
                     src={d.most_in_one_day.image}
