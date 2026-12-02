@@ -4,6 +4,8 @@ import {
   ArrowUp,
   HelpCircle,
   Loader2,
+  Pause,
+  Play,
   Sparkles,
   TriangleAlert,
   Upload,
@@ -14,6 +16,7 @@ import { useState, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { imgSrc, type AnyRow, type Entity } from "@/lib/api";
 import { duration, fmt, hue } from "@/lib/format";
+import { usePreview } from "@/lib/preview";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ cover art */
@@ -284,6 +287,35 @@ export function EntityLink({
   );
 }
 
+/** Play/pause over a track's cover. Shows on hover (always on touch screens and while
+ *  playing); hidden for songs Deezer has no preview of. */
+function CoverPlay({ trackId, name }: { trackId: string; name: string }) {
+  const { state, toggle } = usePreview(trackId);
+  if (state === "missing") return null;
+  const on = state !== "idle";
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={on ? `Pause ${name}` : `Play a preview of ${name}`}
+      className={cn(
+        "absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white transition-opacity",
+        on
+          ? "opacity-100"
+          : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:bg-black/25 pointer-coarse:opacity-100",
+      )}
+    >
+      {state === "loading" ? (
+        <Loader2 className="size-4 animate-spin" />
+      ) : on ? (
+        <Pause className="size-4 fill-current" />
+      ) : (
+        <Play className="size-4 fill-current" />
+      )}
+    </button>
+  );
+}
+
 export function EntityRow({
   item,
   kind,
@@ -308,12 +340,17 @@ export function EntityRow({
           {rank}
         </span>
       )}
-      <Cover
-        src={item.image}
-        name={item.name ?? item.track ?? "?"}
-        round={kind.startsWith("artist")}
-        className={compact ? "size-10" : "size-12"}
-      />
+      <div className="relative shrink-0">
+        <Cover
+          src={item.image}
+          name={item.name ?? item.track ?? "?"}
+          round={kind.startsWith("artist")}
+          className={compact ? "size-10" : "size-12"}
+        />
+        {kind.startsWith("track") && item.track_id && (
+          <CoverPlay trackId={item.track_id} name={item.name ?? item.track ?? "song"} />
+        )}
+      </div>
       <div className="min-w-0 flex-1">
         <EntityLink kind={kind} id={id} className="block truncate font-semibold">
           {item.name ?? item.track}
