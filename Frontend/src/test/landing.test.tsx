@@ -47,19 +47,22 @@ describe("Landing page", () => {
     renderLanding(false);
     expect(screen.queryByText("What you get")).toBeNull();
     expect(screen.queryByText("How it works")).toBeNull();
-    expect(screen.getByText("How to get your data")).toBeInTheDocument();
   });
 
-  it("shows the steps to get your data to first-time visitors", () => {
+  it("keeps the hero to one line, the button and the privacy note", () => {
     renderLanding(false);
-    expect(screen.getByText("Get your full history")).toBeInTheDocument();
+    expect(
+      screen.getByText("Charts, moods, habits and your own Wrapped from your Spotify history."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Rewind my history/)).toBeInTheDocument();
+    expect(screen.queryByText(/Some songs take you/)).toBeNull();
+    expect(screen.queryByText("How to get your data")).toBeNull();
   });
 
-  it("drops the data how-to link and steps once you have data", async () => {
-    renderLanding(true);
-    expect(await screen.findByText(/Your dashboard/)).toBeInTheDocument();
-    expect(screen.queryByText("How to get your data")).toBeNull();
-    expect(screen.queryByText("Get your full history")).toBeNull();
+  it("keeps the features and the steps to get your data", () => {
+    renderLanding(false);
+    expect(screen.getByText("Far beyond a top-5 list")).toBeInTheDocument();
+    expect(screen.getByText("Get your full history")).toBeInTheDocument();
   });
 
   // Visitors upload to the owner's deployment, so "your own server" would be untrue for them.
