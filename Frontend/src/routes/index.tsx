@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, Heart, Lock, Play } from "lucide-react";
+import { ArrowUpRight, Heart, Lock, Play } from "lucide-react";
 import { motion } from "motion/react";
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { Cover, Kicker } from "@/components/kit";
+import { Cover } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
 import { api, type AnyRow } from "@/lib/api";
@@ -35,17 +35,8 @@ export const Route = createFileRoute("/")({
   component: Landing,
 });
 
-const FEATURES = [
-  { t: "Charts", d: "Top artists, tracks, albums and genres for any period, with rank moves." },
-  { t: "Bar races", d: "Your top artists, month by month." },
-  { t: "Mood and sound", d: "Energy, tempo and mood across your library." },
-  { t: "Habits", d: "When you listen, streaks, skips and new discoveries." },
-  { t: "Your own Wrapped", d: "A shareable story for any year or range." },
-  { t: "Compare", d: "Two periods side by side." },
-];
-
-const STEPS = [
-  { t: "Open privacy settings", d: "Spotify account → Security & privacy → Account privacy." },
+const STEPS: { t: string; d?: string; href?: string }[] = [
+  { t: "Open your Spotify privacy settings", href: "https://www.spotify.com/account/privacy/" },
   { t: "Request your history", d: "Tick “Extended streaming history”." },
   { t: "Wait for the email", d: "Usually a few days, up to 30." },
   { t: "Upload it here", d: "The .zip or the Streaming_History_Audio_*.json files." },
@@ -104,8 +95,7 @@ function Landing() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, ease: "easeOut" }}
               >
-                <Kicker>A life in songs</Kicker>
-                <h1 className="mt-6 font-display text-[clamp(5.5rem,15vw,12rem)] leading-[0.8] tracking-tight">
+                <h1 className="font-display text-[clamp(5.5rem,15vw,12rem)] leading-[0.8] tracking-tight">
                   Rewind<span className="text-primary">.</span>
                 </h1>
                 <p className="mt-8 font-display text-4xl leading-[1.05] md:text-6xl">
@@ -114,7 +104,7 @@ function Landing() {
                   <em className="text-primary">right back.</em>
                 </p>
                 <p className="mt-6 max-w-md text-muted-foreground">
-                  Your Spotify streaming history as charts, moods and habits.
+                  Charts, moods, habits and your own Wrapped from your Spotify history.
                 </p>
                 <div className="mt-8 flex flex-wrap items-center gap-6">
                   <Link
@@ -147,45 +137,37 @@ function Landing() {
           />
         </section>
 
-        <section className="mx-auto max-w-5xl px-6 py-16">
-          <Kicker>What's inside</Kicker>
-          <ul className="mt-8 grid gap-x-12 gap-y-8 sm:grid-cols-2">
-            {FEATURES.map(({ t, d }) => (
-              <li key={t} className="border-t border-border/60 pt-4">
-                <h3 className="font-bold">{t}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{d}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section id="get-your-data" className="mx-auto max-w-5xl scroll-mt-10 px-6 py-16">
-          <div className="glass rounded-[2rem] p-8 md:p-12">
+        {!loaded && (
+          <section id="get-your-data" className="mx-auto max-w-3xl scroll-mt-10 px-6 py-20">
             <h2 className="font-display text-3xl tracking-tight md:text-4xl">
               Get your full history
             </h2>
-            <p className="mt-1 text-muted-foreground">Free, and two minutes to request.</p>
-            <ol className="mt-8 grid gap-6 md:grid-cols-4">
-              {STEPS.map(({ t, d }, i) => (
-                <li key={t}>
-                  <span className="grid size-9 place-items-center rounded-full bg-primary/15 font-bold text-primary">
+            <ol className="mt-8 space-y-6">
+              {STEPS.map(({ t, d, href }, i) => (
+                <li key={t} className="flex gap-4">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-bold text-primary">
                     {i + 1}
                   </span>
-                  <h3 className="mt-3 font-bold">{t}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{d}</p>
+                  <div className="pt-1">
+                    {href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 font-bold hover:text-primary"
+                      >
+                        {t} <ArrowUpRight className="size-4" />
+                      </a>
+                    ) : (
+                      <h3 className="font-bold">{t}</h3>
+                    )}
+                    {d && <p className="mt-0.5 text-sm text-muted-foreground">{d}</p>}
+                  </div>
                 </li>
               ))}
             </ol>
-            <a
-              href="https://www.spotify.com/account/privacy/"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-8 inline-flex items-center gap-2 font-semibold text-primary hover:underline"
-            >
-              Open Spotify privacy settings <ArrowRight className="size-4" />
-            </a>
-          </div>
-        </section>
+          </section>
+        )}
       </main>
 
       <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
@@ -206,6 +188,7 @@ function HeroMemory() {
     staleTime: 5 * 60 * 1000,
   });
   const track: AnyRow | undefined = data?.top?.track ?? undefined;
+  if (!track) return null;
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -213,28 +196,18 @@ function HeroMemory() {
       transition={{ duration: 0.8, delay: 0.4 }}
       className="absolute right-6 bottom-28 hidden max-w-sm flex-col items-end text-right md:flex lg:right-10"
     >
-      {track ? (
-        <>
-          <div className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
-            Most played · all time
+      <div className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
+        Most played · all time
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <div className="min-w-0">
+          <div className="truncate font-display text-3xl leading-tight italic">{track.name}</div>
+          <div className="truncate text-sm text-muted-foreground">
+            {track.artist} · {fmt(track.streams)} plays
           </div>
-          <div className="mt-3 flex items-center gap-3">
-            <div className="min-w-0">
-              <div className="truncate font-display text-3xl leading-tight italic">
-                {track.name}
-              </div>
-              <div className="truncate text-sm text-muted-foreground">
-                {track.artist} · {fmt(track.streams)} plays
-              </div>
-            </div>
-            <Cover src={track.image} name={track.name} className="size-14 shrink-0 shadow-2xl" />
-          </div>
-        </>
-      ) : (
-        <div className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
-          Every stream since day one
         </div>
-      )}
+        <Cover src={track.image} name={track.name} className="size-14 shrink-0 shadow-2xl" />
+      </div>
       <div className="mt-4 flex h-6 items-end gap-1">
         {[0, 0.25, 0.1, 0.4, 0.2].map((d, i) => (
           <span

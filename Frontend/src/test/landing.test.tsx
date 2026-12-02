@@ -50,10 +50,16 @@ describe("Landing page", () => {
     expect(screen.getByText("How to get your data")).toBeInTheDocument();
   });
 
-  it("drops the data how-to link once you have data", async () => {
+  it("shows the steps to get your data to first-time visitors", () => {
+    renderLanding(false);
+    expect(screen.getByText("Get your full history")).toBeInTheDocument();
+  });
+
+  it("drops the data how-to link and steps once you have data", async () => {
     renderLanding(true);
     expect(await screen.findByText(/Your dashboard/)).toBeInTheDocument();
     expect(screen.queryByText("How to get your data")).toBeNull();
+    expect(screen.queryByText("Get your full history")).toBeNull();
   });
 
   // Visitors upload to the owner's deployment, so "your own server" would be untrue for them.
