@@ -134,8 +134,8 @@ function Landing() {
                   )}
                 </div>
                 <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
-                  <Lock className="size-3.5 text-primary" /> No Spotify login. Your files stay on
-                  your own server.
+                  <Lock className="size-3.5 text-primary" /> No Spotify login. Your history stays on
+                  this server.
                 </div>
               </motion.div>
             </div>

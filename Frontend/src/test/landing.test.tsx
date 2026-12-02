@@ -55,4 +55,11 @@ describe("Landing page", () => {
     expect(await screen.findByText(/Your dashboard/)).toBeInTheDocument();
     expect(screen.queryByText("How to get your data")).toBeNull();
   });
+
+  // Visitors upload to the owner's deployment, so "your own server" would be untrue for them.
+  it("says the history stays on this server", () => {
+    renderLanding(false);
+    expect(screen.getByText(/stays on this server/)).toBeInTheDocument();
+    expect(screen.queryByText(/your own server/)).toBeNull();
+  });
 });

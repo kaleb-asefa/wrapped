@@ -286,7 +286,7 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm text-muted-foreground md:flex-row md:px-6">
           <div className="flex flex-col gap-1 text-center md:text-left">
             <span className="text-xs font-bold tracking-widest uppercase">Rewind Analytics</span>
-            <span>Your data stays on your own server</span>
+            <span>Your data stays on this server</span>
           </div>
           <span className="text-center">Metadata from ReccoBeats, Deezer & MusicBrainz</span>
         </div>
