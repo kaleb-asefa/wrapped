@@ -37,18 +37,6 @@ function useMounted() {
 }
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Rewind — Your whole Spotify history, decoded" },
-      {
-        name: "description",
-        content:
-          "Upload your Spotify Extended Streaming History for charts, rank races, moods, genres, habits and your own Wrapped — any day of the year.",
-      },
-      { property: "og:title", content: "Rewind — Your whole Spotify history, decoded" },
-      { property: "og:description", content: "Way more than Wrapped. Every stream since day one." },
-    ],
-  }),
   component: Landing,
 });
 

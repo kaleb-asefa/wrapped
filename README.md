@@ -61,10 +61,11 @@ Every page respects the period picker: all time, last 30/90/180/365 days, or any
 
 ```bash
 cd Backend  && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
-cd Frontend && API_PROXY_TARGET=http://127.0.0.1:8000 npm run build && PORT=3000 node .output/server/index.mjs
+cd Frontend && VITE_SITE_URL=https://your.domain API_PROXY_TARGET=http://127.0.0.1:8000 npm run build && PORT=3000 node .output/server/index.mjs
 ```
 
-`API_PROXY_TARGET` is baked in at build time. Keep the API on a single worker (DuckDB is single-writer). Settings: see `Backend/.env.example`.
+`API_PROXY_TARGET` and `VITE_SITE_URL` are baked in at build time. `VITE_SITE_URL` is the public
+address; link previews (WhatsApp, X, Discord, iMessage) need it to show the `og.jpg` card. Keep the API on a single worker (DuckDB is single-writer). Settings: see `Backend/.env.example`.
 
 ## Development
 
