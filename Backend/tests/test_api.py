@@ -626,8 +626,8 @@ def test_sound_word_is_the_leading_mood_name():
 
 
 def _fake_deezer(monkeypatch, responses: dict[str, object]) -> list[str]:
-    """Route Deezer calls in enrich and previews to `responses` (keyed by url, plus the search
-    query for searches) and return the list of keys asked for."""
+    """Route Deezer (JSON) and Spotify (page) calls in enrich and previews to `responses`
+    (keyed by url, plus the search query for searches) and return the list of keys asked for."""
     from app import enrich, previews
 
     asked: list[str] = []
@@ -637,9 +637,20 @@ def _fake_deezer(monkeypatch, responses: dict[str, object]) -> list[str]:
         asked.append(key)
         return responses.get(key)
 
+    async def fake_text(source, url, retries=1):
+        asked.append(url)
+        return responses.get(url)
+
     monkeypatch.setattr(enrich, "get_json", fake)
     monkeypatch.setattr(previews, "get_json", fake)
+    monkeypatch.setattr(previews, "get_text", fake_text)
     return asked
+
+
+def _embed_page(entity: dict) -> str:
+    """A Spotify embed page carrying `entity` the way open.spotify.com/embed does."""
+    data = {"props": {"pageProps": {"state": {"data": {"entity": entity}}}}}
+    return f'<html><script id="__NEXT_DATA__" type="application/json">{orjson.dumps(data).decode()}</script></html>'
 
 
 def _plays(tracks: dict[str, tuple[str, str]], start: datetime, album: str = "Some Album") -> list[dict]:
@@ -693,7 +704,8 @@ def test_preview_resolves_a_fresh_url_and_caches_it_until_it_expires(monkeypatch
 
         r = get("previewA")
         assert r.status_code == 302 and r.headers["location"] == fresh
-        assert "max-age=600" in r.headers["cache-control"]
+        # A Deezer url is a fallback: kept only a few minutes so Spotify is asked again soon.
+        assert "max-age=300" in r.headers["cache-control"]
         assert asked[-1] == "https://api.deezer.com/track/7"
         cur = db.cursor()
         saved = cur.execute("SELECT deezer_id FROM track_meta WHERE track_id = 'previewA'").fetchone()
@@ -801,3 +813,123 @@ def test_album_preview_plays_the_albums_most_popular_track(monkeypatch):
         n = len(asked)
         assert get("Album Artist", "Never Played").status_code == 404
         assert len(asked) == n
+
+
+def test_track_preview_comes_from_spotify_and_is_saved_for_good(monkeypatch):
+    import time
+
+    from app import db, previews
+
+    spot, no_spot = "spotifyTrackAAAAAAAAAa", "spotifyTrackBBBBBBBBBb"
+    clip = "https://p.scdn.co/mp3-preview/aaa"
+    deezer = f"https://cdnt-preview.dzcdn.net/b.mp3?hdnea=exp={int(time.time()) + 900}"
+    asked = _fake_deezer(
+        monkeypatch,
+        {
+            f"https://open.spotify.com/embed/track/{spot}": _embed_page({"audioPreview": {"url": clip}}),
+            # Spotify has no preview for this one: Deezer stands in.
+            f"https://open.spotify.com/embed/track/{no_spot}": _embed_page({"title": "B"}),
+            "https://api.deezer.com/track/70": {"id": 70, "preview": deezer},
+        },
+    )
+    cur = db.cursor()
+    cur.execute("INSERT OR REPLACE INTO track_meta (track_id, deezer_id) VALUES (?, 70)", [no_spot])
+    cur.close()
+    rows = _plays(
+        {spot: ("Spot Artist", "A"), no_spot: ("Spot Artist", "B")}, datetime(2025, 5, 3, tzinfo=UTC)
+    )
+    with TestClient(app) as client:
+        h = {"X-Session": "spotify-preview-session"}
+        files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+        upload(client, h, files)
+
+        def get(tid: str):
+            return client.get("/api/preview/track", params={"id": tid}, follow_redirects=False)
+
+        assert get(spot).headers["location"] == clip
+        assert not any("deezer" in a for a in asked)
+        # Saved in the DB: after a restart (empty memory) there is no lookup at all.
+        previews._mem.clear()
+        n = len(asked)
+        assert get(spot).headers["location"] == clip
+        assert len(asked) == n
+
+        assert get(no_spot).headers["location"] == deezer
+
+
+def test_album_preview_plays_the_famous_song_from_spotify(monkeypatch):
+    from app import db, previews
+
+    played, played2 = "spotifyAlbumTrack0000c", "spotifyAlbumTrack0000d"
+    mine, hit, other, mine2 = (
+        f"https://p.scdn.co/mp3-preview/{n}" for n in ("mine", "hit", "other", "mine2")
+    )
+
+    def track_page(album_id: str) -> str:
+        return f'<meta name="music:album" content="https://open.spotify.com/album/{album_id}"/>'
+
+    asked = _fake_deezer(
+        monkeypatch,
+        {
+            f"https://open.spotify.com/track/{played}": track_page("ALB1"),
+            "https://open.spotify.com/embed/album/ALB1": _embed_page(
+                {
+                    "trackList": [
+                        {
+                            "uri": f"spotify:track:{played}",
+                            "title": "Deep Cut",
+                            "audioPreview": {"url": mine},
+                        },
+                        {"uri": "spotify:track:x", "title": "Hit Song", "audioPreview": {"url": hit}},
+                        {"uri": "spotify:track:y", "title": "Other", "audioPreview": {"url": other}},
+                    ]
+                }
+            ),
+            "https://api.deezer.com/track/80": {"id": 80, "album": {"id": 800}},
+            # Deezer's ranking picks the song; Spotify's copy of it is what plays.
+            "https://api.deezer.com/album/800/tracks": {
+                "data": [
+                    {"title": "Deep Cut", "rank": 10},
+                    {"title": "Hit Song (Remastered)", "rank": 999, "preview": "https://dz/slow.mp3"},
+                ]
+            },
+            # Deezer down for this album: the user's own track plays, and isn't saved.
+            f"https://open.spotify.com/track/{played2}": track_page("ALB2"),
+            "https://open.spotify.com/embed/album/ALB2": _embed_page(
+                {
+                    "trackList": [
+                        {"uri": f"spotify:track:{played2}", "title": "Mine", "audioPreview": {"url": mine2}}
+                    ]
+                }
+            ),
+        },
+    )
+    cur = db.cursor()
+    cur.execute(
+        "INSERT OR REPLACE INTO track_meta (track_id, deezer_id) VALUES (?, 80), (?, 90)", [played, played2]
+    )
+    cur.close()
+    start = datetime(2025, 5, 4, tzinfo=UTC)
+    rows = _plays({played: ("Spot Artist", "Deep Cut")}, start, "Spot Album")
+    rows += _plays({played2: ("Spot Artist", "Mine")}, start + timedelta(hours=1), "Spot Album 2")
+    with TestClient(app) as client:
+        h = {"X-Session": "spotify-album-session"}
+        files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+        upload(client, h, files)
+
+        def get(album: str):
+            return client.get(
+                "/api/preview/album", params={"artist": "Spot Artist", "album": album}, follow_redirects=False
+            )
+
+        assert get("Spot Album").headers["location"] == hit
+        previews._mem.clear()
+        n = len(asked)
+        assert get("Spot Album").headers["location"] == hit  # from the DB
+        assert len(asked) == n
+
+        assert get("Spot Album 2").headers["location"] == mine2
+        cur = db.cursor()
+        saved = cur.execute("SELECT count(*) FROM preview_cache WHERE url = ?", [mine2]).fetchone()
+        cur.close()
+        assert saved == (0,)

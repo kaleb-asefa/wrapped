@@ -91,6 +91,13 @@ CREATE TABLE IF NOT EXISTS image_cache (
     url VARCHAR,
     fetched TIMESTAMP DEFAULT current_timestamp
 );
+-- Spotify preview urls found for a track ("t:<id>") or an album ("al:<artist>::<album>").
+-- Unlike Deezer's they don't expire, so each is looked up once.
+CREATE TABLE IF NOT EXISTS preview_cache (
+    "key" VARCHAR PRIMARY KEY,
+    url VARCHAR NOT NULL,
+    fetched TIMESTAMP DEFAULT current_timestamp
+);
 -- Sessions that opted in to fan rankings. nick_fold is unique by app logic, not a UNIQUE
 -- index, because DuckDB can't UPDATE a column that an index covers.
 CREATE TABLE IF NOT EXISTS fans (
