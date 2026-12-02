@@ -22,7 +22,7 @@ import { motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { Cover } from "@/components/kit";
+import { Cover, Kicker } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
 import { api, type AnyRow } from "@/lib/api";
@@ -167,13 +167,14 @@ function Landing() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, ease: "easeOut" }}
               >
-                <h1 className="font-display text-[clamp(5.5rem,15vw,12rem)] leading-[0.8] tracking-tight">
+                <Kicker>A life in songs</Kicker>
+                <h1 className="mt-6 font-display text-[clamp(5.5rem,15vw,12rem)] leading-[0.8] tracking-tight">
                   Rewind<span className="text-primary">.</span>
                 </h1>
-                <p className="mt-8 max-w-md text-lg text-muted-foreground">
+                <p className="mt-10 max-w-xl font-display text-3xl leading-tight md:text-4xl">
                   Charts, moods, habits and your own Wrapped from your Spotify history.
                 </p>
-                <div className="mt-8">
+                <div className="mt-10">
                   <Link
                     to={loaded ? "/overview" : "/upload"}
                     className="group inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 font-bold text-primary-foreground shadow-glow transition hover:scale-[1.03]"
@@ -274,7 +275,6 @@ function HeroMemory() {
     staleTime: 5 * 60 * 1000,
   });
   const track: AnyRow | undefined = data?.top?.track ?? undefined;
-  if (!track) return null;
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -282,18 +282,28 @@ function HeroMemory() {
       transition={{ duration: 0.8, delay: 0.4 }}
       className="absolute right-6 bottom-28 hidden max-w-sm flex-col items-end text-right md:flex lg:right-10"
     >
-      <div className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
-        Most played · all time
-      </div>
-      <div className="mt-3 flex items-center gap-3">
-        <div className="min-w-0">
-          <div className="truncate font-display text-3xl leading-tight italic">{track.name}</div>
-          <div className="truncate text-sm text-muted-foreground">
-            {track.artist} · {fmt(track.streams)} plays
+      {track ? (
+        <>
+          <div className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
+            Most played · all time
           </div>
+          <div className="mt-3 flex items-center gap-3">
+            <div className="min-w-0">
+              <div className="truncate font-display text-3xl leading-tight italic">
+                {track.name}
+              </div>
+              <div className="truncate text-sm text-muted-foreground">
+                {track.artist} · {fmt(track.streams)} plays
+              </div>
+            </div>
+            <Cover src={track.image} name={track.name} className="size-14 shrink-0 shadow-2xl" />
+          </div>
+        </>
+      ) : (
+        <div className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground uppercase">
+          Every stream since day one
         </div>
-        <Cover src={track.image} name={track.name} className="size-14 shrink-0 shadow-2xl" />
-      </div>
+      )}
       <div className="mt-4 flex h-6 items-end gap-1">
         {[0, 0.25, 0.1, 0.4, 0.2].map((d, i) => (
           <span
