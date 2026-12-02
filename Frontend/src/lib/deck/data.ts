@@ -55,6 +55,7 @@ function item(r: AnyRow | null | undefined): DeckItem | null {
     streams: r.streams ?? null,
     plays: r.plays ?? r.value ?? null,
     image: r.image ?? null,
+    trackId: r.track_id ?? null,
   };
 }
 

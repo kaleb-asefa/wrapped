@@ -121,6 +121,24 @@ describe("buildDeck", () => {
     expect([deck[9]?.w, deck[9]?.h]).toEqual([LANDSCAPE.w, LANDSCAPE.h]);
   });
 
+  it("plays the #1 song from its own card through Your vibe, and each recap its year's song", () => {
+    const d = deckData();
+    d.tracks[0]!.trackId = "snooze";
+    d.recaps[0]!.track!.trackId = "kill-bill";
+    expect(buildDeck(d).map((c) => c.audio ?? null)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      "snooze",
+      "snooze",
+      "snooze",
+      "snooze",
+      "kill-bill",
+    ]);
+  });
+
   it("writes the top artist and top song cards like the old story", () => {
     const d = deckData();
     d.artists[0] = { name: "Drake", minutes: 3060, streams: 788 };
@@ -188,7 +206,9 @@ describe("loadDeckData", () => {
     "/api/top/artists": {
       items: [{ name: "SZA", minutes: 6000, image: "/api/img/artist?name=SZA" }],
     },
-    "/api/top/tracks": { items: [{ name: "Snooze", artist: "SZA", minutes: 900 }] },
+    "/api/top/tracks": {
+      items: [{ name: "Snooze", artist: "SZA", minutes: 900, track_id: "snooze" }],
+    },
     "/api/top/albums": { items: [] },
     "/api/top/genres": { items: [{ name: "r&b", minutes: 3000, streams: 700 }] },
     "/api/explore/sound": { averages: { energy: 0.4, valence: 0.6 } },
@@ -225,6 +245,7 @@ describe("loadDeckData", () => {
       minutes: 6000,
       image: "/api/img/artist?name=SZA",
     });
+    expect(d?.tracks[0]?.trackId).toBe("snooze");
     expect(d?.totalMinutes).toBe(63152);
     expect(d?.vibe).toEqual({ energy: 0.4, valence: 0.6 });
     expect(d?.recaps).toHaveLength(1);

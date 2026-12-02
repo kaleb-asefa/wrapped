@@ -510,8 +510,16 @@ export function cardLoading(ctx: CanvasRenderingContext2D) {
 /** The deck in the old story's order, each card on the gradient the old story gave it: nine
  *  portrait cards, then one landscape recap per year. */
 export function buildDeck(d: DeckData | null): Card[] {
-  const card = (title: string, render: Card["render"]): Card => ({ title, ...PORTRAIT, render });
+  const card = (title: string, render: Card["render"], audio?: string | null): Card => ({
+    title,
+    ...PORTRAIT,
+    render,
+    audio,
+  });
   if (!d) return [card("Rewind", cardNoData)];
+  // The #1 song starts on its own card (not earlier, which would give it away) and plays on
+  // through the next three: four cards are 26 s, about the length of a 30 s preview.
+  const song = d.tracks[0]?.trackId ?? null;
   const artistLine = (it: DeckItem) =>
     [
       it.minutes != null ? duration(it.minutes) : "",
@@ -536,24 +544,32 @@ export function buildDeck(d: DeckData | null): Card[] {
         sub: (it) => duration(it.minutes),
       }),
     ),
-    card("Top song", (c) =>
-      cardHero(c, 5, "Your song of the period", d.tracks[0], {
-        nameSize: 30,
-        sub: d.tracks[0]?.artist ?? "",
-        line: d.tracks[0]?.streams != null ? `Played ${fmt(d.tracks[0].streams)} times.` : "",
-      }),
+    card(
+      "Top song",
+      (c) =>
+        cardHero(c, 5, "Your song of the period", d.tracks[0], {
+          nameSize: 30,
+          sub: d.tracks[0]?.artist ?? "",
+          line: d.tracks[0]?.streams != null ? `Played ${fmt(d.tracks[0].streams)} times.` : "",
+        }),
+      song,
     ),
-    card("Top songs", (c) =>
-      cardList(c, 0, "Your top songs", d.tracks, { sub: (it) => it.artist ?? "" }),
+    card(
+      "Top songs",
+      (c) => cardList(c, 0, "Your top songs", d.tracks, { sub: (it) => it.artist ?? "" }),
+      song,
     ),
-    card("Top albums", (c) =>
-      cardList(c, 1, "Your top albums", d.albums, { sub: (it) => it.artist ?? "" }),
+    card(
+      "Top albums",
+      (c) => cardList(c, 1, "Your top albums", d.albums, { sub: (it) => it.artist ?? "" }),
+      song,
     ),
-    card("Your vibe", (c) => cardVibe(c, d, 2)),
+    card("Your vibe", (c) => cardVibe(c, d, 2), song),
     ...d.recaps.map((r) => ({
       title: String(r.year),
       ...LANDSCAPE,
       render: (c: CanvasRenderingContext2D) => cardRecap(c, r),
+      audio: r.track?.trackId ?? null,
     })),
   ];
 }

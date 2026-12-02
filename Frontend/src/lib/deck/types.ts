@@ -9,6 +9,8 @@ export interface DeckItem {
   plays?: number | null;
   /** API image path (/api/img/...). */
   image?: string | null;
+  /** Spotify track id, for the song preview. */
+  trackId?: string | null;
   img?: HTMLImageElement | null;
 }
 
@@ -54,4 +56,6 @@ export interface Card {
   w: number;
   h: number;
   render: (ctx: CanvasRenderingContext2D) => void;
+  /** Track id whose preview plays while the card shows. */
+  audio?: string | null;
 }

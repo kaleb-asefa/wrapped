@@ -8,6 +8,8 @@ import {
   Pause,
   Play,
   Share2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +17,7 @@ import { toast } from "sonner";
 import { buildDeck, cardLoading, PORTRAIT } from "@/lib/deck/cards";
 import { attachCovers, loadDeckData } from "@/lib/deck/data";
 import type { Card } from "@/lib/deck/types";
+import { loaded, pause, play, stateOf, stop } from "@/lib/preview";
 import { canShareImages, deliver, slug } from "@/lib/share-files";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +26,7 @@ const COVER_WAIT_MS = 12_000;
 const STORY_MS = 6500;
 /** Exports draw each card at 2× its design size: 2160×3840 stories, 3840×2160 recaps. */
 const EXPORT_SCALE = 2;
+const SOUND_KEY = "rewind_story_sound";
 
 /** Canvas text only uses a web font once that weight has loaded, so load every weight the
  *  cards draw with before the first paint. */
@@ -77,6 +81,11 @@ export function ShareDeck({
   const covers = useRef<Promise<void> | null>(null);
   const paintRef = useRef(() => {});
   const [canShare] = useState(canShareImages);
+  const [sound, setSound] = useState(
+    () => typeof localStorage === "undefined" || localStorage.getItem(SOUND_KEY) !== "off",
+  );
+  // The browser refused to start audio before any click on the page.
+  const [blocked, setBlocked] = useState(false);
   const yearsKey = years.join(",");
 
   // Build on load and on period change: wait for fonts, load the data, then attach covers in
@@ -127,6 +136,32 @@ export function ShareDeck({
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deck, paused, busy, current, n, go]);
+
+  // The card's song plays while it shows. Cards sharing a song keep it going instead of
+  // restarting it; pausing the story or exporting pauses it too.
+  const audio = card?.audio ?? null;
+  useEffect(() => {
+    if (!audio) return stop();
+    if (!sound || paused || busy) return pause();
+    if (loaded() === audio && stateOf(audio) !== "idle") return;
+    let live = true;
+    void play(audio).then((r) => live && setBlocked(r === "blocked"));
+    return () => {
+      live = false;
+    };
+  }, [audio, sound, paused, busy]);
+
+  useEffect(() => stop, []);
+
+  const toggleSound = () => {
+    const on = !sound || blocked;
+    setSound(on);
+    setBlocked(false);
+    if (on) localStorage.removeItem(SOUND_KEY);
+    else localStorage.setItem(SOUND_KEY, "off");
+    // Start from inside the click, which is what lets a blocked browser play.
+    if (on && audio && !paused && !busy) void play(audio);
+  };
 
   const paint = useCallback((c: Card | null) => {
     const el = canvas.current;
@@ -307,6 +342,15 @@ export function ShareDeck({
             className="grid size-9 place-items-center rounded-full bg-secondary hover:bg-elevated"
           >
             {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={sound && !blocked ? "Mute" : "Sound on"}
+            className="flex h-9 items-center gap-2 rounded-full bg-secondary px-2.5 text-sm font-semibold hover:bg-elevated"
+          >
+            {sound && !blocked ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            {blocked && "Tap for sound"}
           </button>
           <div className="text-sm font-bold text-muted-foreground" aria-live="polite">
             {n ? `${current + 1} / ${n}` : "Loading…"}

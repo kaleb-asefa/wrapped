@@ -10,7 +10,7 @@ const data: DeckData = {
   subtitle: "ALL-TIME LISTENING",
   totals: { activeDays: 2, artists: 1 },
   artists: [{ name: "SZA" }],
-  tracks: [{ name: "Snooze", artist: "SZA" }],
+  tracks: [{ name: "Snooze", artist: "SZA", trackId: "snooze" }],
   albums: [],
   genres: [],
   totalMinutes: 100,
@@ -22,6 +22,25 @@ vi.mock("@/lib/deck/data", () => ({
   loadDeckData: vi.fn(async () => data),
   attachCovers: vi.fn(async () => {}),
 }));
+
+// jsdom can't play audio: a player that remembers what it was asked to do.
+const player = vi.hoisted(() => {
+  const s = { current: null as string | null, result: "playing" };
+  return {
+    s,
+    play: vi.fn(async (id: string) => {
+      s.current = id;
+      return s.result;
+    }),
+    pause: vi.fn(),
+    stop: vi.fn(() => {
+      s.current = null;
+    }),
+    loaded: () => s.current,
+    stateOf: (id: string) => (s.current === id && s.result === "playing" ? "playing" : "idle"),
+  };
+});
+vi.mock("@/lib/preview", () => player);
 
 const counter = () => screen.getByText(/^\d+ \/ \d+$/).textContent;
 
@@ -38,6 +57,11 @@ async function renderDeck() {
 }
 
 beforeEach(() => {
+  player.s.current = null;
+  player.s.result = "playing";
+  player.play.mockClear();
+  player.pause.mockClear();
+  localStorage.clear();
   vi.useFakeTimers();
   // jsdom has no canvas; the deck skips painting without a context.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -87,5 +111,52 @@ describe("ShareDeck story controls", () => {
     expect(counter()).toBe("3 / 9");
     fireEvent.click(left!);
     expect(counter()).toBe("2 / 9");
+  });
+});
+
+describe("ShareDeck song", () => {
+  const flush = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  const forward = async (n: number) => {
+    for (let i = 0; i < n; i++) fireEvent.keyDown(document, { key: "ArrowRight" });
+    await flush();
+  };
+
+  it("starts the top song on its card and keeps it going on the next ones", async () => {
+    await renderDeck();
+    await forward(4); // card 5: Top artists
+    expect(player.play).not.toHaveBeenCalled();
+
+    await forward(1); // card 6: Top song
+    expect(player.play).toHaveBeenCalledExactlyOnceWith("snooze");
+
+    await forward(2); // card 8: Top albums
+    expect(player.play).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(player.pause).toHaveBeenCalled();
+  });
+
+  it("asks for a tap when the browser blocks autoplay, and plays from that tap", async () => {
+    player.s.result = "blocked";
+    await renderDeck();
+    await forward(5);
+    expect(screen.getByText("Tap for sound")).toBeInTheDocument();
+
+    player.s.result = "playing";
+    fireEvent.click(screen.getByRole("button", { name: "Sound on" }));
+    await flush();
+    expect(screen.queryByText("Tap for sound")).not.toBeInTheDocument();
+    expect(player.play).toHaveBeenCalledTimes(2);
+  });
+
+  it("remembers when the sound is turned off", async () => {
+    await renderDeck();
+    await forward(5);
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    expect(player.pause).toHaveBeenCalled();
+    expect(localStorage.getItem("rewind_story_sound")).toBe("off");
   });
 });
