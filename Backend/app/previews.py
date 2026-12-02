@@ -1,7 +1,7 @@
 """30-second song previews from Deezer, resolved when someone presses play.
 
-Deezer signs preview urls with an expiry (`?hdnea=exp=<unix time>~…`), so a url saved at
-enrichment time stops working within days. Only the Deezer track id is stored
+Deezer signs preview urls with an expiry (`?hdnea=exp=<unix time>~…`) about 15 minutes out, so
+a url saved at enrichment time is dead by the time anyone plays it. Only the Deezer track id is stored
 (`track_meta.deezer_id`); the url is fetched fresh and kept in memory until shortly before it
 expires.
 """
