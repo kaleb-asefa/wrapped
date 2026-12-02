@@ -15,7 +15,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from . import db, enrich, fans, images, ingest, net
+from . import db, enrich, fans, images, ingest, net, previews
 from .analytics import explore, extras, overview
 from .config import settings
 
@@ -417,6 +417,17 @@ async def img_artist(name: str, raw: bool = False):
 @app.get("/api/img/album")
 async def img_album(artist: str, album: str, id: str | None = None, raw: bool = False):
     return await _img(await images.album_image(artist, album, id), raw)
+
+
+@app.get("/api/preview/track")
+async def preview_track(id: str):
+    """302 to a fresh 30s preview. Short-lived because Deezer's signed urls expire."""
+    found = await previews.track_preview(id)
+    if not found:
+        return Response(status_code=404, headers={"Cache-Control": "private, max-age=3600"})
+    url, ttl = found
+    age = int(min(600, ttl))
+    return RedirectResponse(url, status_code=302, headers={"Cache-Control": f"private, max-age={age}"})
 
 
 @app.exception_handler(ValueError)

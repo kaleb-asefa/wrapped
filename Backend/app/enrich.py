@@ -1,7 +1,7 @@
 """Background enrichment of a session's library with free public metadata.
 
   ReccoBeats   → audio features (energy, valence, tempo, key …) + Spotify popularity + ISRC
-  Deezer       → release dates, BPM, cover art, 30s previews, artist photos & fan counts
+  Deezer       → release dates, BPM, cover art, Deezer ids (for previews), artist photos & fan counts
   MusicBrainz  → artist genres (community tags)
 
 Everything lands in the shared `track_meta` / `artist_meta` tables, so a track or
@@ -224,22 +224,22 @@ def _save_release(track_id: str, data: dict[str, Any]) -> None:
     try:
         cur.execute(
             """
-            INSERT INTO track_meta (track_id, release_date, release_year, image, preview, tempo, release_done)
+            INSERT INTO track_meta (track_id, deezer_id, release_date, release_year, image, tempo, release_done)
             VALUES (?, ?, ?, ?, ?, ?, true)
             ON CONFLICT (track_id) DO UPDATE SET
+                deezer_id = coalesce(excluded.deezer_id, track_meta.deezer_id),
                 release_date = coalesce(excluded.release_date, track_meta.release_date),
                 release_year = coalesce(excluded.release_year, track_meta.release_year),
                 image = coalesce(excluded.image, track_meta.image),
-                preview = coalesce(excluded.preview, track_meta.preview),
                 tempo = coalesce(track_meta.tempo, excluded.tempo),
                 release_done = true
             """,
             [
                 track_id,
+                data.get("deezer_id"),
                 data.get("release_date"),
                 data.get("release_year"),
                 data.get("image"),
-                data.get("preview"),
                 data.get("tempo"),
             ],
         )
@@ -317,33 +317,50 @@ def _year(date_str: str | None) -> int | None:
     return None
 
 
-async def _release_one(row: tuple, st: dict) -> None:
-    track_id, isrc, artist, track = row
-    data = None
+def base_title(title: str | None) -> str:
+    """Folded title without version suffixes: Spotify writes "Song - Remastered 2011" where
+    Deezer writes "Song (Remastered 2011)", so only the part before them is compared."""
+    return fold(re.split(r"\s+[-(\[]", title or "", maxsplit=1)[0])
+
+
+async def deezer_track(isrc: str | None, artist: str | None, title: str | None) -> dict[str, Any] | None:
+    """The Deezer track for a played song: by ISRC, else the first search hit whose artist and
+    title both match (the search is fuzzy and returns other songs by the same artist)."""
     if isrc:
         data = await get_json("deezer", f"https://api.deezer.com/track/isrc:{isrc}")
-    if not data or not data.get("id"):
-        q = f'artist:"{artist}" track:"{track}"'
-        found = await get_json("deezer", "https://api.deezer.com/search/track", {"q": q, "limit": 5})
-        hit = next(
-            (
-                h
-                for h in (found or {}).get("data") or []
-                if fold((h.get("artist") or {}).get("name")) == fold(artist)
-            ),
-            None,
-        )
-        if hit:
-            data = await get_json("deezer", f"https://api.deezer.com/track/{hit['id']}")
+        if data and data.get("id"):
+            return data
+    if not artist or not title:
+        return None
+    q = f'artist:"{artist}" track:"{title}"'
+    found = await get_json("deezer", "https://api.deezer.com/search/track", {"q": q, "limit": 5})
+    hit = next(
+        (
+            h
+            for h in (found or {}).get("data") or []
+            if fold((h.get("artist") or {}).get("name")) == fold(artist)
+            and base_title(h.get("title")) == base_title(title)
+        ),
+        None,
+    )
+    if not hit:
+        return None
+    data = await get_json("deezer", f"https://api.deezer.com/track/{hit['id']}")
+    return data if data and data.get("id") else None
+
+
+async def _release_one(row: tuple, st: dict) -> None:
+    track_id, isrc, artist, track = row
+    data = await deezer_track(isrc, artist, track)
     out: dict[str, Any] = {}
-    if data and data.get("id"):
+    if data:
         album = data.get("album") or {}
         rd = data.get("release_date") or album.get("release_date")
         out = {
+            "deezer_id": data["id"],
             "release_date": rd,
             "release_year": _year(rd),
             "image": album.get("cover_big") or album.get("cover_medium"),
-            "preview": data.get("preview") or None,
             "tempo": data.get("bpm") or None,
         }
     await asyncio.to_thread(_save_release, track_id, out)

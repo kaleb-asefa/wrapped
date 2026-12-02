@@ -623,3 +623,126 @@ def test_sound_word_is_the_leading_mood_name():
     # The big word must match the mood names on the chart, not a second vocabulary ("Brooding").
     assert sound["headline"] == "moody"
     assert sound["word"] == "Moody"
+
+
+def _fake_deezer(monkeypatch, responses: dict[str, object]) -> list[str]:
+    """Route Deezer calls in enrich and previews to `responses` (keyed by url, plus the search
+    query for searches) and return the list of keys asked for."""
+    from app import enrich, previews
+
+    asked: list[str] = []
+
+    async def fake(source, url, params=None, retries=2):
+        key = f"{url}?{params['q']}" if params else url
+        asked.append(key)
+        return responses.get(key)
+
+    monkeypatch.setattr(enrich, "get_json", fake)
+    monkeypatch.setattr(previews, "get_json", fake)
+    return asked
+
+
+def _plays(tracks: dict[str, tuple[str, str]], start: datetime) -> list[dict]:
+    return [
+        {
+            "ts": (start + timedelta(minutes=4 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "ms_played": 200000,
+            "master_metadata_track_name": title,
+            "master_metadata_album_artist_name": artist,
+            "master_metadata_album_album_name": "Some Album",
+            "spotify_track_uri": f"spotify:track:{tid}",
+            "reason_start": "clickrow",
+            "reason_end": "trackdone",
+            "skipped": False,
+        }
+        for i, (tid, (artist, title)) in enumerate(tracks.items())
+    ]
+
+
+def test_preview_resolves_a_fresh_url_and_caches_it_until_it_expires(monkeypatch):
+    import time
+
+    from app import db, previews
+
+    search = "https://api.deezer.com/search/track"
+    fresh = f"https://cdnt-preview.dzcdn.net/a.mp3?hdnea=exp={int(time.time()) + 3600}~hmac=x"
+    asked = _fake_deezer(
+        monkeypatch,
+        {
+            # The first hit is another song by the same artist: it must be skipped.
+            f'{search}?artist:"Preview Artist" track:"Song A - Remastered 2011"': {
+                "data": [
+                    {"id": 1, "title": "Other Song", "artist": {"name": "Preview Artist"}},
+                    {"id": 7, "title": "Song A (Remastered 2011)", "artist": {"name": "PREVIEW ARTIST"}},
+                ]
+            },
+            "https://api.deezer.com/track/7": {"id": 7, "preview": fresh},
+        },
+    )
+    rows = _plays(
+        {"previewA": ("Preview Artist", "Song A - Remastered 2011"), "previewB": ("Preview Artist", "B")},
+        datetime(2025, 5, 1, 12, tzinfo=UTC),
+    )
+    with TestClient(app) as client:
+        h = {"X-Session": "preview-session"}
+        files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+        upload(client, h, files)
+
+        def get(tid: str):
+            return client.get("/api/preview/track", params={"id": tid}, follow_redirects=False)
+
+        r = get("previewA")
+        assert r.status_code == 302 and r.headers["location"] == fresh
+        assert "max-age=600" in r.headers["cache-control"]
+        assert asked[-1] == "https://api.deezer.com/track/7"
+        cur = db.cursor()
+        saved = cur.execute("SELECT deezer_id FROM track_meta WHERE track_id = 'previewA'").fetchone()
+        cur.close()
+        assert saved == (7,)
+
+        # Cached: no second call to Deezer.
+        n = len(asked)
+        assert get("previewA").headers["location"] == fresh
+        assert len(asked) == n
+
+        # Once the url is about to expire it is refetched, straight from the saved Deezer id.
+        previews._mem["previewA"] = (fresh, time.time() - 1)
+        assert get("previewA").status_code == 302
+        assert asked[n:] == ["https://api.deezer.com/track/7"]
+
+        # No matching song on Deezer.
+        assert get("previewB").status_code == 404
+        # Nobody played it: no lookup at all.
+        n = len(asked)
+        assert get("notPlayedByAnyone").status_code == 404
+        assert len(asked) == n
+
+
+def test_release_enrichment_stores_the_deezer_id_not_the_expiring_preview(monkeypatch):
+    import asyncio
+
+    from app import db, enrich
+
+    search = "https://api.deezer.com/search/track"
+    _fake_deezer(
+        monkeypatch,
+        {
+            f'{search}?artist:"Rel Artist" track:"Rel Song"': {
+                "data": [{"id": 5, "title": "Rel Song", "artist": {"name": "Rel Artist"}}]
+            },
+            "https://api.deezer.com/track/5": {"id": 5, "release_date": "2020-01-02", "preview": "x.mp3"},
+            # Only a different song by the artist: no match, so nothing wrong gets saved.
+            f'{search}?artist:"Rel Artist" track:"Missing"': {
+                "data": [{"id": 6, "title": "Rel Song", "artist": {"name": "Rel Artist"}}]
+            },
+        },
+    )
+    asyncio.run(enrich._release_one(("relA", None, "Rel Artist", "Rel Song"), {"done": 0}))
+    asyncio.run(enrich._release_one(("relB", None, "Rel Artist", "Missing"), {"done": 0}))
+    cur = db.cursor()
+    rows = cur.execute(
+        "SELECT track_id, deezer_id, release_year, preview FROM track_meta "
+        "WHERE track_id IN ('relA', 'relB') ORDER BY 1"
+    ).fetchall()
+    cur.close()
+    assert rows == [("relA", 5, 2020, None), ("relB", None, None, None)]

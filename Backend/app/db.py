@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS track_meta (
     release_year INTEGER,
     duration_ms INTEGER,
     image VARCHAR,
-    preview VARCHAR,
+    preview VARCHAR, -- unused: Deezer preview urls expire, see previews.py
+    deezer_id BIGINT,
     danceability DOUBLE,
     energy DOUBLE,
     valence DOUBLE,
@@ -126,6 +127,8 @@ def connection() -> duckdb.DuckDBPyConnection:
             settings.data_dir.mkdir(parents=True, exist_ok=True)
             _con = duckdb.connect(str(settings.db_path))
             _con.execute(SCHEMA)
+            # CREATE TABLE IF NOT EXISTS leaves older files without later columns.
+            _con.execute("ALTER TABLE track_meta ADD COLUMN IF NOT EXISTS deezer_id BIGINT")
         return _con
 
 

@@ -182,7 +182,7 @@ def entity(ctx: Ctx, kind: str, ident: str) -> dict[str, Any] | None:
         tid = info.get("track_id")
         meta = (
             ctx.row(
-                "SELECT * EXCLUDE (recco_done, release_done, fetched) FROM track_meta WHERE track_id = ?",
+                "SELECT * EXCLUDE (recco_done, release_done, fetched, preview, deezer_id) FROM track_meta WHERE track_id = ?",
                 [tid],
             )
             if tid

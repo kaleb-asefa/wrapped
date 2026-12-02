@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { api, type AnyRow } from "@/lib/api";
+import { stop } from "@/lib/preview";
 import { usePeriod, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -187,6 +188,8 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
   const [mobile, setMobile] = useState(false);
   const scrolled = useScrolled();
   const { data: session, isLoading, error } = useSession();
+  // A song preview belongs to the page that started it.
+  useEffect(() => () => stop(), [path]);
   return (
     <div className="relative isolate min-h-screen bg-app">
       <header
