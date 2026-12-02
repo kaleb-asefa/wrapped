@@ -167,11 +167,12 @@ export function FansPage() {
   if (me.error) return <ErrorBlock error={me.error} />;
   if (!me.data) return <Loading />;
   const shared = ranks.data?.ranks ?? [];
-  // Joined fans see the boards they share, most contested first; anyone else browses the
-  // boards of their own top artists.
+  // Joined fans see the boards they share, most contested first and, among equally crowded
+  // ones, the artists they play most (not the best rank: that surfaced 1-hour artists whose
+  // name sorts first). Anyone else browses the boards of their own top artists.
   const options = shared.length
     ? [...shared]
-        .sort((a, b) => b.total - a.total || a.rank - b.rank || a.artist.localeCompare(b.artist))
+        .sort((a, b) => b.total - a.total || b.hours - a.hours || a.artist.localeCompare(b.artist))
         .map((r) => r.artist)
     : (top.data?.items ?? []).map((i) => i.name);
   const artist = picked ?? options[0];

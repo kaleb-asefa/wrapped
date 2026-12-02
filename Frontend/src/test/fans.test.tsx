@@ -135,6 +135,29 @@ describe("FansPage when joined", () => {
     solo: 3,
   };
 
+  it("among equally crowded boards, opens on the artist you play most", async () => {
+    // Regression: ties used to fall to the best rank, then the name, which opened on a
+    // 1-hour artist called "$hyfromdatre" instead of SZA.
+    stubApi({
+      "/api/fans/me": joined,
+      "/api/fans/ranks": {
+        ranks: [
+          { artist: "$hyfromdatre", rank: 1, total: 11, hours: 1, top_share: null, image: null },
+          { artist: "SZA", rank: 2, total: 11, hours: 100, top_share: null, image: null },
+        ],
+        solo: 0,
+      },
+      "/api/top/artists": { items: [] },
+      "/api/fans/artist": (_init?: RequestInit, url?: URL): [number, unknown] => [
+        200,
+        board(url!.searchParams.get("name")!, [fan(1), fan(2)]),
+      ],
+    });
+    renderWithQuery(<FansPage />);
+    expect(await screen.findByText("2 fans of SZA · all-time hours")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>("Artist").value).toBe("SZA");
+  });
+
   it("opens on the most contested board, with the top 3 on a podium", async () => {
     const sza = [fan(1), fan(2, { nickname: "kala", you: true }), fan(3), fan(4)];
     stubApi({
