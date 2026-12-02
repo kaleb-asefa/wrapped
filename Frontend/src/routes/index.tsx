@@ -1,23 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  AudioLines,
-  BarChart3,
-  CalendarHeart,
-  Clock,
-  Compass,
-  Download,
-  GitCompareArrows,
-  Heart,
-  Lock,
-  Mail,
-  MousePointerClick,
-  Play,
-  Sparkles,
-  Upload,
-  Zap,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Heart, Lock, Play } from "lucide-react";
 import { motion } from "motion/react";
 
 import { useQuery } from "@tanstack/react-query";
@@ -54,65 +36,19 @@ export const Route = createFileRoute("/")({
 });
 
 const FEATURES = [
-  {
-    icon: BarChart3,
-    t: "Charts with rank movement",
-    d: "Top artists, tracks, albums and genres for any period — with ▲▼ moves versus the period before.",
-  },
-  {
-    icon: Zap,
-    t: "Animated bar races",
-    d: "Watch your top 8 change month by month, and your totals build up.",
-  },
-  {
-    icon: AudioLines,
-    t: "Mood & sound analysis",
-    d: "Energy, positivity, tempo, keys and danceability for your library, on a mood map you can explore.",
-  },
-  {
-    icon: Clock,
-    t: "Listening rhythm",
-    d: "A 24h listening clock, chronotype, weekday×hour heatmap, streaks and a calendar of every day.",
-  },
-  {
-    icon: Compass,
-    t: "Discovery & loyalty",
-    d: "New artists per month, comebacks, artists gaining momentum and your ride-or-dies.",
-  },
-  {
-    icon: Sparkles,
-    t: "Your own Wrapped",
-    d: "A story-mode recap with a listening personality — for any year, any range, any day.",
-  },
-  {
-    icon: GitCompareArrows,
-    t: "Compare periods",
-    d: "Put two years side by side: totals, top artists, habits and what changed.",
-  },
-  {
-    icon: Download,
-    t: "Share & export",
-    d: "Download share cards as images and export everything to CSV.",
-  },
+  { t: "Charts", d: "Top artists, tracks, albums and genres for any period, with rank moves." },
+  { t: "Bar races", d: "Your top artists, month by month." },
+  { t: "Mood and sound", d: "Energy, tempo and mood across your library." },
+  { t: "Habits", d: "When you listen, streaks, skips and new discoveries." },
+  { t: "Your own Wrapped", d: "A shareable story for any year or range." },
+  { t: "Compare", d: "Two periods side by side." },
 ];
 
 const STEPS = [
-  {
-    icon: MousePointerClick,
-    t: "Open Spotify privacy settings",
-    d: "spotify.com → Account → Security & privacy → Account privacy.",
-  },
-  {
-    icon: CalendarHeart,
-    t: "Request Extended streaming history",
-    d: "Tick “Extended streaming history” — that's your full lifetime data.",
-  },
-  { icon: Mail, t: "Wait for the email", d: "Spotify says up to 30 days; it's often just a few." },
-  {
-    icon: Upload,
-    t: "Drop the files here",
-    d: "Upload the .zip or the Streaming_History_Audio_*.json files.",
-  },
+  { t: "Open privacy settings", d: "Spotify account → Security & privacy → Account privacy." },
+  { t: "Request your history", d: "Tick “Extended streaming history”." },
+  { t: "Wait for the email", d: "Usually a few days, up to 30." },
+  { t: "Upload it here", d: "The .zip or the Streaming_History_Audio_*.json files." },
 ];
 
 function Landing() {
@@ -136,16 +72,7 @@ function Landing() {
           <Link to="/">
             <Logo />
           </Link>
-          <nav className="flex items-center gap-2 text-sm sm:gap-6">
-            <a href="#features" className="hidden opacity-75 transition hover:opacity-100 md:block">
-              What you get
-            </a>
-            <a
-              href="#get-your-data"
-              className="hidden opacity-75 transition hover:opacity-100 md:block"
-            >
-              How it works
-            </a>
+          <nav className="flex items-center gap-2 text-sm sm:gap-4">
             {loaded && (
               <Link
                 to="/overview"
@@ -187,8 +114,7 @@ function Landing() {
                   <em className="text-primary">right back.</em>
                 </p>
                 <p className="mt-6 max-w-md text-muted-foreground">
-                  Your Spotify streaming history as charts, rank races, moods and habits. On your
-                  own server.
+                  Your Spotify streaming history as charts, moods and habits.
                 </p>
                 <div className="mt-8 flex flex-wrap items-center gap-6">
                   <Link
@@ -198,12 +124,14 @@ function Landing() {
                     {loaded ? "Open your dashboard" : "Rewind my history"}
                     <ArrowUpRight className="size-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </Link>
-                  <a
-                    href="#get-your-data"
-                    className="flex items-center gap-2 font-semibold transition hover:text-primary"
-                  >
-                    <Play className="size-4 fill-current" /> How to get your data
-                  </a>
+                  {!loaded && (
+                    <a
+                      href="#get-your-data"
+                      className="flex items-center gap-2 font-semibold transition hover:text-primary"
+                    >
+                      <Play className="size-4 fill-current" /> How to get your data
+                    </a>
+                  )}
                 </div>
                 <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
                   <Lock className="size-3.5 text-primary" /> No Spotify login. Your files stay on
@@ -219,54 +147,35 @@ function Landing() {
           />
         </section>
 
-        <section id="features" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-16">
-          <h2 className="text-center text-3xl font-black tracking-tight md:text-4xl">
-            Far beyond a top-5 list
-          </h2>
-          <p className="mx-auto mt-2 max-w-xl text-center text-muted-foreground">
-            11 Explore chapters, 8 superlatives, story-mode Wrapped and detail pages for every
-            artist, album and track.
-          </p>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map(({ icon: I, t, d }, i) => (
-              <motion.div
-                key={t}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: (i % 3) * 0.08 }}
-                className="glass rounded-3xl p-6 transition hover:-translate-y-1"
-              >
-                <div className="grid size-11 place-items-center rounded-2xl bg-primary/15 text-primary">
-                  <I className="size-5" />
-                </div>
-                <h3 className="mt-4 font-bold">{t}</h3>
+        <section className="mx-auto max-w-5xl px-6 py-16">
+          <Kicker>What's inside</Kicker>
+          <ul className="mt-8 grid gap-x-12 gap-y-8 sm:grid-cols-2">
+            {FEATURES.map(({ t, d }) => (
+              <li key={t} className="border-t border-border/60 pt-4">
+                <h3 className="font-bold">{t}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">{d}</p>
-              </motion.div>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
-        <section id="get-your-data" className="mx-auto max-w-7xl scroll-mt-10 px-6 py-16">
+        <section id="get-your-data" className="mx-auto max-w-5xl scroll-mt-10 px-6 py-16">
           <div className="glass rounded-[2rem] p-8 md:p-12">
-            <h2 className="text-3xl font-black tracking-tight">Get your full history</h2>
-            <p className="mt-1 text-muted-foreground">
-              It's free and takes two minutes to request.
-            </p>
-            <div className="mt-8 grid gap-6 md:grid-cols-4">
-              {STEPS.map(({ icon: I, t, d }, i) => (
-                <div key={t}>
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-full bg-brand-gradient font-black text-primary-foreground">
-                      {i + 1}
-                    </span>
-                    <I className="size-5 text-muted-foreground" />
-                  </div>
-                  <h3 className="mt-4 font-bold">{t}</h3>
+            <h2 className="font-display text-3xl tracking-tight md:text-4xl">
+              Get your full history
+            </h2>
+            <p className="mt-1 text-muted-foreground">Free, and two minutes to request.</p>
+            <ol className="mt-8 grid gap-6 md:grid-cols-4">
+              {STEPS.map(({ t, d }, i) => (
+                <li key={t}>
+                  <span className="grid size-9 place-items-center rounded-full bg-primary/15 font-bold text-primary">
+                    {i + 1}
+                  </span>
+                  <h3 className="mt-3 font-bold">{t}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">{d}</p>
-                </div>
+                </li>
               ))}
-            </div>
+            </ol>
             <a
               href="https://www.spotify.com/account/privacy/"
               target="_blank"

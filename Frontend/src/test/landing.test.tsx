@@ -1,0 +1,58 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import type { ComponentType, ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { Route } from "@/routes/index";
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({ options }),
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+}));
+
+class NoopObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+function renderLanding(loaded: boolean) {
+  vi.stubGlobal("IntersectionObserver", NoopObserver);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const body =
+        new URL(url, "http://x").pathname === "/api/session"
+          ? { loaded, enrichment: { state: "done" } }
+          : null;
+      return new Response(JSON.stringify(body));
+    }),
+  );
+  const Landing = (Route as unknown as { options: { component: ComponentType } }).options.component;
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <Landing />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Landing page", () => {
+  it("keeps section anchors out of the navbar", () => {
+    renderLanding(false);
+    expect(screen.queryByText("What you get")).toBeNull();
+    expect(screen.queryByText("How it works")).toBeNull();
+    expect(screen.getByText("How to get your data")).toBeInTheDocument();
+  });
+
+  it("drops the data how-to link once you have data", async () => {
+    renderLanding(true);
+    expect(await screen.findByText(/Your dashboard/)).toBeInTheDocument();
+    expect(screen.queryByText("How to get your data")).toBeNull();
+  });
+});
