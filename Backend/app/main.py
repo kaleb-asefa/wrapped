@@ -293,8 +293,33 @@ async def join_fans(body: Nickname, x_session: SessionHeader = None):
 
 @app.delete("/api/fans/me")
 async def leave_fans(x_session: SessionHeader = None):
-    await _fans(fans.leave, _sid(x_session))
-    return {"joined": False, "nickname": None}
+    sid = _sid(x_session)
+    await _fans(fans.leave, sid)
+    return await _fans(fans.me, sid)
+
+
+@app.put("/api/fans/me/avatar")
+async def set_fan_avatar(file: Annotated[UploadFile, File()], x_session: SessionHeader = None):
+    sid = _sid(x_session)
+    # Read one byte past the limit so an oversized file is refused without reading it all.
+    data = await file.read(fans.MAX_AVATAR_BYTES + 1)
+    return await _fans(fans.set_avatar, sid, data)
+
+
+@app.delete("/api/fans/me/avatar")
+async def clear_fan_avatar(x_session: SessionHeader = None):
+    return await _fans(fans.clear_avatar, _sid(x_session))
+
+
+@app.get("/api/fans/avatar")
+async def get_fan_avatar(nick: Annotated[str, Query(min_length=1, max_length=40)]):
+    found = await run_in_threadpool(fans.avatar, nick)
+    if found is None:
+        raise HTTPException(404, "No picture")
+    mime, data = found
+    # The url carries ?v=<updated>, so a changed picture gets a new url and this can be cached hard.
+    headers = {"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
+    return Response(data, media_type=mime, headers=headers)
 
 
 @app.get("/api/fans/artist")

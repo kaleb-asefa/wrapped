@@ -1,10 +1,11 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api, useApi } from "@/lib/api";
 
 export interface FanMe {
   joined: boolean;
   nickname: string | null;
+  avatar: string | null;
 }
 
 export interface FanRow {
@@ -12,13 +13,14 @@ export interface FanRow {
   nickname: string;
   hours: number;
   you: boolean;
+  avatar: string | null;
 }
 
 export interface FanBoard {
   artist: string;
   total: number;
   top: FanRow[];
-  you: { rank: number; hours: number; top_share: number | null } | null;
+  you: { rank: number; hours: number; top_share: number | null; avatar: string | null } | null;
 }
 
 export interface FanRank {
@@ -48,11 +50,60 @@ export function useSetFan() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ nickname }),
           }),
-    onSuccess: () =>
-      qc.invalidateQueries({
-        predicate: (q) => String(q.queryKey[0]).startsWith("/api/fans/"),
-      }),
+    onSuccess: () => refetchFans(qc),
   });
+}
+
+const refetchFans = (qc: QueryClient) =>
+  qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/fans/") });
+
+/** Set (a file) or remove (null) your profile picture. */
+export function useSetAvatar() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File | null) => {
+      if (file === null) return api<FanMe>("/api/fans/me/avatar", { method: "DELETE" });
+      const body = new FormData();
+      body.append("file", await squareImage(file), "avatar.webp");
+      return api<FanMe>("/api/fans/me/avatar", { method: "PUT", body });
+    },
+    onSuccess: () => refetchFans(qc),
+  });
+}
+
+const AVATAR_PX = 256;
+
+/** Centre-crop to a 256 px square and re-encode as WebP: phone photos are several MB, and
+ *  every avatar is shown as a circle anyway. Browsers without WebP encoding fall back to PNG,
+ *  which the API also accepts. */
+export async function squareImage(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error("That file isn't a picture this browser can read");
+  });
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = AVATAR_PX;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Couldn't prepare the picture");
+  ctx.drawImage(
+    bitmap,
+    (bitmap.width - side) / 2,
+    (bitmap.height - side) / 2,
+    side,
+    side,
+    0,
+    0,
+    AVATAR_PX,
+    AVATAR_PX,
+  );
+  bitmap.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("Couldn't prepare the picture"))),
+      "image/webp",
+      0.85,
+    ),
+  );
 }
 
 /** "Top 3%" once a board is big enough for a share to mean something, else "#3 of 12". */

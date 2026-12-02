@@ -10,7 +10,9 @@ import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any
+from urllib.parse import urlencode
 
 import duckdb
 
@@ -19,10 +21,10 @@ from .analytics.common import img_artist
 
 NICK_RE = re.compile(r"[A-Za-z0-9 ._-]{3,20}")
 BOARD_SIZE = 10
-MY_RANKS = 50
 # Below this many fans a "top x%" is noise, so only the rank is shown.
 SHARE_MIN_FANS = 20
 MAX_DAY_MS = 24 * 3600 * 1000
+MAX_AVATAR_BYTES = 512 * 1024
 
 ARTIST_FOLD = db.fold_sql("artist")
 # Same tie-break everywhere: more minutes, then whoever joined first, then nickname.
@@ -49,10 +51,63 @@ def _cursor() -> Iterator[duckdb.DuckDBPyConnection]:
         cur.close()
 
 
+def _avatar_url(nickname: str, updated: datetime | None) -> str | None:
+    """Keyed by nickname, never the session id (that is the login). `v` busts the cache."""
+    if updated is None:
+        return None
+    return "/api/fans/avatar?" + urlencode({"nick": nickname, "v": int(updated.timestamp() * 1000)})
+
+
 def me(sid: str) -> dict[str, Any]:
     with _cursor() as cur:
-        row = cur.execute("SELECT nickname FROM fans WHERE sid = ?", [sid]).fetchone()
-    return {"joined": row is not None, "nickname": row[0] if row else None}
+        row = cur.execute(
+            "SELECT f.nickname, a.updated FROM fans f LEFT JOIN fan_avatars a USING (sid) WHERE f.sid = ?",
+            [sid],
+        ).fetchone()
+    if row is None:
+        return {"joined": False, "nickname": None, "avatar": None}
+    return {"joined": True, "nickname": row[0], "avatar": _avatar_url(row[0], row[1])}
+
+
+def _sniff(data: bytes) -> str | None:
+    """Trust the file's first bytes, not its name or declared type: only formats a browser
+    can't run script from (no SVG) get through."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def set_avatar(sid: str, data: bytes) -> dict[str, Any]:
+    if len(data) > MAX_AVATAR_BYTES:
+        raise FanError(400, "Pictures can be up to 512 KB")
+    mime = _sniff(data)
+    if mime is None:
+        raise FanError(400, "Use a PNG, JPEG or WebP picture")
+    with _cursor() as cur:
+        if not cur.execute("SELECT 1 FROM fans WHERE sid = ?", [sid]).fetchone():
+            raise FanError(400, "Join the fan rankings first")
+        cur.execute("DELETE FROM fan_avatars WHERE sid = ?", [sid])
+        cur.execute("INSERT INTO fan_avatars (sid, mime, data) VALUES (?, ?, ?)", [sid, mime, data])
+    return me(sid)
+
+
+def clear_avatar(sid: str) -> dict[str, Any]:
+    with _cursor() as cur:
+        cur.execute("DELETE FROM fan_avatars WHERE sid = ?", [sid])
+    return me(sid)
+
+
+def avatar(nickname: str) -> tuple[str, bytes] | None:
+    with _cursor() as cur:
+        row = cur.execute(
+            "SELECT a.mime, a.data FROM fan_avatars a JOIN fans f USING (sid) WHERE f.nick_fold = ?",
+            [nickname.lower()],
+        ).fetchone()
+    return (row[0], bytes(row[1])) if row else None
 
 
 def _plausible(cur: duckdb.DuckDBPyConnection, sid: str) -> bool:
@@ -121,6 +176,7 @@ def leave(sid: str) -> None:
     with _cursor() as cur:
         cur.execute("DELETE FROM fan_hours WHERE sid = ?", [sid])
         cur.execute("DELETE FROM fans WHERE sid = ?", [sid])
+        cur.execute("DELETE FROM fan_avatars WHERE sid = ?", [sid])
 
 
 def artist_board(sid: str, name: str) -> dict[str, Any]:
@@ -129,8 +185,9 @@ def artist_board(sid: str, name: str) -> dict[str, Any]:
             f"""
             SELECT * FROM (
                 SELECT {RANK} AS rank, f.nickname, h.minutes / 60 AS hours, h.sid = ? AS you,
+                       a.updated AS avatar_updated,
                        count(*) OVER () AS total, arg_max(h.artist, h.minutes) OVER () AS artist
-                FROM fan_hours h JOIN fans f USING (sid)
+                FROM fan_hours h JOIN fans f USING (sid) LEFT JOIN fan_avatars a USING (sid)
                 WHERE h.artist_fold = {db.fold_sql("?")}
             )
             WHERE rank <= ? OR you
@@ -146,9 +203,19 @@ def artist_board(sid: str, name: str) -> dict[str, Any]:
         "artist": rows[0]["artist"] if rows else name,
         "total": total,
         "top": [
-            {k: r[k] for k in ("rank", "nickname", "hours", "you")} for r in rows if r["rank"] <= BOARD_SIZE
+            {
+                **{k: r[k] for k in ("rank", "nickname", "hours", "you")},
+                "avatar": _avatar_url(r["nickname"], r["avatar_updated"]),
+            }
+            for r in rows
+            if r["rank"] <= BOARD_SIZE
         ],
-        "you": {"rank": you["rank"], "hours": you["hours"], "top_share": _share(you["rank"], total)}
+        "you": {
+            "rank": you["rank"],
+            "hours": you["hours"],
+            "top_share": _share(you["rank"], total),
+            "avatar": _avatar_url(you["nickname"], you["avatar_updated"]),
+        }
         if you
         else None,
     }
@@ -158,7 +225,8 @@ def my_ranks(sid: str) -> dict[str, Any]:
     """The session's shared boards, best rank first; among equal ranks, the most contested first.
 
     Boards where the session is the only fan are only counted: a list of "#1 of 1" would
-    bury the boards with real competition.
+    bury the boards with real competition. Every shared board is returned, not just the best
+    ranks: the /fans leaderboard picker offers all of them, crowded ones first.
     """
     with _cursor() as cur:
         res = cur.execute(
@@ -176,7 +244,7 @@ def my_ranks(sid: str) -> dict[str, Any]:
         )
         cols = [c[0] for c in res.description]
         rows = [dict(zip(cols, r, strict=True)) for r in res.fetchall()]
-    shared = [r for r in rows if r["total"] > 1][:MY_RANKS]
+    shared = [r for r in rows if r["total"] > 1]
     for r in shared:
         r["top_share"] = _share(r["rank"], r["total"])
         r["image"] = img_artist(r["artist"])

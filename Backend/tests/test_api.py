@@ -264,6 +264,7 @@ def test_fan_rankings():
         assert client.put("/api/fans/me", json={"nickname": "  Alpha  "}, headers=one).json() == {
             "joined": True,
             "nickname": "Alpha",
+            "avatar": None,
         }
         assert client.put("/api/fans/me", json={"nickname": "beta"}, headers=two).status_code == 200
         assert client.put("/api/fans/me", json={"nickname": "Gamma"}, headers=three).status_code == 200
@@ -282,7 +283,7 @@ def test_fan_rankings():
             (2, "Alpha", 0.5),
             (3, "Gamma", 0.5),  # same hours as Alpha, joined later
         ]
-        assert board(three)["you"] == {"rank": 3, "hours": 0.5, "top_share": None}
+        assert board(three)["you"] == {"rank": 3, "hours": 0.5, "top_share": None, "avatar": None}
 
         # renaming keeps your place in the queue for ties
         client.put("/api/fans/me", json={"nickname": "Alpha 2"}, headers=one)
@@ -297,10 +298,94 @@ def test_fan_rankings():
         assert board(one)["you"]["rank"] == 1
 
         # leaving, or deleting your data, takes you off every board
-        assert client.delete("/api/fans/me", headers=two).json() == {"joined": False, "nickname": None}
+        assert client.delete("/api/fans/me", headers=two).json() == {
+            "joined": False,
+            "nickname": None,
+            "avatar": None,
+        }
         assert client.delete("/api/session", headers=three).status_code == 200
         assert [f["nickname"] for f in board(lurker)["top"]] == ["Alpha 2"]
-        assert client.get("/api/fans/me", headers=three).json() == {"joined": False, "nickname": None}
+        assert client.get("/api/fans/me", headers=three).json() == {
+            "joined": False,
+            "nickname": None,
+            "avatar": None,
+        }
+
+
+def test_fan_ranks_list_every_shared_board():
+    # Regression: the list used to stop at 50 boards ordered by rank, so a crowded board where
+    # you rank lower never reached the /fans leaderboard picker.
+    t = datetime(2025, 3, 1, 8, tzinfo=UTC)
+    mine = [p for i in range(60) for p in _artist_plays(f"Shared {i}", 2, t + timedelta(hours=i))]
+    theirs = [p for i in range(60) for p in _artist_plays(f"Shared {i}", 1, t + timedelta(hours=i))]
+    theirs += _artist_plays("Crowded", 5, t + timedelta(days=3))
+    with TestClient(app) as client:
+        me = _fan_upload(
+            client, "fan-many-session", mine + _artist_plays("Crowded", 1, t + timedelta(days=3))
+        )
+        them = _fan_upload(client, "fan-many-rival-session", theirs)
+        client.put("/api/fans/me", json={"nickname": "Many"}, headers=me)
+        client.put("/api/fans/me", json={"nickname": "Rival"}, headers=them)
+        ranks = client.get("/api/fans/ranks", headers=me).json()["ranks"]
+        assert len(ranks) == 61
+        assert (ranks[-1]["artist"], ranks[-1]["rank"]) == ("Crowded", 2)
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+
+
+def _put_avatar(client, h: dict, data: bytes, name: str = "me.png", ctype: str = "image/png"):
+    return client.put("/api/fans/me/avatar", headers=h, files={"file": (name, data, ctype)})
+
+
+def test_fan_avatars():
+    t = datetime(2025, 3, 1, 8, tzinfo=UTC)
+    with TestClient(app) as client:
+        h = _fan_upload(client, "fan-avatar-session", _artist_plays("Avatar Artist", 10, t))
+        other = _fan_upload(client, "fan-noavatar-session", _artist_plays("Avatar Artist", 5, t))
+        r = _put_avatar(client, h, PNG)
+        assert r.status_code == 400 and r.json()["detail"] == "Join the fan rankings first"
+        client.put("/api/fans/me", json={"nickname": "Pic"}, headers=h)
+        client.put("/api/fans/me", json={"nickname": "NoPic"}, headers=other)
+
+        # the type comes from the bytes: an SVG named .png is still refused
+        for data in (
+            b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>",
+            b"GIF89a" + b"\x00" * 64,
+            b"hi",
+        ):
+            r = _put_avatar(client, h, data)
+            assert r.status_code == 400 and r.json()["detail"] == "Use a PNG, JPEG or WebP picture"
+        r = _put_avatar(client, h, PNG + b"\x00" * (512 * 1024))
+        assert r.status_code == 400 and r.json()["detail"] == "Pictures can be up to 512 KB"
+
+        for data, mime in ((PNG, "image/png"), (JPEG, "image/jpeg"), (WEBP, "image/webp")):
+            url = _put_avatar(client, h, data, ctype="application/octet-stream").json()["avatar"]
+            assert url.startswith("/api/fans/avatar?nick=Pic&v=")
+            img = client.get(url)
+            assert img.content == data and img.headers["content-type"] == mime
+            assert img.headers["x-content-type-options"] == "nosniff"
+
+        top = client.get("/api/fans/artist", params={"name": "Avatar Artist"}, headers=other).json()["top"]
+        assert [(f["nickname"], f["avatar"] is not None) for f in top] == [("Pic", True), ("NoPic", False)]
+
+        # renaming moves the picture to the new nickname
+        url = client.put("/api/fans/me", json={"nickname": "Pic 2"}, headers=h).json()["avatar"]
+        assert "nick=Pic+2" in url and client.get(url).status_code == 200
+        assert client.get("/api/fans/avatar", params={"nick": "Pic"}).status_code == 404
+
+        assert client.delete("/api/fans/me/avatar", headers=h).json()["avatar"] is None
+        assert client.get(url).status_code == 404
+
+        _put_avatar(client, h, PNG)
+        client.delete("/api/fans/me", headers=h)
+        assert client.get("/api/fans/avatar", params={"nick": "Pic 2"}).status_code == 404
+        client.put("/api/fans/me", json={"nickname": "NoPic"}, headers=other)
+        _put_avatar(client, other, JPEG)
+        client.delete("/api/session", headers=other)
+        assert client.get("/api/fans/avatar", params={"nick": "NoPic"}).status_code == 404
 
 
 def test_fan_rankings_refuse_impossible_histories():

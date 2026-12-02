@@ -239,5 +239,6 @@ def delete_session(sid: str) -> None:
         cur.execute("DELETE FROM sessions WHERE id = ?", [sid])
         cur.execute("DELETE FROM fan_hours WHERE sid = ?", [sid])
         cur.execute("DELETE FROM fans WHERE sid = ?", [sid])
+        cur.execute("DELETE FROM fan_avatars WHERE sid = ?", [sid])
     finally:
         cur.close()

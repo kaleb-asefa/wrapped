@@ -1,8 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { EntityRow, ErrorBlock, Loading, Panel } from "@/components/kit";
-import { standing, useFanBoard, useFanMe, useFanRanks, useSetFan, type FanRow } from "@/lib/fans";
+import { Cover, EntityRow, ErrorBlock, Loading, Panel } from "@/components/kit";
+import { useApi, type Entity } from "@/lib/api";
+import {
+  standing,
+  useFanBoard,
+  useFanMe,
+  useFanRanks,
+  useSetAvatar,
+  useSetFan,
+  type FanBoard,
+  type FanMe,
+  type FanRank,
+  type FanRow,
+} from "@/lib/fans";
 import { fmt, hours } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -37,24 +49,7 @@ export function TopFansPanel({ artist }: { artist: string }) {
         <Loading />
       ) : (
         <>
-          {b.total === 1 && b.you ? (
-            <p className="text-sm text-muted-foreground">
-              You're the only fan of {b.artist} on Rewind so far.
-            </p>
-          ) : b.total > 0 ? (
-            <>
-              <Columns items={b.top} render={(f) => <FanLine key={f.rank} f={f} />} />
-              {b.you && b.you.rank > b.top.length && (
-                <div className="mt-2 border-t border-border pt-2 sm:w-1/2 sm:pr-3">
-                  <FanLine f={{ ...b.you, nickname: me.data.nickname ?? "You", you: true }} />
-                </div>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Nobody in the fan rankings has played {b.artist} yet.
-            </p>
-          )}
+          <BoardBody b={b} me={me.data} />
           {!me.data.joined && (
             <p className="mt-4 text-sm text-muted-foreground">
               <Link to="/fans" className="font-semibold text-primary hover:underline">
@@ -69,7 +64,38 @@ export function TopFansPanel({ artist }: { artist: string }) {
   );
 }
 
-function FanLine({ f }: { f: Pick<FanRow, "rank" | "nickname" | "hours" | "you"> }) {
+/** A board's rows; with `podium`, the top 3 stand on a podium above the rest. */
+function BoardBody({ b, me, podium }: { b: FanBoard; me: FanMe; podium?: boolean }) {
+  if (b.total === 0)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Nobody in the fan rankings has played {b.artist} yet.
+      </p>
+    );
+  if (b.total === 1 && b.you)
+    return (
+      <p className="text-sm text-muted-foreground">
+        You're the only fan of {b.artist} on Rewind so far.
+      </p>
+    );
+  const onPodium = podium && b.top.length >= 3;
+  return (
+    <>
+      {onPodium && <Podium fans={b.top.slice(0, 3)} />}
+      <Columns
+        items={onPodium ? b.top.slice(3) : b.top}
+        render={(f) => <FanLine key={f.rank} f={f} />}
+      />
+      {b.you && b.you.rank > b.top.length && (
+        <div className="mt-2 border-t border-border pt-2 sm:w-1/2 sm:pr-3">
+          <FanLine f={{ ...b.you, nickname: me.nickname ?? "You", you: true }} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function FanLine({ f }: { f: FanRow }) {
   return (
     <div
       className={cn(
@@ -80,6 +106,7 @@ function FanLine({ f }: { f: Pick<FanRow, "rank" | "nickname" | "hours" | "you">
       <span className="w-6 text-right font-mono text-sm font-bold text-muted-foreground tabular-nums">
         {f.rank}
       </span>
+      <Cover src={f.avatar} name={f.nickname} round className="size-8" />
       <span className="min-w-0 flex-1 truncate">
         {f.nickname}
         {f.you && " (you)"}
@@ -89,31 +116,145 @@ function FanLine({ f }: { f: Pick<FanRow, "rank" | "nickname" | "hours" | "you">
   );
 }
 
-/** The /fans page: join, rename or leave, and every artist you're ranked for. */
+/** #2 | #1 | #3, like the Charts podium. */
+function Podium({ fans }: { fans: FanRow[] }) {
+  return (
+    <div className="mb-6 grid grid-cols-3 items-end gap-3 md:gap-6">
+      {[1, 0, 2].map((i) => {
+        const f = fans[i]!;
+        const first = i === 0;
+        return (
+          <div
+            key={f.rank}
+            className={cn(
+              "relative flex flex-col items-center rounded-3xl bg-background/40 p-4 text-center md:p-6",
+              first && "pb-8 md:pb-10",
+              f.you && "ring-2 ring-primary",
+            )}
+          >
+            <span
+              className={cn(
+                "absolute top-3 left-3 grid size-8 place-items-center rounded-full font-black",
+                first ? "bg-brand-gradient text-primary-foreground" : "bg-secondary",
+              )}
+            >
+              {f.rank}
+            </span>
+            <Cover
+              src={f.avatar}
+              name={f.nickname}
+              round
+              className={cn("shadow-xl", first ? "size-24 md:size-32" : "size-16 md:size-24")}
+            />
+            <div className="mt-3 w-full truncate font-black md:text-lg">
+              {f.nickname}
+              {f.you && <span className="text-primary"> (you)</span>}
+            </div>
+            <div className="mt-1 text-xs font-semibold text-primary">{hours(f.hours * 60)} h</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The /fans page: your membership, a leaderboard for one artist at a time, your ranks. */
 export function FansPage() {
   const me = useFanMe();
+  const ranks = useFanRanks();
+  const top = useApi<{ items: Entity[] }>("/api/top/artists", { limit: 20 });
+  const [picked, setPicked] = useState<string | null>(null);
   if (me.error) return <ErrorBlock error={me.error} />;
   if (!me.data) return <Loading />;
-  return me.data.joined ? (
+  const shared = ranks.data?.ranks ?? [];
+  // Joined fans see the boards they share, most contested first; anyone else browses the
+  // boards of their own top artists.
+  const options = shared.length
+    ? [...shared]
+        .sort((a, b) => b.total - a.total || a.rank - b.rank || a.artist.localeCompare(b.artist))
+        .map((r) => r.artist)
+    : (top.data?.items ?? []).map((i) => i.name);
+  const artist = picked ?? options[0];
+  const show = (a: string) => {
+    setPicked(a);
+    document.getElementById("leaderboard")?.scrollIntoView?.({ behavior: "smooth" });
+  };
+  return (
     <div className="space-y-6">
-      <Membership nickname={me.data.nickname ?? ""} />
-      <YourRanks />
+      {me.data.joined ? <Membership me={me.data} /> : <JoinCard />}
+      {artist && <Leaderboard artist={artist} options={options} onPick={setPicked} />}
+      {me.data.joined && <YourRanks onPick={show} />}
     </div>
-  ) : (
+  );
+}
+
+function JoinCard() {
+  return (
     <Panel title="Join the fan rankings" info={METHOD}>
       <p className="max-w-2xl text-sm text-muted-foreground">
         Pick a nickname to see where you rank among other Rewind fans of every artist you play.
-        Others will see your nickname and your all-time hours per artist. Nothing else from your
-        history is shared, and leaving removes you straight away.
+        Others will see your nickname, your picture if you add one, and your all-time hours per
+        artist. Nothing else from your history is shared, and leaving removes you straight away.
       </p>
       <NicknameForm submitLabel="Join" className="mt-5" />
     </Panel>
   );
 }
 
-function Membership({ nickname }: { nickname: string }) {
+function Leaderboard({
+  artist,
+  options,
+  onPick,
+}: {
+  artist: string;
+  options: string[];
+  onPick: (artist: string) => void;
+}) {
+  const me = useFanMe();
+  const board = useFanBoard(artist);
+  const b = board.data;
+  return (
+    <div id="leaderboard" className="scroll-mt-24">
+      <Panel
+        title="Leaderboard"
+        sub={
+          b && `${fmt(b.total)} ${b.total === 1 ? "fan" : "fans"} of ${b.artist} · all-time hours`
+        }
+        info={METHOD}
+        action={
+          <select
+            aria-label="Artist"
+            value={artist}
+            onChange={(e) => onPick(e.target.value)}
+            className="max-w-64 rounded-full border-0 bg-secondary px-4 py-2 text-sm font-semibold outline-none"
+          >
+            {!options.includes(artist) && <option value={artist}>{artist}</option>}
+            {options.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        }
+      >
+        {board.error ? (
+          <ErrorBlock error={board.error} />
+        ) : !b || !me.data ? (
+          <Loading />
+        ) : (
+          <BoardBody b={b} me={me.data} podium />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function Membership({ me }: { me: FanMe }) {
+  const nickname = me.nickname ?? "";
   const [renaming, setRenaming] = useState(false);
   const leave = useSetFan();
+  const avatar = useSetAvatar();
+  const file = useRef<HTMLInputElement>(null);
   return (
     <Panel
       title={
@@ -139,16 +280,57 @@ function Membership({ nickname }: { nickname: string }) {
         )
       }
     >
+      <div className="flex flex-wrap items-center gap-4">
+        <Cover src={me.avatar} name={nickname} round className="size-16" />
+        <div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => file.current?.click()}
+              disabled={avatar.isPending}
+              className={cn(button, "bg-secondary")}
+            >
+              {me.avatar ? "Change photo" : "Add a photo"}
+            </button>
+            {me.avatar && (
+              <button
+                onClick={() => avatar.mutate(null)}
+                disabled={avatar.isPending}
+                className={cn(button, "bg-secondary")}
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
+          <input
+            ref={file}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Profile picture"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) avatar.mutate(f);
+              e.target.value = "";
+            }}
+          />
+          {avatar.error && (
+            <p role="alert" className="mt-2 pl-4 text-sm text-destructive">
+              {avatar.error.message}
+            </p>
+          )}
+        </div>
+      </div>
       {renaming ? (
         <NicknameForm
           initial={nickname}
           submitLabel="Save"
+          className="mt-5"
           onDone={() => setRenaming(false)}
           onCancel={() => setRenaming(false)}
         />
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Leaving removes your nickname and hours from every board at once.
+        <p className="mt-4 text-sm text-muted-foreground">
+          Leaving removes your nickname, picture and hours from every board at once.
         </p>
       )}
     </Panel>
@@ -207,10 +389,13 @@ function NicknameForm({
   );
 }
 
-function YourRanks() {
+const RANKS_SHOWN = 20;
+
+function YourRanks({ onPick }: { onPick: (artist: string) => void }) {
   const ranks = useFanRanks();
+  const [all, setAll] = useState(false);
   return (
-    <Panel title="Where you rank" sub="Your best spots first">
+    <Panel title="Where you rank" sub="Your best spots first. Pick one to see its leaderboard.">
       {ranks.error ? (
         <ErrorBlock error={ranks.error} />
       ) : !ranks.data ? (
@@ -219,8 +404,8 @@ function YourRanks() {
         <>
           {ranks.data.ranks.length > 0 && (
             <Columns
-              items={ranks.data.ranks}
-              render={(r) => (
+              items={all ? ranks.data.ranks : ranks.data.ranks.slice(0, RANKS_SHOWN)}
+              render={(r: FanRank) => (
                 <EntityRow
                   key={r.artist}
                   item={{ name: r.artist, artist: r.artist, image: r.image }}
@@ -228,13 +413,21 @@ function YourRanks() {
                   compact
                   sub={`${hours(r.hours * 60)} h`}
                   right={
-                    <span className="text-xs font-bold whitespace-nowrap text-primary">
+                    <button
+                      onClick={() => onPick(r.artist)}
+                      className="rounded-full px-2 py-1 text-xs font-bold whitespace-nowrap text-primary transition hover:bg-primary/15"
+                    >
                       {standing(r.rank, r.total, r.top_share)}
-                    </span>
+                    </button>
                   }
                 />
               )}
             />
+          )}
+          {!all && ranks.data.ranks.length > RANKS_SHOWN && (
+            <button onClick={() => setAll(true)} className={cn(button, "mt-3 bg-secondary")}>
+              Show all {fmt(ranks.data.ranks.length)}
+            </button>
           )}
           <p className="mt-4 text-sm text-muted-foreground">
             {ranks.data.ranks.length === 0 &&

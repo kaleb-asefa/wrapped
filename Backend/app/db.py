@@ -106,6 +106,13 @@ CREATE TABLE IF NOT EXISTS fan_hours (
     minutes DOUBLE NOT NULL,
     PRIMARY KEY (sid, artist_fold)
 );
+-- Fans' profile pictures, kept in the database so deleting a session takes them too.
+CREATE TABLE IF NOT EXISTS fan_avatars (
+    sid VARCHAR PRIMARY KEY,
+    mime VARCHAR NOT NULL,
+    data BLOB NOT NULL,
+    updated TIMESTAMP DEFAULT current_timestamp
+);
 """
 
 _lock = threading.Lock()
