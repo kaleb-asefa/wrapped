@@ -37,9 +37,11 @@ describe("ForgottenFavourites", () => {
         }}
       />,
     );
-    expect(screen.getByText("37 songs")).toBeTruthy();
-    expect(screen.getByText(/top 3 shown/)).toBeTruthy();
-    expect(screen.getByText(/54% of songs like these got played again/)).toBeTruthy();
+    // only the title and the songs: no count, caption or track-record line
+    expect(screen.queryByText(/37 songs/)).toBeNull();
+    expect(screen.queryByText(/top 3 shown/)).toBeNull();
+    expect(screen.queryByText(/got played again/)).toBeNull();
+    expect(screen.getByText("Three")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByText("Copy Spotify links")));
     expect(writeText).toHaveBeenCalledWith(
       "https://open.spotify.com/track/abc\nhttps://open.spotify.com/track/def",

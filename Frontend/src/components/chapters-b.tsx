@@ -293,53 +293,36 @@ export function DiscoveryChapter() {
 
 export function ForgottenFavourites({ d }: { d: AnyRow }) {
   const tracks: AnyRow[] = d.tracks;
-  const rec = d.track_record;
   const links = tracks.filter((t) => t.track_id).map((t) => spotifyTrackUrl(t.track_id));
   return (
     <Panel
       title="Songs you forgot you loved"
-      sub={
-        rec
-          ? `${pct(rec.list_rate)} of songs like these got played again within 6 months, vs ${pct(rec.any_rate)} of other songs you stopped playing`
-          : undefined
-      }
       info={
         <>
           Songs you played at least 5 times in this period that haven't played at all in the{" "}
-          {d.quiet_days} days before your history ends, most played first. The track record replays
-          this rule at the start of each past month, using only earlier plays, and checks which
-          songs you played again within 6 months. Ranking by plain play count did as well as scores
-          built from skips, finished plays and songs you picked yourself, so the simplest rule is
-          used.
+          {d.quiet_days} days before your history ends, most played first.
         </>
       }
       action={links.length > 0 && <CopyLinks links={links} />}
     >
       {tracks.length ? (
-        <>
-          <BigWord
-            sub={`played 5+ times, not heard in the last ${d.quiet_days} days${d.total > tracks.length ? ` · top ${tracks.length} shown` : ""}`}
-          >
-            {fmt(d.total)} {d.total === 1 ? "song" : "songs"}
-          </BigWord>
-          <div className="mt-5 grid gap-x-6 sm:grid-cols-2">
-            {tracks.map((t) => (
-              <EntityRow
-                key={t.k}
-                item={t}
-                kind="tracks"
-                compact
-                right={
-                  <span className="text-right text-xs whitespace-nowrap text-muted-foreground">
-                    <span className="font-bold text-primary">{fmt(t.plays)} plays</span>
-                    <br />
-                    last {date(t.last_played, { day: undefined })}
-                  </span>
-                }
-              />
-            ))}
-          </div>
-        </>
+        <div className="grid gap-x-6 sm:grid-cols-2">
+          {tracks.map((t) => (
+            <EntityRow
+              key={t.k}
+              item={t}
+              kind="tracks"
+              compact
+              right={
+                <span className="text-right text-xs whitespace-nowrap text-muted-foreground">
+                  <span className="font-bold text-primary">{fmt(t.plays)} plays</span>
+                  <br />
+                  last {date(t.last_played, { day: undefined })}
+                </span>
+              }
+            />
+          ))}
+        </div>
       ) : (
         <p className="text-sm text-muted-foreground">
           Every song you played 5+ times here was heard in the last {d.quiet_days} days.
