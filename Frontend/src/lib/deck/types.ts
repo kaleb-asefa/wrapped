@@ -56,6 +56,6 @@ export interface Card {
   w: number;
   h: number;
   render: (ctx: CanvasRenderingContext2D) => void;
-  /** Track id whose preview plays while the card shows. */
+  /** Preview url (lib/preview) that plays while the card shows. */
   audio?: string | null;
 }

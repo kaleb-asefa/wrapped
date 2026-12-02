@@ -16,7 +16,7 @@ import { useState, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { imgSrc, type AnyRow, type Entity } from "@/lib/api";
 import { duration, fmt, hue } from "@/lib/format";
-import { usePreview } from "@/lib/preview";
+import { albumPreview, trackPreview, usePreview } from "@/lib/preview";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ cover art */
@@ -287,17 +287,17 @@ export function EntityLink({
   );
 }
 
-/** Play/pause over a track's cover. Shows on hover (always on touch screens and while
- *  playing); hidden for songs Deezer has no preview of. */
-function CoverPlay({ trackId, name }: { trackId: string; name: string }) {
-  const { state, toggle } = usePreview(trackId);
+/** Play/pause over a track's or album's cover. Shows on hover (always on touch screens and
+ *  while playing); hidden when Deezer has no preview. */
+function CoverPlay({ src, name, label }: { src: string; name: string; label: string }) {
+  const { state, toggle } = usePreview(src);
   if (state === "missing") return null;
   const on = state !== "idle";
   return (
     <button
       type="button"
       onClick={toggle}
-      aria-label={on ? `Pause ${name}` : `Play a preview of ${name}`}
+      aria-label={on ? `Pause ${name}` : label}
       className={cn(
         "absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white transition-opacity",
         on
@@ -348,7 +348,18 @@ export function EntityRow({
           className={compact ? "size-10" : "size-12"}
         />
         {kind.startsWith("track") && item.track_id && (
-          <CoverPlay trackId={item.track_id} name={item.name ?? item.track ?? "song"} />
+          <CoverPlay
+            src={trackPreview(item.track_id)}
+            name={item.name ?? item.track ?? "song"}
+            label={`Play a preview of ${item.name ?? item.track ?? "song"}`}
+          />
+        )}
+        {kind.startsWith("album") && item.artist && item.name && (
+          <CoverPlay
+            src={albumPreview(item.artist, item.name)}
+            name={item.name}
+            label={`Play the top song from ${item.name}`}
+          />
         )}
       </div>
       <div className="min-w-0 flex-1">

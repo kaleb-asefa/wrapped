@@ -36,7 +36,7 @@ import {
 } from "@/components/kit";
 import { axis, peakCells, tip } from "@/components/viz";
 import { useApi, type AnyRow } from "@/lib/api";
-import { usePreview } from "@/lib/preview";
+import { albumPreview, trackPreview, usePreview } from "@/lib/preview";
 import {
   date,
   dateTime,
@@ -109,7 +109,12 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
                 ))}
               </div>
             )}
-            {kind === "track" && info.track_id && <Preview trackId={info.track_id} />}
+            {kind === "track" && info.track_id && (
+              <Preview src={trackPreview(info.track_id)} label="30s preview" />
+            )}
+            {kind === "album" && info.artist && info.name && (
+              <Preview src={albumPreview(info.artist, info.name)} label="Play the top song" />
+            )}
           </div>
         </div>
       </section>
@@ -309,8 +314,8 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
   );
 }
 
-function Preview({ trackId }: { trackId: string }) {
-  const { state, toggle } = usePreview(trackId);
+function Preview({ src, label }: { src: string; label: string }) {
+  const { state, toggle } = usePreview(src);
   if (state === "missing") {
     return <div className="mt-4 text-sm text-muted-foreground">No preview available</div>;
   }
@@ -319,7 +324,7 @@ function Preview({ trackId }: { trackId: string }) {
       onClick={toggle}
       className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"
     >
-      {state === "idle" ? <Play className="size-4" /> : <Pause className="size-4" />} 30s preview
+      {state === "idle" ? <Play className="size-4" /> : <Pause className="size-4" />} {label}
     </button>
   );
 }

@@ -49,14 +49,21 @@ afterEach(() => {
 });
 
 describe("preview player", () => {
+  it("builds track and album preview urls", () => {
+    expect(preview.trackPreview("abc")).toBe("/api/preview/track?id=abc");
+    expect(preview.albumPreview("SZA", "SOS (Deluxe)")).toBe(
+      "/api/preview/album?artist=SZA&album=SOS+%28Deluxe%29",
+    );
+  });
+
   it("plays one song at a time through a single audio element", async () => {
     expect(await preview.play("a")).toBe("playing");
     expect(preview.stateOf("a")).toBe("playing");
-    expect(FakeAudio.instances[0]?.src).toContain("/api/preview/track?id=a");
+    expect(FakeAudio.instances[0]?.src).toBe("a");
 
     await preview.play("b");
     expect(FakeAudio.instances).toHaveLength(1);
-    expect(FakeAudio.instances[0]?.src).toContain("id=b");
+    expect(FakeAudio.instances[0]?.src).toBe("b");
     expect(preview.stateOf("a")).toBe("idle");
     expect(preview.stateOf("b")).toBe("playing");
     expect(preview.loaded()).toBe("b");

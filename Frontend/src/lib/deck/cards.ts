@@ -9,6 +9,7 @@
  * scaled 2.5× onto the 1080×1920 canvas.
  */
 import { duration, fmt, hue } from "@/lib/format";
+import { trackPreview } from "@/lib/preview";
 
 import { LANDSCAPE, PORTRAIT } from "./size";
 import type { Card, DeckData, DeckItem } from "./types";
@@ -519,7 +520,8 @@ export function buildDeck(d: DeckData | null): Card[] {
   if (!d) return [card("Rewind", cardNoData)];
   // The #1 song starts on its own card (not earlier, which would give it away) and plays on
   // through the next three: four cards are 26 s, about the length of a 30 s preview.
-  const song = d.tracks[0]?.trackId ?? null;
+  const top = d.tracks[0]?.trackId;
+  const song = top ? trackPreview(top) : null;
   const artistLine = (it: DeckItem) =>
     [
       it.minutes != null ? duration(it.minutes) : "",
@@ -569,7 +571,7 @@ export function buildDeck(d: DeckData | null): Card[] {
       title: String(r.year),
       ...LANDSCAPE,
       render: (c: CanvasRenderingContext2D) => cardRecap(c, r),
-      audio: r.track?.trackId ?? null,
+      audio: r.track?.trackId ? trackPreview(r.track.trackId) : null,
     })),
   ];
 }

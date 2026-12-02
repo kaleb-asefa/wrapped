@@ -131,11 +131,11 @@ describe("buildDeck", () => {
       null,
       null,
       null,
-      "snooze",
-      "snooze",
-      "snooze",
-      "snooze",
-      "kill-bill",
+      "/api/preview/track?id=snooze",
+      "/api/preview/track?id=snooze",
+      "/api/preview/track?id=snooze",
+      "/api/preview/track?id=snooze",
+      "/api/preview/track?id=kill-bill",
     ]);
   });
 

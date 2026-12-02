@@ -15,8 +15,10 @@ const preview = vi.hoisted(() => ({
   asked: [] as (string | null | undefined)[],
 }));
 vi.mock("@/lib/preview", () => ({
-  usePreview: (id: string | null | undefined) => {
-    preview.asked.push(id);
+  trackPreview: (id: string) => `track:${id}`,
+  albumPreview: (artist: string, album: string) => `album:${artist}/${album}`,
+  usePreview: (src: string | null | undefined) => {
+    preview.asked.push(src);
     return { state: preview.state, toggle: preview.toggle };
   },
 }));
@@ -34,7 +36,14 @@ describe("EntityRow preview button", () => {
     render(<EntityRow kind="tracks" item={{ ...row, track_id: "abc" }} />);
     fireEvent.click(screen.getByRole("button", { name: "Play a preview of Snooze" }));
     expect(preview.toggle).toHaveBeenCalledOnce();
-    expect(preview.asked).toContain("abc");
+    expect(preview.asked).toContain("track:abc");
+  });
+
+  it("plays an album's top song, not the track the row happens to carry", () => {
+    render(<EntityRow kind="albums" item={{ ...row, name: "SOS", track_id: "abc" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play the top song from SOS" }));
+    expect(preview.toggle).toHaveBeenCalledOnce();
+    expect(preview.asked).toEqual(["album:SZA/SOS"]);
   });
 
   it("shows pause while the song plays", () => {
@@ -43,7 +52,7 @@ describe("EntityRow preview button", () => {
     expect(screen.getByRole("button", { name: "Pause Snooze" })).toBeInTheDocument();
   });
 
-  it("has no button without a preview, a track id, or for other kinds", () => {
+  it("has no button without a preview, a track id, or for artists", () => {
     preview.state = "missing";
     const { unmount } = render(<EntityRow kind="tracks" item={{ ...row, track_id: "abc" }} />);
     expect(screen.queryByRole("button")).toBeNull();

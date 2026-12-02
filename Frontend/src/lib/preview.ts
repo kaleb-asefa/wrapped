@@ -1,4 +1,5 @@
-/** One audio element for the whole app, so starting a song preview anywhere stops the last. */
+/** One audio element for the whole app, so starting a song preview anywhere stops the last.
+ *  Previews are keyed by their API url, which is the same for every row showing that song. */
 import { useCallback, useSyncExternalStore } from "react";
 
 import { apiUrl } from "@/lib/api";
@@ -40,24 +41,29 @@ function element(): HTMLAudioElement {
   return a;
 }
 
-export function previewSrc(trackId: string) {
+export function trackPreview(trackId: string) {
   return apiUrl("/api/preview/track", { id: trackId });
 }
 
-/** Play a track's preview, resuming it when it is already the loaded one. */
-export async function play(trackId: string): Promise<PlayResult> {
-  if (missing.has(trackId)) return "failed";
+/** The album's most popular song, which may not be one the user played. */
+export function albumPreview(artist: string, album: string) {
+  return apiUrl("/api/preview/album", { artist, album });
+}
+
+/** Play a preview, resuming it when it is already the loaded one. */
+export async function play(src: string): Promise<PlayResult> {
+  if (missing.has(src)) return "failed";
   const a = element();
-  if (current !== trackId) {
-    current = trackId;
-    a.src = previewSrc(trackId);
+  if (current !== src) {
+    current = src;
+    a.src = src;
   }
   if (status !== "playing") set("loading");
   try {
     await a.play();
     return "playing";
   } catch (e) {
-    if (current === trackId) set("idle");
+    if (current === src) set("idle");
     return e instanceof DOMException && e.name === "NotAllowedError" ? "blocked" : "failed";
   }
 }
@@ -75,14 +81,14 @@ export function stop() {
   set("idle");
 }
 
-/** The track whose preview is loaded (playing or paused), if any. */
+/** The preview that is loaded (playing or paused), if any. */
 export function loaded(): string | null {
   return current;
 }
 
-export function stateOf(trackId: string): PreviewState {
-  if (missing.has(trackId)) return "missing";
-  return current === trackId ? status : "idle";
+export function stateOf(src: string): PreviewState {
+  if (missing.has(src)) return "missing";
+  return current === src ? status : "idle";
 }
 
 function subscribe(l: () => void) {
@@ -90,16 +96,16 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-export function usePreview(trackId: string | null | undefined) {
+export function usePreview(src: string | null | undefined) {
   const state = useSyncExternalStore(
     subscribe,
-    () => (trackId ? stateOf(trackId) : "missing"),
+    () => (src ? stateOf(src) : "missing"),
     () => "idle" as PreviewState,
   );
   const toggle = useCallback(() => {
-    if (!trackId) return;
-    if (stateOf(trackId) === "idle") void play(trackId);
+    if (!src) return;
+    if (stateOf(src) === "idle") void play(src);
     else pause();
-  }, [trackId]);
+  }, [src]);
   return { state, toggle };
 }

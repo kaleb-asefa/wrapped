@@ -11,9 +11,12 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from . import db
-from .enrich import deezer_track
+from .enrich import deezer_track, fold
+from .images import _played_track_id
 from .net import get_json
 
 MISS_TTL = 3600.0  # retry tracks without a preview after an hour (Deezer may have been down)
@@ -21,7 +24,7 @@ NO_EXP_TTL = 3600.0  # urls without a visible expiry
 MARGIN = 120.0  # stop handing out a url this long before it expires
 _EXP = re.compile(r"exp=(\d+)")
 
-# track id -> (url or None for a miss, time it stops being served)
+# "t:<track id>" or "al:<artist>::<album>" -> (url or None for a miss, time it stops being served)
 _mem: dict[str, tuple[str | None, float]] = {}
 _inflight: dict[str, asyncio.Future] = {}
 
@@ -63,40 +66,83 @@ def _until(url: str | None, now: float) -> float:
     return int(m.group(1)) - MARGIN if m else now + NO_EXP_TTL
 
 
-async def _fetch(track_id: str) -> str | None:
+async def _deezer_data(track_id: str) -> dict[str, Any] | None:
+    """The Deezer track for a track someone played (fetched fresh, so its preview url is live)."""
     row = await asyncio.to_thread(_played, track_id)
     if not row:
         return None
     deezer_id, isrc, artist, title = row
     if deezer_id:
-        data = await get_json("deezer", f"https://api.deezer.com/track/{deezer_id}")
-    else:
-        # Tracks enriched before ids were stored, or never enriched.
-        data = await deezer_track(isrc, artist, title)
-        if data:
-            await asyncio.to_thread(_save_deezer_id, track_id, int(data["id"]))
-    return (data or {}).get("preview") or None
+        return await get_json("deezer", f"https://api.deezer.com/track/{deezer_id}")
+    # Tracks enriched before ids were stored, or never enriched.
+    data = await deezer_track(isrc, artist, title)
+    if data:
+        await asyncio.to_thread(_save_deezer_id, track_id, int(data["id"]))
+    return data
 
 
-async def track_preview(track_id: str) -> tuple[str, float] | None:
+def _most_popular(tracks: list[dict[str, Any]]) -> str | None:
+    """Preview of the album track with the highest Deezer rank; ties go to the earlier track."""
+    playable = [t for t in tracks if t.get("preview")]
+    if not playable:
+        return None
+    best = min(
+        playable,
+        key=lambda t: (-int(t.get("rank") or 0), t.get("disk_number") or 0, t.get("track_position") or 0),
+    )
+    return best["preview"]
+
+
+async def _resolve(key: str, fetch: Callable[[], Awaitable[str | None]]) -> tuple[str, float] | None:
     """A playable preview url and the seconds it stays valid, or None when there is none."""
     now = time.time()
-    hit = _mem.get(track_id)
+    hit = _mem.get(key)
     if hit and hit[1] > now:
         return (hit[0], hit[1] - now) if hit[0] else None
-    if track_id in _inflight:
-        url = await _inflight[track_id]
+    if key in _inflight:
+        url = await _inflight[key]
     else:
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
-        _inflight[track_id] = fut
+        _inflight[key] = fut
         url = None
         try:
-            url = await _fetch(track_id)
+            url = await fetch()
         except Exception:  # a failed lookup counts as a miss and is retried after MISS_TTL
             url = None
         finally:
-            _mem[track_id] = (url, _until(url, now))
+            _mem[key] = (url, _until(url, now))
             fut.set_result(url)
-            _inflight.pop(track_id, None)
-    until = _mem.get(track_id, (None, 0.0))[1]
+            _inflight.pop(key, None)
+    until = _mem.get(key, (None, 0.0))[1]
     return (url, until - now) if url and until > now else None
+
+
+async def track_preview(track_id: str) -> tuple[str, float] | None:
+    async def fetch():
+        return ((await _deezer_data(track_id)) or {}).get("preview") or None
+
+    return await _resolve(f"t:{track_id}", fetch)
+
+
+async def album_preview(artist: str, album: str) -> tuple[str, float] | None:
+    """The album's most popular song on Deezer, which the user may never have played; the
+    album itself is found through a track they did play from it."""
+
+    async def fetch():
+        track_id = await asyncio.to_thread(_played_track_id, artist, album)
+        if not track_id:
+            return None
+        data = await _deezer_data(track_id)
+        if not data:
+            return None
+        album_id = (data.get("album") or {}).get("id")
+        if album_id:
+            listing = await get_json(
+                "deezer", f"https://api.deezer.com/album/{album_id}/tracks", {"limit": 100}
+            )
+            url = _most_popular((listing or {}).get("data") or [])
+            if url:
+                return url
+        return data.get("preview") or None
+
+    return await _resolve(f"al:{fold(artist)}::{album.lower()}", fetch)

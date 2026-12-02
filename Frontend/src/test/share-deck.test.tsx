@@ -38,6 +38,7 @@ const player = vi.hoisted(() => {
     }),
     loaded: () => s.current,
     stateOf: (id: string) => (s.current === id && s.result === "playing" ? "playing" : "idle"),
+    trackPreview: (id: string) => `/api/preview/track?id=${id}`,
   };
 });
 vi.mock("@/lib/preview", () => player);
@@ -130,7 +131,7 @@ describe("ShareDeck song", () => {
     expect(player.play).not.toHaveBeenCalled();
 
     await forward(1); // card 6: Top song
-    expect(player.play).toHaveBeenCalledExactlyOnceWith("snooze");
+    expect(player.play).toHaveBeenCalledExactlyOnceWith("/api/preview/track?id=snooze");
 
     await forward(2); // card 8: Top albums
     expect(player.play).toHaveBeenCalledTimes(1);

@@ -633,7 +633,7 @@ def _fake_deezer(monkeypatch, responses: dict[str, object]) -> list[str]:
     asked: list[str] = []
 
     async def fake(source, url, params=None, retries=2):
-        key = f"{url}?{params['q']}" if params else url
+        key = f"{url}?{params['q']}" if params and "q" in params else url
         asked.append(key)
         return responses.get(key)
 
@@ -642,14 +642,14 @@ def _fake_deezer(monkeypatch, responses: dict[str, object]) -> list[str]:
     return asked
 
 
-def _plays(tracks: dict[str, tuple[str, str]], start: datetime) -> list[dict]:
+def _plays(tracks: dict[str, tuple[str, str]], start: datetime, album: str = "Some Album") -> list[dict]:
     return [
         {
             "ts": (start + timedelta(minutes=4 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "ms_played": 200000,
             "master_metadata_track_name": title,
             "master_metadata_album_artist_name": artist,
-            "master_metadata_album_album_name": "Some Album",
+            "master_metadata_album_album_name": album,
             "spotify_track_uri": f"spotify:track:{tid}",
             "reason_start": "clickrow",
             "reason_end": "trackdone",
@@ -706,7 +706,7 @@ def test_preview_resolves_a_fresh_url_and_caches_it_until_it_expires(monkeypatch
         assert len(asked) == n
 
         # Once the url is about to expire it is refetched, straight from the saved Deezer id.
-        previews._mem["previewA"] = (fresh, time.time() - 1)
+        previews._mem["t:previewA"] = (fresh, time.time() - 1)
         assert get("previewA").status_code == 302
         assert asked[n:] == ["https://api.deezer.com/track/7"]
 
@@ -746,3 +746,58 @@ def test_release_enrichment_stores_the_deezer_id_not_the_expiring_preview(monkey
     ).fetchall()
     cur.close()
     assert rows == [("relA", 5, 2020, None), ("relB", None, None, None)]
+
+
+def test_album_preview_plays_the_albums_most_popular_track(monkeypatch):
+    import time
+
+    from app import db
+
+    exp = int(time.time()) + 3600
+    deep, hit_a, hit_b, own = (f"https://cdn.test/{n}.mp3?hdnea=exp={exp}" for n in ("deep", "a", "b", "own"))
+    asked = _fake_deezer(
+        monkeypatch,
+        {
+            "https://api.deezer.com/track/50": {"id": 50, "preview": deep, "album": {"id": 500}},
+            "https://api.deezer.com/album/500/tracks": {
+                "data": [
+                    {"rank": 10, "preview": deep, "disk_number": 1, "track_position": 3},
+                    # Tied rank: the earlier track wins, whatever order Deezer lists them in.
+                    {"rank": 900, "preview": hit_a, "disk_number": 1, "track_position": 5},
+                    {"rank": 900, "preview": hit_b, "disk_number": 1, "track_position": 2},
+                    {"rank": 5000, "preview": "", "disk_number": 1, "track_position": 1},
+                ]
+            },
+            # The album listing for 600 fails: fall back to the played track's own preview.
+            "https://api.deezer.com/track/60": {"id": 60, "preview": own, "album": {"id": 600}},
+        },
+    )
+    played, down = "albumTrackPlayed00001a", "albumTrackDown0000001b"
+    cur = db.cursor()
+    cur.execute(
+        "INSERT OR REPLACE INTO track_meta (track_id, deezer_id) VALUES (?, 50), (?, 60)", [played, down]
+    )
+    cur.close()
+    start = datetime(2025, 5, 2, 12, tzinfo=UTC)
+    rows = _plays({played: ("Album Artist", "Deep Cut")}, start, "Big Album")
+    rows += _plays({down: ("Album Artist", "Other")}, start + timedelta(hours=1), "Down Album")
+    with TestClient(app) as client:
+        h = {"X-Session": "album-preview-session"}
+        files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+        upload(client, h, files)
+
+        def get(artist: str, album: str):
+            return client.get(
+                "/api/preview/album", params={"artist": artist, "album": album}, follow_redirects=False
+            )
+
+        assert get("Album Artist", "Big Album").headers["location"] == hit_b
+        n = len(asked)
+        assert get("album artist", "big album").headers["location"] == hit_b  # cached, same key
+        assert len(asked) == n
+
+        assert get("Album Artist", "Down Album").headers["location"] == own
+
+        n = len(asked)
+        assert get("Album Artist", "Never Played").status_code == 404
+        assert len(asked) == n
