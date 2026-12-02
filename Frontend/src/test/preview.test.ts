@@ -108,6 +108,12 @@ describe("preview player", () => {
     expect(b?.paused).toBe(false);
   });
 
+  it("warms a song on the server without downloading any audio", () => {
+    preview.warm("a");
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("a", { redirect: "manual" });
+    expect(FakeAudio.instances).toHaveLength(0);
+  });
+
   it("finds out a primed song has no preview before anyone presses play", () => {
     FakeAudio.mode = "missing";
     preview.prime("a");
@@ -135,5 +141,19 @@ describe("preview player", () => {
 
     FakeAudio.mode = "ok";
     expect(await preview.play("a")).toBe("failed");
+  });
+
+  it("tries a failed song again after two minutes, on a fresh element", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    FakeAudio.mode = "missing";
+    preview.prime("a");
+    expect(preview.stateOf("a")).toBe("missing");
+
+    FakeAudio.mode = "ok";
+    now.mockReturnValue(1_000_000 + 121_000);
+    expect(preview.stateOf("a")).toBe("idle");
+    expect(await preview.play("a")).toBe("playing");
+    expect(FakeAudio.instances.filter((x) => x.src === "a")).toHaveLength(2);
+    now.mockRestore();
   });
 });

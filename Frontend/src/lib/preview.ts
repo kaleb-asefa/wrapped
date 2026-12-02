@@ -15,8 +15,19 @@ const KEEP = 6;
 const elements = new Map<string, HTMLAudioElement>();
 let current: string | null = null;
 let status: "idle" | "loading" | "playing" = "idle";
-const missing = new Set<string>();
+/** When each preview last failed to load. Tried again after a while: a failure is often a
+ *  lookup that timed out, not a song without a preview. */
+const failed = new Map<string, number>();
+const RETRY_MS = 120_000;
 const listeners = new Set<() => void>();
+
+function missing(src: string): boolean {
+  const at = failed.get(src);
+  if (at === undefined) return false;
+  if (Date.now() - at < RETRY_MS) return true;
+  failed.delete(src);
+  return false;
+}
 
 function emit() {
   for (const l of listeners) l();
@@ -43,10 +54,12 @@ function element(src: string): HTMLAudioElement {
   a.addEventListener("playing", () => mine() && set("playing"));
   a.addEventListener("pause", () => mine() && set("idle"));
   a.addEventListener("ended", () => mine() && set("idle"));
-  // The API answers 404 when Deezer has no preview for the song.
+  // The API answers 404 when there is no preview for the song. The broken element is
+  // dropped so a later try starts fresh.
   a.addEventListener("error", () => {
     if (!live()) return;
-    missing.add(src);
+    failed.set(src, Date.now());
+    elements.delete(src);
     if (current === src) status = "idle";
     emit();
   });
@@ -71,12 +84,19 @@ export function albumPreview(artist: string, album: string) {
   return apiUrl("/api/preview/album", { artist, album });
 }
 
-/** Start loading a preview that is about to play, so it starts without the first lookup's
- *  delay (several seconds). */
-export function prime(src: string) {
-  if (missing.has(src) || elements.has(src)) return;
-  // Resolves the song on the server even where the browser ignores preload (iOS, data saver).
+/** Have the server look up a preview a click is likely to ask for. A first lookup can take
+ *  10-20 s on a slow connection; afterwards the server answers at once. No audio is fetched. */
+export function warm(src: string) {
+  if (missing(src) || elements.has(src)) return;
   void fetch(src, { redirect: "manual" }).catch(() => undefined);
+}
+
+/** Start loading a preview that is about to play, so it starts without the first lookup's
+ *  delay. */
+export function prime(src: string) {
+  if (missing(src) || elements.has(src)) return;
+  // The lookup also happens where the browser ignores preload (iOS, data saver).
+  warm(src);
   const a = element(src);
   a.preload = "auto";
   a.load();
@@ -84,7 +104,7 @@ export function prime(src: string) {
 
 /** Play a preview, resuming it when it is the one already loaded. */
 export async function play(src: string): Promise<PlayResult> {
-  if (missing.has(src)) return "failed";
+  if (missing(src)) return "failed";
   if (current !== null && current !== src) {
     const prev = elements.get(current);
     prev?.pause();
@@ -123,7 +143,7 @@ export function loaded(): string | null {
 }
 
 export function stateOf(src: string): PreviewState {
-  if (missing.has(src)) return "missing";
+  if (missing(src)) return "missing";
   return current === src ? status : "idle";
 }
 

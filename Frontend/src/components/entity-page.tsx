@@ -10,6 +10,7 @@ import {
   SkipForward,
   Trophy,
 } from "lucide-react";
+import { useEffect } from "react";
 import {
   Area,
   AreaChart,
@@ -36,7 +37,7 @@ import {
 } from "@/components/kit";
 import { axis, peakCells, tip } from "@/components/viz";
 import { useApi, type AnyRow } from "@/lib/api";
-import { albumPreview, trackPreview, usePreview } from "@/lib/preview";
+import { albumPreview, trackPreview, usePreview, warm } from "@/lib/preview";
 import {
   date,
   dateTime,
@@ -316,6 +317,8 @@ export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; i
 
 function Preview({ src, label }: { src: string; label: string }) {
   const { state, toggle } = usePreview(src);
+  // Opening the page is a good sign the button will be pressed.
+  useEffect(() => warm(src), [src]);
   if (state === "missing") {
     return <div className="mt-4 text-sm text-muted-foreground">No preview available</div>;
   }
