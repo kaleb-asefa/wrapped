@@ -9,9 +9,15 @@ class FakeAudio extends EventTarget {
   src = "";
   preload = "";
   paused = true;
+  currentTime = 0;
+  loads = 0;
   constructor() {
     super();
     FakeAudio.instances.push(this);
+  }
+  load() {
+    this.loads++;
+    if (FakeAudio.mode === "missing" && this.src) this.dispatchEvent(new Event("error"));
   }
   play(): Promise<void> {
     if (FakeAudio.mode === "blocked") {
@@ -34,12 +40,17 @@ class FakeAudio extends EventTarget {
   }
 }
 
+const audioFor = (src: string) => FakeAudio.instances.find((a) => a.src === src);
+
 let preview: typeof import("@/lib/preview");
+const fetchMock = vi.fn(async () => new Response(null));
 
 beforeEach(async () => {
   FakeAudio.instances = [];
   FakeAudio.mode = "ok";
+  fetchMock.mockClear();
   vi.stubGlobal("Audio", FakeAudio);
+  vi.stubGlobal("fetch", fetchMock);
   vi.resetModules(); // the player is module state
   preview = await import("@/lib/preview");
 });
@@ -56,14 +67,13 @@ describe("preview player", () => {
     );
   });
 
-  it("plays one song at a time through a single audio element", async () => {
+  it("plays one song at a time, restarting the last one next time", async () => {
     expect(await preview.play("a")).toBe("playing");
     expect(preview.stateOf("a")).toBe("playing");
-    expect(FakeAudio.instances[0]?.src).toBe("a");
 
     await preview.play("b");
-    expect(FakeAudio.instances).toHaveLength(1);
-    expect(FakeAudio.instances[0]?.src).toBe("b");
+    expect(audioFor("a")).toMatchObject({ paused: true, currentTime: 0 });
+    expect(audioFor("b")?.paused).toBe(false);
     expect(preview.stateOf("a")).toBe("idle");
     expect(preview.stateOf("b")).toBe("playing");
     expect(preview.loaded()).toBe("b");
@@ -77,10 +87,39 @@ describe("preview player", () => {
 
     await preview.play("a");
     expect(preview.stateOf("a")).toBe("playing");
+    expect(FakeAudio.instances).toHaveLength(1);
 
     preview.stop();
     expect(preview.loaded()).toBeNull();
-    expect(FakeAudio.instances[0]?.src).toBe("");
+    expect(audioFor("a")?.paused).toBe(true);
+  });
+
+  it("loads a primed song ahead without touching the one playing, then plays that copy", async () => {
+    await preview.play("a");
+    preview.prime("b");
+    preview.prime("b"); // once is enough
+    const b = audioFor("b");
+    expect(b).toMatchObject({ preload: "auto", loads: 1 });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("b", { redirect: "manual" });
+    expect(preview.stateOf("a")).toBe("playing");
+
+    await preview.play("b");
+    expect(FakeAudio.instances).toHaveLength(2);
+    expect(b?.paused).toBe(false);
+  });
+
+  it("finds out a primed song has no preview before anyone presses play", () => {
+    FakeAudio.mode = "missing";
+    preview.prime("a");
+    expect(preview.stateOf("a")).toBe("missing");
+  });
+
+  it("keeps a handful of loaded songs, dropping the oldest but never the one playing", async () => {
+    await preview.play("playing");
+    for (const s of ["1", "2", "3", "4", "5", "6"]) preview.prime(s);
+    expect(audioFor("playing")?.paused).toBe(false);
+    expect(audioFor("1")).toBeUndefined(); // its src was cleared
+    expect(preview.stateOf("playing")).toBe("playing");
   });
 
   it("reports when the browser blocks autoplay", async () => {

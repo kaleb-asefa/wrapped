@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { buildDeck, cardLoading, PORTRAIT } from "@/lib/deck/cards";
 import { attachCovers, loadDeckData } from "@/lib/deck/data";
 import type { Card } from "@/lib/deck/types";
-import { loaded, pause, play, stateOf, stop } from "@/lib/preview";
+import { loaded, pause, play, prime, stateOf, stop, usePreview } from "@/lib/preview";
 import { canShareImages, deliver, slug } from "@/lib/share-files";
 import { cn } from "@/lib/utils";
 
@@ -152,6 +152,14 @@ export function ShareDeck({
   }, [audio, sound, paused, busy]);
 
   useEffect(() => stop, []);
+
+  // A song's first lookup and download take several seconds, longer than a card shows, so
+  // load every song in the deck as soon as it's built: the top song's card is ~30 s away.
+  useEffect(() => {
+    if (!deck || !sound) return;
+    for (const src of new Set(deck.map((c) => c.audio))) if (src) prime(src);
+  }, [deck, sound]);
+  const { state: songState } = usePreview(audio);
 
   const toggleSound = () => {
     const on = !sound || blocked;
@@ -349,7 +357,13 @@ export function ShareDeck({
             aria-label={sound && !blocked ? "Mute" : "Sound on"}
             className="flex h-9 items-center gap-2 rounded-full bg-secondary px-2.5 text-sm font-semibold hover:bg-elevated"
           >
-            {sound && !blocked ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            {!sound || blocked ? (
+              <VolumeX className="size-4" />
+            ) : songState === "loading" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Volume2 className="size-4" />
+            )}
             {blocked && "Tap for sound"}
           </button>
           <div className="text-sm font-bold text-muted-foreground" aria-live="polite">

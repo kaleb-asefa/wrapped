@@ -1,5 +1,7 @@
-/** One audio element for the whole app, so starting a song preview anywhere stops the last.
- *  Previews are keyed by their API url, which is the same for every row showing that song. */
+/** Song previews for the whole app: one plays at a time, and starting one stops the last.
+ *  Previews are keyed by their API url, which is the same for every row showing that song.
+ *  Each url gets its own audio element so a preview can be loaded ahead (`prime`) without
+ *  interrupting the one playing. */
 import { useCallback, useSyncExternalStore } from "react";
 
 import { apiUrl } from "@/lib/api";
@@ -8,7 +10,9 @@ export type PreviewState = "idle" | "loading" | "playing" | "missing";
 /** "blocked": the browser refused to start audio without a click (autoplay policy). */
 export type PlayResult = "playing" | "blocked" | "failed";
 
-let audio: HTMLAudioElement | null = null;
+/** Loaded previews kept around (oldest dropped first); a 30 s clip is about half a megabyte. */
+const KEEP = 6;
+const elements = new Map<string, HTMLAudioElement>();
 let current: string | null = null;
 let status: "idle" | "loading" | "playing" = "idle";
 const missing = new Set<string>();
@@ -24,20 +28,37 @@ function set(next: typeof status) {
   emit();
 }
 
-function element(): HTMLAudioElement {
-  if (audio) return audio;
+function element(src: string): HTMLAudioElement {
+  const known = elements.get(src);
+  if (known) {
+    elements.delete(src); // most recently used goes last
+    elements.set(src, known);
+    return known;
+  }
   const a = new Audio();
   a.preload = "none";
-  a.addEventListener("playing", () => set("playing"));
-  a.addEventListener("pause", () => set("idle"));
-  a.addEventListener("ended", () => set("idle"));
+  // Events from an element that was dropped, or isn't the one playing, change nothing.
+  const live = () => elements.get(src) === a;
+  const mine = () => live() && current === src;
+  a.addEventListener("playing", () => mine() && set("playing"));
+  a.addEventListener("pause", () => mine() && set("idle"));
+  a.addEventListener("ended", () => mine() && set("idle"));
   // The API answers 404 when Deezer has no preview for the song.
   a.addEventListener("error", () => {
-    if (current) missing.add(current);
-    status = "idle";
+    if (!live()) return;
+    missing.add(src);
+    if (current === src) status = "idle";
     emit();
   });
-  audio = a;
+  a.src = src;
+  elements.set(src, a);
+  for (const [s, old] of elements) {
+    if (elements.size <= KEEP) break;
+    if (s === current) continue;
+    elements.delete(s);
+    old.removeAttribute("src");
+    old.load(); // aborts its download
+  }
   return a;
 }
 
@@ -50,15 +71,29 @@ export function albumPreview(artist: string, album: string) {
   return apiUrl("/api/preview/album", { artist, album });
 }
 
-/** Play a preview, resuming it when it is already the loaded one. */
+/** Start loading a preview that is about to play, so it starts without the first lookup's
+ *  delay (several seconds). */
+export function prime(src: string) {
+  if (missing.has(src) || elements.has(src)) return;
+  // Resolves the song on the server even where the browser ignores preload (iOS, data saver).
+  void fetch(src, { redirect: "manual" }).catch(() => undefined);
+  const a = element(src);
+  a.preload = "auto";
+  a.load();
+}
+
+/** Play a preview, resuming it when it is the one already loaded. */
 export async function play(src: string): Promise<PlayResult> {
   if (missing.has(src)) return "failed";
-  const a = element();
-  if (current !== src) {
-    current = src;
-    a.src = src;
+  if (current !== null && current !== src) {
+    const prev = elements.get(current);
+    prev?.pause();
+    if (prev) prev.currentTime = 0;
   }
-  if (status !== "playing") set("loading");
+  current = src;
+  const a = element(src);
+  a.preload = "auto";
+  if (a.paused) set("loading");
   try {
     await a.play();
     return "playing";
@@ -69,19 +104,20 @@ export async function play(src: string): Promise<PlayResult> {
 }
 
 export function pause() {
-  audio?.pause();
+  if (current !== null) elements.get(current)?.pause();
   set("idle");
 }
 
 export function stop() {
-  if (!audio || current === null) return;
-  audio.pause();
-  audio.removeAttribute("src");
+  if (current === null) return;
+  const a = elements.get(current);
+  a?.pause();
+  if (a) a.currentTime = 0;
   current = null;
   set("idle");
 }
 
-/** The preview that is loaded (playing or paused), if any. */
+/** The preview that is loaded to play (playing or paused), if any. */
 export function loaded(): string | null {
   return current;
 }

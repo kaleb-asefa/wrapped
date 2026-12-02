@@ -39,6 +39,8 @@ const player = vi.hoisted(() => {
     loaded: () => s.current,
     stateOf: (id: string) => (s.current === id && s.result === "playing" ? "playing" : "idle"),
     trackPreview: (id: string) => `/api/preview/track?id=${id}`,
+    prime: vi.fn(),
+    usePreview: () => ({ state: "idle", toggle: () => {} }),
   };
 });
 vi.mock("@/lib/preview", () => player);
@@ -62,6 +64,7 @@ beforeEach(() => {
   player.s.result = "playing";
   player.play.mockClear();
   player.pause.mockClear();
+  player.prime.mockClear();
   localStorage.clear();
   vi.useFakeTimers();
   // jsdom has no canvas; the deck skips painting without a context.
@@ -159,5 +162,18 @@ describe("ShareDeck song", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     expect(player.pause).toHaveBeenCalled();
     expect(localStorage.getItem("rewind_story_sound")).toBe("off");
+  });
+
+  it("starts loading the deck's songs as soon as it opens, long before their card", async () => {
+    await renderDeck();
+    expect(counter()).toBe("1 / 9");
+    // Four cards share the top song: it is loaded once.
+    expect(player.prime).toHaveBeenCalledExactlyOnceWith("/api/preview/track?id=snooze");
+  });
+
+  it("loads nothing ahead while muted", async () => {
+    localStorage.setItem("rewind_story_sound", "off");
+    await renderDeck();
+    expect(player.prime).not.toHaveBeenCalled();
   });
 });
