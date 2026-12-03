@@ -150,9 +150,9 @@ def test_climb_and_race_shapes():
         assert all(a <= b for i in race["items"] for a, b in zip(i["values"], i["values"][1:], strict=False))
 
 
-def test_climb_keeps_a_fixed_cast():
-    """The rank chart follows the overall top 10 plus outsiders that took #1, not every
-    one-month fling that briefly cracked the top."""
+def test_climb_follows_each_eras_favourites():
+    """A line joins after a sustained run near the top (or a #1), so an early obsession gets a
+    line but a one-month fling that briefly cracks the top does not."""
 
     def play(t: datetime, artist: str) -> dict:
         return {
@@ -171,10 +171,10 @@ def test_climb_keeps_a_fixed_cast():
         t = datetime(2024, month + 1, 2, tzinfo=UTC)
         # Steady favourites: Core 00 plays most, Core 11 least, every month.
         plays = [f"Core {k:02d}" for k in range(12) for _ in range((14 - k) * 2)]
-        # A new fling each month: 3rd for a quarter, but never #1 and small in total.
-        plays += [f"Fling {month:02d}"] * 25
-        # One month of obsession: #1 for a quarter, yet outside the top 10 by total minutes.
-        plays += ["Surge"] * (90 if month == 6 else 0)
+        # An early obsession: #1 for the first months, then never played again.
+        plays += ["Era"] * (60 if month < 4 else 0)
+        # From May, a new fling each month: top 6 for that one month only, never #1.
+        plays += [f"Fling {month:02d}"] * (62 if month >= 4 else 0)
         rows += [play(t + timedelta(minutes=3 * i), a) for i, a in enumerate(plays)]
     with TestClient(app) as client:
         h = {"X-Session": "climb-cast-session"}
@@ -184,10 +184,15 @@ def test_climb_keeps_a_fixed_cast():
             [("files", ("Streaming_History_Audio_2024.json", orjson.dumps(rows), "application/json"))],
         )
         climb = client.get("/api/explore/climb?kind=artists", headers=h).json()
-        assert climb["slots"] == 10
-        assert {i["name"] for i in climb["items"]} == {f"Core {k:02d}" for k in range(10)} | {"Surge"}
-        # ranks are among the cast only, so the top slot is always filled
-        assert all(any(i["ranks"][p] == 1 for i in climb["items"]) for p in range(len(climb["periods"])))
+        n = len(climb["periods"])
+        assert climb["slots"] == 10 and n == 12
+        # Core 05 and below never hold a top-6 spot for two months running.
+        assert {i["name"] for i in climb["items"]} == {f"Core {k:02d}" for k in range(5)} | {"Era"}
+        era = next(i for i in climb["items"] if i["name"] == "Era")
+        assert era["ranks"][0] == 1 and era["ranks"][-1] > 1
+        # drawn lines are ranked against each other, so the top slot is always filled
+        assert all(any(i["ranks"][p] == 1 for i in climb["items"]) for p in range(n))
+        assert len(climb["coverage"]) == n and all(0 < c <= 1 for c in climb["coverage"])
         assert client.get("/api/explore/climb?kind=tracks", headers=h).status_code == 422
 
 

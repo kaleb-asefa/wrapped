@@ -61,62 +61,92 @@ def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]
     return out
 
 
-def climb(ctx: Ctx, kind: str = "artists", slots: int = 10, surges: int = 5) -> dict[str, Any]:
-    """Rank over time of a fixed cast: the top `slots` by total minutes, plus up to `surges`
-    outsiders that took #1 among everything at some point (biggest share of a window first).
+# Each period counts CLIMB_DECAY times the one after it, so a period's weight halves in about two.
+CLIMB_DECAY = 0.7
+# A line joins after 2 periods in a row in the top CLIMB_ENTER (or one period at #1) and leaves
+# after CLIMB_HOLD periods in a row below CLIMB_STAY. The gap between the two bars keeps lines
+# from flickering on and off at the edge of the chart.
+CLIMB_ENTER, CLIMB_STAY, CLIMB_HOLD = 6, 15, 3
 
-    Taking every entity that ever touched the top swapped in a new set of lines nearly every
-    month, so the cast is fixed and ranked only against itself. Ranks use a rolling 3-period
-    window so a single quiet week/month doesn't make lines flicker. Off-chart periods are
-    reported as `slots + 1` so lines dive below the axis.
+
+def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
+    """Rank over time of each era's favourites.
+
+    Scores decay smoothly (recent periods weigh most), so lines glide instead of jumping when an
+    old period leaves a fixed window. Who gets a line follows the enter/stay rule above. Drawn
+    lines are ranked against each other; off-chart periods are reported as `slots + 1` so lines
+    dive below the axis. `coverage` is the share of each period's decayed listening that the
+    drawn lines account for.
     """
     key = key_sql(kind)
     where = "WHERE album IS NOT NULL" if kind == "albums" else ""
     gran = _granularity(ctx, 120)
+    per = f"SELECT per, row_number() OVER (ORDER BY per) - 1 AS i FROM ({_period_grid_sql(gran)})"
+    # decayed(i) = sum_j m_j * DECAY^(i-j), rewritten as DECAY^i * running sum of m_j * DECAY^-j
+    # so one window computes it.
+    decay = f"pow({CLIMB_DECAY}, i) * sum(m * pow({CLIMB_DECAY}, -i)) OVER (PARTITION BY k ORDER BY i)"
     rows = ctx.rows(
         f"""
-        WITH per AS ({_period_grid_sql(gran)}),
+        WITH per AS ({per}),
         raw AS (
             SELECT date_trunc('{gran}', d) AS per, {key} AS k, sum(mins) AS m FROM p {where} GROUP BY 1, 2
         ),
-        cand AS (
-            SELECT k, row_number() OVER (ORDER BY sum(m) DESC, k) AS orank FROM raw GROUP BY k
-            ORDER BY orank LIMIT 300
-        ),
+        cand AS (SELECT k FROM raw GROUP BY k ORDER BY sum(m) DESC, k LIMIT 300),
         grid AS (
-            SELECT per.per, cand.k, coalesce(raw.m, 0) AS m
+            SELECT per.i, cand.k, coalesce(raw.m, 0) AS m
             FROM per CROSS JOIN cand LEFT JOIN raw ON raw.per = per.per AND raw.k = cand.k
         ),
-        roll AS (
-            SELECT per, k, sum(m) OVER (PARTITION BY k ORDER BY per ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS r
-            FROM grid
-        ),
-        overall AS (
-            SELECT k, r / sum(r) OVER (PARTITION BY per) AS share,
-                   row_number() OVER (PARTITION BY per ORDER BY r DESC, k) AS rank
-            FROM roll WHERE r > 0
-        ),
-        surge AS (
-            SELECT k FROM overall JOIN cand USING (k) WHERE rank = 1 AND orank > ?
-            GROUP BY k ORDER BY max(share) DESC, k LIMIT ?
-        ),
-        chosen AS (SELECT k FROM cand WHERE orank <= ? UNION SELECT k FROM surge)
-        SELECT strftime(per, '%Y-%m-%d') AS per, k,
-               row_number() OVER (PARTITION BY per ORDER BY r DESC, k) AS rank
-        FROM roll WHERE r > 0 AND k IN (SELECT k FROM chosen)
-        """,
-        [slots, surges, slots],
+        scored AS (SELECT i, k, {decay} AS s FROM grid),
+        ranked AS (
+            SELECT i, k, s, row_number() OVER (PARTITION BY i ORDER BY s DESC, k) AS rank
+            FROM scored WHERE s > 0
+        )
+        SELECT i, k, s, rank FROM ranked WHERE k IN (SELECT k FROM ranked WHERE rank <= {CLIMB_ENTER})
+        """
     )
+    total = [
+        r["s"]
+        for r in ctx.rows(
+            f"""
+            WITH per AS ({per}),
+            raw AS (SELECT date_trunc('{gran}', d) AS per, sum(mins) AS m FROM p {where} GROUP BY 1),
+            grid AS (SELECT per.i, 0 AS k, coalesce(raw.m, 0) AS m FROM per LEFT JOIN raw USING (per))
+            SELECT {decay} AS s FROM grid ORDER BY i
+            """
+        )
+    ]
     periods = [
         r["per"]
         for r in ctx.rows(
             f"SELECT strftime(per, '%Y-%m-%d') AS per FROM ({_period_grid_sql(gran)}) ORDER BY 1"
         )
     ]
-    idx = {p: i for i, p in enumerate(periods)}
-    ranks: dict[str, list[float]] = {}
+    n = len(periods)
+    score: dict[str, list[float]] = {}
+    rank: dict[str, list[float]] = {}
     for r in rows:
-        ranks.setdefault(r["k"], [slots + 1] * len(periods))[idx[r["per"]]] = min(r["rank"], slots + 1)
+        score.setdefault(r["k"], [0.0] * n)[r["i"]] = r["s"]
+        rank.setdefault(r["k"], [float("inf")] * n)[r["i"]] = r["rank"]
+    keys = sorted(score)
+    active: set[str] = set()
+    streak_in = dict.fromkeys(keys, 0)
+    streak_out = dict.fromkeys(keys, 0)
+    ranks: dict[str, list[float]] = {}
+    coverage = []
+    for i in range(n):
+        need = min(2, i + 1)  # the first period has no earlier one to confirm it
+        for k in keys:
+            r = rank[k][i]
+            streak_in[k] = streak_in[k] + 1 if r <= CLIMB_ENTER else 0
+            streak_out[k] = streak_out[k] + 1 if r > CLIMB_STAY else 0
+            if k not in active and (streak_in[k] >= need or r == 1):
+                active.add(k)
+            elif k in active and streak_out[k] >= CLIMB_HOLD:
+                active.discard(k)
+        drawn = sorted((k for k in active if score[k][i] > 0), key=lambda k: (-score[k][i], k))[:slots]
+        for j, k in enumerate(drawn):
+            ranks.setdefault(k, [slots + 1] * n)[i] = j + 1
+        coverage.append(round(sum(score[k][i] for k in drawn) / total[i], 3) if total[i] else 0)
     info = _entities(ctx, kind, list(ranks))
     items = []
     for k, rk in ranks.items():
@@ -125,7 +155,14 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10, surges: int = 5) -> 
         e["best"] = min(rk)
         items.append(e)
     items.sort(key=lambda e: (e["best"], -sum(1 for x in e["ranks"] if x <= slots), e["k"]))
-    return {"kind": kind, "granularity": gran, "slots": slots, "periods": periods, "items": items}
+    return {
+        "kind": kind,
+        "granularity": gran,
+        "slots": slots,
+        "periods": periods,
+        "items": items,
+        "coverage": coverage,
+    }
 
 
 def race(ctx: Ctx, kind: str = "artists", top_n: int = 15, max_items: int = 45) -> dict[str, Any]:

@@ -14,7 +14,7 @@ import {
   stepSlots,
   targetSlots,
 } from "@/lib/race";
-import { PALETTE, RANK_SECONDS, periodLabel, rankScene } from "@/lib/rank-scene";
+import { RANK_SECONDS, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
 import { VIDEO_FPS, VIDEO_H, VIDEO_W, loadImages, renderVideo } from "@/lib/video";
 
 const W = VIDEO_W;
@@ -321,7 +321,7 @@ export async function rankRaceVideo(
     periods.length,
     granularity === "week" ? RANK_SECONDS.week : RANK_SECONDS.month,
   );
-  const colors = new Map(items.map((it, i) => [it.k, PALETTE[i % PALETTE.length]!]));
+  const colors = lineColors(items, slots);
   const box = {
     VW: W - 2 * M,
     VH: BOARD_BOTTOM - BOARD_TOP,
@@ -341,8 +341,8 @@ export async function rankRaceVideo(
       background(ctx);
       header(
         ctx,
-        `My top ${slots} ${kind} over time`,
-        `${periodName} · ${granularity === "week" ? "rolling 3-week" : "rolling 3-month"} rank`,
+        `My top ${kind} over time`,
+        `${periodName} · ranked by recent listening`,
         periodLabel(periods[Math.min(sc.max, Math.round(p))], granularity).toUpperCase(),
       );
       ctx.save();

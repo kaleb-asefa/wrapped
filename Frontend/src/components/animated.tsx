@@ -19,7 +19,7 @@ import { Cover, Empty } from "@/components/kit";
 import { imgSrc, type AnyRow } from "@/lib/api";
 import { fmt } from "@/lib/format";
 import { barRaceVideo, rankRaceVideo } from "@/lib/race-video";
-import { PALETTE, RANK_SECONDS, periodLabel, rankScene } from "@/lib/rank-scene";
+import { RANK_SECONDS, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
 import { usePeriod } from "@/lib/session";
 import { VideoUnsupportedError, downloadBlob } from "@/lib/video";
 import {
@@ -370,12 +370,15 @@ export function RankVelocity({
   periods,
   items,
   slots = 8,
+  coverage,
   granularity,
   kind,
 }: {
   periods: string[];
   items: AnyRow[];
   slots?: number;
+  /** Share of each period's recent listening that the drawn lines account for. */
+  coverage: number[];
   granularity: string;
   kind: string;
 }) {
@@ -385,10 +388,7 @@ export function RankVelocity({
   const box = useWidth<HTMLDivElement>();
   const { VW, VH, PAD, WINDOW, compact } = layout(box.w);
   const { label: periodName } = usePeriod();
-  const colors = useMemo(
-    () => new Map(items.map((it, i) => [it.k, PALETTE[i % PALETTE.length]!])),
-    [items],
-  );
+  const colors = useMemo(() => lineColors(items, slots), [items, slots]);
 
   if (!n || !items.length) return <Empty>Not enough listening in this period to rank.</Empty>;
 
@@ -400,6 +400,7 @@ export function RankVelocity({
     slots,
     p,
   );
+  const now = Math.min(max, Math.round(p));
 
   return (
     <div
@@ -412,8 +413,8 @@ export function RankVelocity({
       <Controls
         tl={tl}
         length={n}
-        label={periodLabel(periods[Math.min(max, Math.round(p))], granularity)}
-        sub={`Your top ${slots} ${kind}, plus any that hit #1 · ${granularity === "week" ? "rolling 3-week" : "rolling 3-month"} rank`}
+        label={periodLabel(periods[now], granularity)}
+        sub={`These ${kind}: ${Math.round((coverage[now] ?? 0) * 100)}% of your recent listening`}
         full={fs.full}
         onFull={fs.toggle}
         startLabel={periods[0]!.slice(0, granularity === "week" ? 10 : 7)}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { timeline } from "./race-video";
-import { rankScene } from "./rank-scene";
+import { PALETTE, lineColors, rankScene } from "./rank-scene";
 
 describe("video timeline", () => {
   it("holds the start, plays every period once, then holds the final standings", () => {
@@ -57,5 +57,21 @@ describe("rank scene", () => {
         expect(labelled[i]! - labelled[i - 1]!).toBeGreaterThanOrEqual(0.85);
       }
     }
+  });
+});
+
+describe("line colours", () => {
+  it("never gives two lines on the chart at the same time the same colour", () => {
+    const span = (from: number, to: number) =>
+      Array.from({ length: 30 }, (_, i) => (i >= from && i <= to ? 1 : 11));
+    // Ten lines fill the palette; the eleventh arrives after the tenth has left.
+    const items = [
+      ...Array.from({ length: 9 }, (_, k) => ({ k: `long${k}`, ranks: span(0, 29) })),
+      { k: "brief", ranks: span(0, 4) },
+      { k: "late", ranks: span(10, 29) },
+    ];
+    const colors = lineColors(items, 10);
+    expect(new Set(colors.values()).size).toBe(PALETTE.length);
+    expect(colors.get("late")).toBe(colors.get("brief"));
   });
 });

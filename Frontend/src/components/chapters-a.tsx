@@ -54,6 +54,7 @@ export function ClimbChapter() {
   const [raceKind, setRaceKind] = useState<Kind>("artists");
   const climb = useChapter("/api/explore/climb", { kind });
   const race = useChapter("/api/explore/race", { kind: raceKind });
+  const unit = climb.data?.granularity === "week" ? "week" : "month";
   return (
     <section className="space-y-6">
       <ChapterHeader
@@ -63,6 +64,15 @@ export function ClimbChapter() {
         sub="How your favourites rose, fell and fought for the top spot."
       />
       <Panel
+        title="Rank over time"
+        info={
+          <>
+            Each {unit} counts about 70% as much as the one after it, so your recent listening
+            weighs most. A line joins once it spends two {unit}s in a row in your top 6, or reaches
+            #1, and leaves after three {unit}s outside your top 15. Up to 10 lines are ranked
+            against each other.
+          </>
+        }
         action={
           <Segmented
             size="sm"
@@ -81,6 +91,7 @@ export function ClimbChapter() {
               periods={d.periods}
               items={d.items}
               slots={d.slots}
+              coverage={d.coverage}
               granularity={d.granularity}
               kind={kind}
             />
