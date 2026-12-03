@@ -59,6 +59,9 @@ Every page respects the period picker: all time, last 30/90/180/365 days, or any
 
 ## Production
 
+To run it on a server (Azure VM, any Ubuntu VPS), follow [deploy/README.md](deploy/README.md).
+By hand:
+
 ```bash
 cd Backend  && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 cd Frontend && VITE_SITE_URL=https://your.domain API_PROXY_TARGET=http://127.0.0.1:8000 npm run build && PORT=3000 node .output/server/index.mjs

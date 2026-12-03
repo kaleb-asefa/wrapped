@@ -1,0 +1,13 @@
+# setup-server.sh replaces DOMAIN. Caddy fetches and renews the HTTPS certificate itself.
+DOMAIN {
+	encode zstd gzip
+
+	# Straight to the API, so uploads (up to hundreds of MB) don't pass through Node too.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
