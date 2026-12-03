@@ -61,11 +61,14 @@ def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]
     return out
 
 
-def climb(ctx: Ctx, kind: str = "tracks", slots: int = 8, max_items: int = 400) -> dict[str, Any]:
-    """Rank of every entity that ever reached the top `slots`, per period.
+def climb(ctx: Ctx, kind: str = "artists", slots: int = 10, surges: int = 5) -> dict[str, Any]:
+    """Rank over time of a fixed cast: the top `slots` by total minutes, plus up to `surges`
+    outsiders that took #1 among everything at some point (biggest share of a window first).
 
-    Ranks use a rolling 3-period window so a single quiet week/month doesn't make lines
-    flicker. Off-chart periods are reported as `slots + 1` so lines dive below the axis.
+    Taking every entity that ever touched the top swapped in a new set of lines nearly every
+    month, so the cast is fixed and ranked only against itself. Ranks use a rolling 3-period
+    window so a single quiet week/month doesn't make lines flicker. Off-chart periods are
+    reported as `slots + 1` so lines dive below the axis.
     """
     key = key_sql(kind)
     where = "WHERE album IS NOT NULL" if kind == "albums" else ""
@@ -76,7 +79,10 @@ def climb(ctx: Ctx, kind: str = "tracks", slots: int = 8, max_items: int = 400) 
         raw AS (
             SELECT date_trunc('{gran}', d) AS per, {key} AS k, sum(mins) AS m FROM p {where} GROUP BY 1, 2
         ),
-        cand AS (SELECT k FROM raw GROUP BY k ORDER BY sum(m) DESC LIMIT 300),
+        cand AS (
+            SELECT k, row_number() OVER (ORDER BY sum(m) DESC, k) AS orank FROM raw GROUP BY k
+            ORDER BY orank LIMIT 300
+        ),
         grid AS (
             SELECT per.per, cand.k, coalesce(raw.m, 0) AS m
             FROM per CROSS JOIN cand LEFT JOIN raw ON raw.per = per.per AND raw.k = cand.k
@@ -85,15 +91,21 @@ def climb(ctx: Ctx, kind: str = "tracks", slots: int = 8, max_items: int = 400) 
             SELECT per, k, sum(m) OVER (PARTITION BY k ORDER BY per ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS r
             FROM grid
         ),
-        ranked AS (
-            SELECT per, k, r, row_number() OVER (PARTITION BY per ORDER BY r DESC, k) AS rank FROM roll WHERE r > 0
+        overall AS (
+            SELECT k, r / sum(r) OVER (PARTITION BY per) AS share,
+                   row_number() OVER (PARTITION BY per ORDER BY r DESC, k) AS rank
+            FROM roll WHERE r > 0
         ),
-        chosen AS (
-            SELECT k FROM ranked WHERE rank <= ? GROUP BY k ORDER BY min(rank), sum(r) DESC LIMIT ?
-        )
-        SELECT strftime(per, '%Y-%m-%d') AS per, k, rank, r FROM ranked WHERE k IN (SELECT k FROM chosen)
+        surge AS (
+            SELECT k FROM overall JOIN cand USING (k) WHERE rank = 1 AND orank > ?
+            GROUP BY k ORDER BY max(share) DESC, k LIMIT ?
+        ),
+        chosen AS (SELECT k FROM cand WHERE orank <= ? UNION SELECT k FROM surge)
+        SELECT strftime(per, '%Y-%m-%d') AS per, k,
+               row_number() OVER (PARTITION BY per ORDER BY r DESC, k) AS rank
+        FROM roll WHERE r > 0 AND k IN (SELECT k FROM chosen)
         """,
-        [slots, max_items],
+        [slots, surges, slots],
     )
     periods = [
         r["per"]
@@ -112,7 +124,7 @@ def climb(ctx: Ctx, kind: str = "tracks", slots: int = 8, max_items: int = 400) 
         e["ranks"] = rk
         e["best"] = min(rk)
         items.append(e)
-    items.sort(key=lambda e: (e["best"], -sum(1 for x in e["ranks"] if x <= slots)))
+    items.sort(key=lambda e: (e["best"], -sum(1 for x in e["ranks"] if x <= slots), e["k"]))
     return {"kind": kind, "granularity": gran, "slots": slots, "periods": periods, "items": items}
 
 

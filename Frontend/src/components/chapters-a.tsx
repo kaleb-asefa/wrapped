@@ -50,7 +50,7 @@ export function ChapterBody({
 /* ================================================================== 01 Trending over time */
 
 export function ClimbChapter() {
-  const [kind, setKind] = useState<Kind>("tracks");
+  const [kind, setKind] = useState<"artists" | "albums">("artists");
   const [raceKind, setRaceKind] = useState<Kind>("artists");
   const climb = useChapter("/api/explore/climb", { kind });
   const race = useChapter("/api/explore/race", { kind: raceKind });
@@ -69,7 +69,6 @@ export function ClimbChapter() {
             value={kind}
             onChange={setKind}
             options={[
-              { value: "tracks", label: "Tracks" },
               { value: "artists", label: "Artists" },
               { value: "albums", label: "Albums" },
             ]}

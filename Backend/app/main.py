@@ -61,6 +61,8 @@ app.add_middleware(
 SessionHeader = Annotated[str | None, Header(alias="X-Session")]
 PeriodQ = Annotated[str | None, Query(description="all | YYYY | lastN | YYYY-MM-DD_YYYY-MM-DD")]
 Kind = Literal["artists", "tracks", "albums"]
+# Single tracks burn out too fast to hold a rank for months, so the rank chart skips them.
+ClimbKind = Literal["artists", "albums"]
 
 
 def _sid(header: str | None, query: str | None = None) -> str:
@@ -221,7 +223,7 @@ CHAPTERS: dict[str, Callable] = {
 
 
 @app.get("/api/explore/climb")
-def get_climb(kind: Kind = "tracks", period: PeriodQ = None, x_session: SessionHeader = None):
+def get_climb(kind: ClimbKind = "artists", period: PeriodQ = None, x_session: SessionHeader = None):
     return _run(_sid(x_session), period, explore.climb, kind)
 
 

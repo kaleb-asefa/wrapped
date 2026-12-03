@@ -413,7 +413,7 @@ export function RankVelocity({
         tl={tl}
         length={n}
         label={periodLabel(periods[Math.min(max, Math.round(p))], granularity)}
-        sub={`Top ${slots} ${kind} · ${granularity === "week" ? "rolling 3-week" : "rolling 3-month"} rank`}
+        sub={`Your top ${slots} ${kind}, plus any that hit #1 · ${granularity === "week" ? "rolling 3-week" : "rolling 3-month"} rank`}
         full={fs.full}
         onFull={fs.toggle}
         startLabel={periods[0]!.slice(0, granularity === "week" ? 10 : 7)}

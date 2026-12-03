@@ -84,7 +84,8 @@ def endpoints(years):
             "deep-cuts",
         )
     ]
-    eps += [f"/api/explore/{c}?kind={k}" for c in ("climb", "race") for k in ("tracks", "artists", "albums")]
+    eps += [f"/api/explore/climb?kind={k}" for k in ("artists", "albums")]
+    eps += [f"/api/explore/race?kind={k}" for k in ("tracks", "artists", "albums")]
     eps += ["/api/search?q=track"]
     if len(years) >= 2:
         eps += [f"/api/compare?a={years[1]}&b={years[0]}"]
@@ -139,7 +140,7 @@ def test_climb_and_race_shapes():
             h,
             [("files", ("Streaming_History_Audio_2024.json", _fixture(seed=2), "application/json"))],
         )
-        climb = client.get("/api/explore/climb?kind=tracks", headers=h).json()
+        climb = client.get("/api/explore/climb?kind=artists", headers=h).json()
         assert climb["periods"] and climb["items"]
         assert all(len(i["ranks"]) == len(climb["periods"]) for i in climb["items"])
         assert all(1 <= r <= climb["slots"] + 1 for i in climb["items"] for r in i["ranks"])
@@ -147,6 +148,47 @@ def test_climb_and_race_shapes():
         assert all(len(i["values"]) == len(race["periods"]) for i in race["items"])
         # cumulative values never decrease
         assert all(a <= b for i in race["items"] for a, b in zip(i["values"], i["values"][1:], strict=False))
+
+
+def test_climb_keeps_a_fixed_cast():
+    """The rank chart follows the overall top 10 plus outsiders that took #1, not every
+    one-month fling that briefly cracked the top."""
+
+    def play(t: datetime, artist: str) -> dict:
+        return {
+            "ts": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "ms_played": 180000,
+            "master_metadata_track_name": f"Song by {artist}",
+            "master_metadata_album_artist_name": artist,
+            "master_metadata_album_album_name": f"Album by {artist}",
+            "spotify_track_uri": f"spotify:track:{artist.replace(' ', '')}",
+            "reason_start": "clickrow",
+            "reason_end": "trackdone",
+        }
+
+    rows = []
+    for month in range(12):
+        t = datetime(2024, month + 1, 2, tzinfo=UTC)
+        # Steady favourites: Core 00 plays most, Core 11 least, every month.
+        plays = [f"Core {k:02d}" for k in range(12) for _ in range((14 - k) * 2)]
+        # A new fling each month: 3rd for a quarter, but never #1 and small in total.
+        plays += [f"Fling {month:02d}"] * 25
+        # One month of obsession: #1 for a quarter, yet outside the top 10 by total minutes.
+        plays += ["Surge"] * (90 if month == 6 else 0)
+        rows += [play(t + timedelta(minutes=3 * i), a) for i, a in enumerate(plays)]
+    with TestClient(app) as client:
+        h = {"X-Session": "climb-cast-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", orjson.dumps(rows), "application/json"))],
+        )
+        climb = client.get("/api/explore/climb?kind=artists", headers=h).json()
+        assert climb["slots"] == 10
+        assert {i["name"] for i in climb["items"]} == {f"Core {k:02d}" for k in range(10)} | {"Surge"}
+        # ranks are among the cast only, so the top slot is always filled
+        assert all(any(i["ranks"][p] == 1 for i in climb["items"]) for p in range(len(climb["periods"])))
+        assert client.get("/api/explore/climb?kind=tracks", headers=h).status_code == 422
 
 
 def _play(day: datetime, name: str, ms: int = 180000, reason_end: str = "trackdone") -> dict:
