@@ -127,12 +127,21 @@ _lock = threading.Lock()
 _con: duckdb.DuckDBPyConnection | None = None
 
 
+def duck_config() -> dict[str, str]:
+    cfg = {}
+    if settings.duckdb_memory_limit:
+        cfg["memory_limit"] = settings.duckdb_memory_limit
+    if settings.duckdb_threads:
+        cfg["threads"] = str(settings.duckdb_threads)
+    return cfg
+
+
 def connection() -> duckdb.DuckDBPyConnection:
     global _con
     with _lock:
         if _con is None:
             settings.data_dir.mkdir(parents=True, exist_ok=True)
-            _con = duckdb.connect(str(settings.db_path))
+            _con = duckdb.connect(str(settings.db_path), config=duck_config())
             _con.execute(SCHEMA)
             # CREATE TABLE IF NOT EXISTS leaves older files without later columns.
             _con.execute("ALTER TABLE track_meta ADD COLUMN IF NOT EXISTS deezer_id BIGINT")

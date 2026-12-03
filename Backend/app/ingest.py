@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import shutil
 import tempfile
+import threading
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -135,8 +136,18 @@ def _columns_sql(columns: dict[str, str]) -> str:
     return "{" + ", ".join(f"'{k}': '{v}'" for k, v in columns.items()) + "}"
 
 
+# An import is the memory peak (a whole export is parsed at once). Two heavy ones together ran a
+# 1 GB server out of memory and took the site down, so a second upload waits for the first.
+_import_lock = threading.Lock()
+
+
 def load(sid: str, uploads: list[tuple[str, bytes]], tz: str | None, source: str = "upload") -> ImportResult:
     """Parse `uploads` (filename, bytes) and append new plays for the session."""
+    with _import_lock:
+        return _load(sid, uploads, tz, source)
+
+
+def _load(sid: str, uploads: list[tuple[str, bytes]], tz: str | None, source: str) -> ImportResult:
     tz = _safe_tz(tz)
     result = ImportResult()
     tmp = Path(tempfile.mkdtemp(prefix="wrapped_"))

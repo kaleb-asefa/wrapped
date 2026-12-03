@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     enrich_max_artists: int = 250  # top artists to fetch genres / images for
     user_agent: str = "Rewind/0.1 (self-hosted Spotify history analyzer)"
     session_ttl_days: int = 30
+    # DuckDB defaults to 80% of RAM and a thread per core. On a small server cap both (e.g. "400MB"
+    # and 2) so a heavy query spills to disk instead of getting the process OOM-killed.
+    duckdb_memory_limit: str | None = None
+    duckdb_threads: int | None = None
 
     @property
     def db_path(self) -> Path:

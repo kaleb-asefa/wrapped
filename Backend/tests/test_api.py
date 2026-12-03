@@ -933,3 +933,39 @@ def test_album_preview_plays_the_famous_song_from_spotify(monkeypatch):
         saved = cur.execute("SELECT count(*) FROM preview_cache WHERE url = ?", [mine2]).fetchone()
         cur.close()
         assert saved == (0,)
+
+
+def test_duckdb_limits_come_from_settings(monkeypatch):
+    import duckdb
+
+    from app import db
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "duckdb_memory_limit", "300MB")
+    monkeypatch.setattr(settings, "duckdb_threads", 2)
+    con = duckdb.connect(":memory:", config=db.duck_config())
+    limit, threads = con.execute(
+        "SELECT current_setting('memory_limit'), current_setting('threads')"
+    ).fetchone()
+    assert limit == "286.1 MiB"  # 300 MB in DuckDB's binary units
+    assert threads == 2
+
+    monkeypatch.setattr(settings, "duckdb_memory_limit", None)
+    monkeypatch.setattr(settings, "duckdb_threads", None)
+    assert db.duck_config() == {}
+
+
+def test_imports_run_one_at_a_time():
+    import threading
+
+    from app import ingest
+
+    done = threading.Event()
+    upload = [("Streaming_History_Audio_2024.json", _fixture(days=5))]
+    worker = threading.Thread(target=lambda: (ingest.load("lock-test", upload, "UTC"), done.set()))
+    with ingest._import_lock:
+        worker.start()
+        assert not done.wait(0.3), "a second import ran while the first held the lock"
+    assert done.wait(10)
+    worker.join()
+    ingest.delete_session("lock-test")
