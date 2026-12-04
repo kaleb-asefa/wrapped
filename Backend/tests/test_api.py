@@ -174,7 +174,7 @@ def test_climb_follows_each_eras_favourites():
         # An early obsession: #1 for the first months, then never played again.
         plays += ["Era"] * (60 if month < 4 else 0)
         # From May, a new fling each month: top 6 for that one month only, never #1.
-        plays += [f"Fling {month:02d}"] * (62 if month >= 4 else 0)
+        plays += [f"Fling {month:02d}"] * (42 if month >= 4 else 0)
         rows += [play(t + timedelta(minutes=3 * i), a) for i, a in enumerate(plays)]
     with TestClient(app) as client:
         h = {"X-Session": "climb-cast-session"}
@@ -193,6 +193,11 @@ def test_climb_follows_each_eras_favourites():
         # drawn lines are ranked against each other, so the top slot is always filled
         assert all(any(i["ranks"][p] == 1 for i in climb["items"]) for p in range(n))
         assert len(climb["coverage"]) == n and all(0 < c <= 1 for c in climb["coverage"])
+        # what each month itself looked like: its most played artist and total minutes
+        assert climb["period_top"][0] == {"name": "Era", "artist": "Era", "minutes": 180.0}
+        assert climb["period_top"][5]["name"] == "Fling 05"  # a fling wins its month...
+        assert all(i["name"] != "Fling 05" for i in climb["items"])  # ...but gets no line
+        assert climb["period_minutes"][0] == (204 + 60) * 3
         assert client.get("/api/explore/climb?kind=tracks", headers=h).status_code == 422
 
 

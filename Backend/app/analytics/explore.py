@@ -75,8 +75,10 @@ def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]
     return out
 
 
-# Each period counts CLIMB_DECAY times the one after it, so a period's weight halves in about two.
-CLIMB_DECAY = 0.7
+# Each period counts CLIMB_DECAY times the one after it. At 0.7 one huge month kept an artist
+# at #1 for 19 months of a real history (the chart's #1 was that month's top in 48% of months);
+# 0.5 is about as quick as a 3-month window (61%, longest reign 7 months) yet still smooth.
+CLIMB_DECAY = 0.5
 # A line joins after 2 periods in a row in the top CLIMB_ENTER (or one period at #1) and leaves
 # after CLIMB_HOLD periods in a row below CLIMB_STAY. The gap between the two bars keeps lines
 # from flickering on and off at the edge of the chart.
@@ -84,13 +86,15 @@ CLIMB_ENTER, CLIMB_STAY, CLIMB_HOLD = 6, 15, 3
 
 
 def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
-    """Rank over time of each era's favourites.
+    """Rank over time of each era's favourites: standings "lately" as of each period, not that
+    period's own top.
 
     Scores decay smoothly (recent periods weigh most), so lines glide instead of jumping when an
     old period leaves a fixed window. Who gets a line follows the enter/stay rule above. Drawn
     lines are ranked against each other; off-chart periods are reported as `slots + 1` so lines
     dive below the axis. `coverage` is the share of each period's decayed listening that the
-    drawn lines account for.
+    drawn lines account for. `period_top` (most played that period, or null) and
+    `period_minutes` say what happened in the period itself, which the standings smooth over.
     """
     key = key_sql(kind)
     where = "WHERE album IS NOT NULL" if kind == "albums" else ""
@@ -118,17 +122,26 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
         SELECT i, k, s, rank FROM ranked WHERE k IN (SELECT k FROM ranked WHERE rank <= {CLIMB_ENTER})
         """
     )
-    total = [
-        r["s"]
-        for r in ctx.rows(
-            f"""
-            WITH per AS ({per}),
-            raw AS (SELECT date_trunc('{gran}', d) AS per, sum(mins) AS m FROM p {where} GROUP BY 1),
-            grid AS (SELECT per.i, 0 AS k, coalesce(raw.m, 0) AS m FROM per LEFT JOIN raw USING (per))
-            SELECT {decay} AS s FROM grid ORDER BY i
-            """
+    per_rows = ctx.rows(
+        f"""
+        WITH per AS ({per}),
+        raw AS (
+            SELECT date_trunc('{gran}', d) AS per, {key} AS k, {group_select(kind)}, sum(mins) AS m
+            FROM p {where} GROUP BY 1, 2
+        ),
+        top AS (
+            SELECT per, name, artist, m, sum(m) OVER (PARTITION BY per) AS tot,
+                   row_number() OVER (PARTITION BY per ORDER BY m DESC, k) AS r
+            FROM raw
+        ),
+        grid AS (
+            SELECT per.i, 0 AS k, coalesce(top.tot, 0) AS m, top.name, top.artist, top.m AS top_m
+            FROM per LEFT JOIN top ON top.per = per.per AND top.r = 1
         )
-    ]
+        SELECT m, name, artist, top_m, {decay} AS s FROM grid ORDER BY i
+        """
+    )
+    total = [r["s"] for r in per_rows]
     periods = [
         r["per"]
         for r in ctx.rows(
@@ -176,6 +189,11 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
         "periods": periods,
         "items": items,
         "coverage": coverage,
+        "period_top": [
+            {"name": r["name"], "artist": r["artist"], "minutes": round(r["top_m"], 1)} if r["name"] else None
+            for r in per_rows
+        ],
+        "period_minutes": [round(r["m"], 1) for r in per_rows],
     }
 
 

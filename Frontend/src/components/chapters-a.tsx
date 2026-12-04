@@ -64,13 +64,15 @@ export function ClimbChapter() {
         sub="How your favourites rose, fell and fought for the top spot."
       />
       <Panel
-        title="Rank over time"
+        title={`Your top ${kind} lately`}
         info={
           <>
-            Each {unit} counts about 70% as much as the one after it, so your recent listening
-            weighs most. A line joins once it spends two {unit}s in a row in your top 6, or reaches
-            #1, and leaves after three {unit}s outside your top 15. Up to 10 lines are ranked
-            against each other.
+            The lines show who led your recent listening as of each {unit}, not who won that {unit}:
+            every {unit} counts half as much as the one after it. So in October, October counts
+            fully, September half, August a quarter. A line joins once it spends two {unit}s in a
+            row in your top 6, or reaches #1, and leaves after three {unit}s outside your top 15. Up
+            to 10 lines are ranked against each other. The line under the date names who you
+            actually played most that {unit}.
           </>
         }
         action={
@@ -92,6 +94,8 @@ export function ClimbChapter() {
               items={d.items}
               slots={d.slots}
               coverage={d.coverage}
+              periodTop={d.period_top}
+              periodMinutes={d.period_minutes}
               granularity={d.granularity}
               kind={kind}
             />

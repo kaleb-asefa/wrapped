@@ -28,7 +28,7 @@ import { toast } from "sonner";
 
 import { Cover, Empty } from "@/components/kit";
 import { imgSrc, type AnyRow } from "@/lib/api";
-import { fmt } from "@/lib/format";
+import { duration, fmt } from "@/lib/format";
 import { barRaceVideo, rankRaceVideo } from "@/lib/race-video";
 import { RANK_SECONDS, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
 import { usePeriod } from "@/lib/session";
@@ -394,6 +394,8 @@ export function RankVelocity({
   items,
   slots = 8,
   coverage,
+  periodTop,
+  periodMinutes,
   granularity,
   kind,
 }: {
@@ -402,6 +404,9 @@ export function RankVelocity({
   slots?: number;
   /** Share of each period's recent listening that the drawn lines account for. */
   coverage: number[];
+  /** Most played in each period itself (the lines are standings "lately", not this). */
+  periodTop: ({ name: string; artist: string; minutes: number } | null)[];
+  periodMinutes: number[];
   granularity: string;
   kind: string;
 }) {
@@ -429,6 +434,15 @@ export function RankVelocity({
     p,
   );
   const now = Math.min(max, Math.round(p));
+  const unit = granularity === "week" ? "week" : "month";
+  const top = periodTop[now];
+  const listened = periodMinutes[now] ?? 0;
+  // Under an hour, the standings barely move: say so, so a frozen chart makes sense.
+  const thisPeriod = !top
+    ? `Nothing played this ${unit}`
+    : listened < 60
+      ? `Quiet ${unit}: ${duration(listened)} listened`
+      : `Most played this ${unit}: ${top.name}${kind === "albums" ? ` (${top.artist})` : ""} · ${duration(top.minutes)}`;
 
   return (
     <div
@@ -442,7 +456,15 @@ export function RankVelocity({
         tl={tl}
         length={n}
         label={periodLabel(periods[now], granularity)}
-        sub={`These ${kind}: ${Math.round((coverage[now] ?? 0) * 100)}% of your recent listening`}
+        sub={
+          <>
+            <div className="font-medium text-foreground">{thisPeriod}</div>
+            <div>
+              Lines: your top {kind} lately, {Math.round((coverage[now] ?? 0) * 100)}% of recent
+              listening
+            </div>
+          </>
+        }
         full={fs.full}
         onFull={fs.toggle}
         sound={sound}
