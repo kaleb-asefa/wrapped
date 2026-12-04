@@ -412,13 +412,11 @@ export function RankVelocity({
   const { VW, VH, PAD, WINDOW, compact } = layout(box.w);
   const { label: periodName } = usePeriod();
   const colors = useMemo(() => lineColors(items, slots), [items, slots]);
-  const at = Math.min(Math.max(0, n - 1), Math.round(tl.progress));
-  const sound = useSoundtrack(
-    tl.playing,
-    items.find((it) => (it.ranks as number[])[at] === 1),
-    items,
-    kind,
+  const leaderAt = useCallback(
+    (i: number) => items.find((it) => (it.ranks as number[])[i] === 1),
+    [items],
   );
+  const sound = useSoundtrack(tl.playing, tl.progress, n, leaderAt, items, kind);
 
   if (!n || !items.length) return <Empty>Not enough listening in this period to rank.</Empty>;
 
@@ -690,8 +688,11 @@ export function BarRace({
   const { kick } = tl;
   useEffect(() => kick(), [top, items, kick]);
   // Standings at the current progress (the last frame's can be stale right after a restart).
-  const lead = standings(series, tl.progress, motion.current.rank).rank.indexOf(0);
-  const sound = useSoundtrack(tl.playing, items[lead], items, kind);
+  const leaderAt = useCallback(
+    (i: number) => items[standings(series, i).rank.indexOf(0)],
+    [items, series],
+  );
+  const sound = useSoundtrack(tl.playing, tl.progress, n, leaderAt, items, kind);
 
   const [viewportH, setViewportH] = useState(800);
   useEffect(() => {

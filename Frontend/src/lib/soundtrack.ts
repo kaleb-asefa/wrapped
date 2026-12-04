@@ -8,6 +8,7 @@ import {
   loaded,
   pause,
   play,
+  prime,
   stateOf,
   stop,
   trackPreview,
@@ -54,6 +55,44 @@ export function nextSong(
   return null;
 }
 
+/** Periods ahead to scan for the next #1: about 4 s at 1×, enough to download a clip. */
+export const LOOKAHEAD = 6;
+
+/** The song an entity would play if it took the lead now (its cursor's next playable song). */
+function peek(deck: Deck, it: AnyRow, kind: string, missing: (src: string) => boolean) {
+  const songs = songsOf(it, kind);
+  const start = deck.cursor.get(it.k as string) ?? 0;
+  for (let j = 0; j < songs.length; j++) {
+    const src = songs[(start + j) % songs.length]!;
+    if (!missing(src)) return src;
+  }
+  return null;
+}
+
+/**
+ * Songs to download now because they are about to play, most urgent first: the song of the
+ * next new #1 within `ahead` (leaders of the coming periods, in order), then the current #1's
+ * next song for when its reign rotates. Downloading these early makes a switch start at once
+ * instead of after a lookup and download (measured 150-1100 ms of silence, seconds on a slow
+ * connection).
+ */
+export function upcomingSongs(
+  deck: Deck,
+  leader: AnyRow | undefined,
+  ahead: (AnyRow | undefined)[],
+  kind: string,
+  missing: (src: string) => boolean,
+): string[] {
+  const out: string[] = [];
+  const add = (src: string | null) => {
+    if (src && src !== deck.src && !out.includes(src)) out.push(src);
+  };
+  const next = ahead.find((it) => it && it.k !== (deck.key ?? leader?.k));
+  if (next) add(peek(deck, next, kind, missing));
+  if (leader && leader.k === deck.key) add(peek(deck, leader, kind, missing));
+  return out;
+}
+
 /** An entity's songs as preview urls: the tracks it was played most for, or the track itself.
  *  An album without a known track falls back to its most popular song. */
 export function songsOf(it: AnyRow, kind: string): string[] {
@@ -69,10 +108,14 @@ const PREF = "rewind.chart-sound";
 /**
  * Plays the leader's songs while `playing`. Yields when another preview starts (e.g. the other
  * chart was played) until this animation is paused and played again. Returns the sound toggle.
+ *
+ * `leaderAt(i)` is the #1 at period `i`; the animation is at `progress` of `length` periods.
  */
 export function useSoundtrack(
   playing: boolean,
-  leader: AnyRow | null | undefined,
+  progress: number,
+  length: number,
+  leaderAt: (period: number) => AnyRow | undefined,
   items: AnyRow[],
   kind: string,
 ) {
@@ -81,6 +124,9 @@ export function useSoundtrack(
   const deck = useRef(newDeck());
   const last = useRef<number | null>(null);
   const yielded = useRef(false);
+  const lookedAt = useRef({ at: -1, src: null as string | null });
+  const at = Math.min(Math.max(0, length - 1), Math.round(progress));
+  const leader = leaderAt(at);
 
   // Have the server look up each line's first song now: a first lookup can take seconds.
   useEffect(() => {
@@ -89,11 +135,19 @@ export function useSoundtrack(
     if (old && loaded() === old) stop();
     deck.current = newDeck();
     last.current = null;
+    lookedAt.current = { at: -1, src: null };
     for (const it of items) {
       const first = songsOf(it, kind)[0];
       if (first) warm(first);
     }
   }, [items, kind]);
+
+  // Download the opening song while the chart is on screen, so the first Play isn't silent.
+  useEffect(() => {
+    const first = leaderAt(0);
+    const src = on && first ? peek(newDeck(), first, kind, missingNow) : null;
+    if (src) prime(src);
+  }, [leaderAt, kind, on]);
 
   useEffect(() => {
     const d = deck.current;
@@ -122,6 +176,14 @@ export function useSoundtrack(
     } else if (d.src && (resumed || stateOf(d.src) === "idle")) {
       // Resume after a pause, or replay a clip that ran out before the animation did.
       void play(d.src);
+    }
+    // Re-plan downloads when the period or the song changes, not on every frame.
+    if (lookedAt.current.at !== at || lookedAt.current.src !== d.src) {
+      lookedAt.current = { at, src: d.src };
+      const ahead = Array.from({ length: LOOKAHEAD }, (_, j) =>
+        at + 1 + j < length ? leaderAt(at + 1 + j) : undefined,
+      );
+      for (const src of upcomingSongs(d, leader, ahead, kind, missingNow)) prime(src);
     }
   });
 

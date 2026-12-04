@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { MIN_DWELL, ROTATE, newDeck, nextSong, songsOf, type Deck } from "./soundtrack";
+import { trackPreview } from "./preview";
+import {
+  MIN_DWELL,
+  ROTATE,
+  newDeck,
+  nextSong,
+  songsOf,
+  upcomingSongs,
+  type Deck,
+} from "./soundtrack";
 
 const none = (_src: string) => false;
 
@@ -65,5 +74,37 @@ describe("songsOf", () => {
       "/api/preview/album",
     );
     expect(songsOf({ songs: [], name: "SZA", artist: "SZA" }, "artists")).toEqual([]);
+  });
+});
+
+describe("upcomingSongs", () => {
+  const sza = { k: "sza", songs: ["s1", "s2"] };
+  const drake = { k: "drake", songs: ["d1", "d2"] };
+  const url = (id: string) => trackPreview(id);
+  const playing = (it: typeof sza) => {
+    const d = newDeck();
+    take(d, it.k, songsOf(it, "artists"));
+    return d;
+  };
+
+  it("downloads the next #1's song first, then the current #1's next song", () => {
+    const d = playing(sza);
+    expect(upcomingSongs(d, sza, [sza, undefined, drake, sza], "artists", none)).toEqual([
+      url("d1"),
+      url("s2"),
+    ]);
+  });
+
+  it("follows each entity's cursor and skips songs without a preview", () => {
+    const d = playing(sza);
+    d.cursor.set("drake", 1);
+    expect(upcomingSongs(d, sza, [drake], "artists", none)[0]).toBe(url("d2"));
+    const gone = (s: string) => s === url("d2");
+    expect(upcomingSongs(d, sza, [drake], "artists", gone)[0]).toBe(url("d1"));
+  });
+
+  it("has nothing to fetch for a lone track that keeps the lead", () => {
+    const solo = { k: "t", songs: ["t1"] };
+    expect(upcomingSongs(playing(solo), solo, [solo, solo], "tracks", none)).toEqual([]);
   });
 });
