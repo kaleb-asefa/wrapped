@@ -15,6 +15,8 @@ const KEEP = 6;
 const elements = new Map<string, HTMLAudioElement>();
 let current: string | null = null;
 let status: "idle" | "loading" | "playing" = "idle";
+/** Bumped by every play/pause so a fade in progress stops touching the element. */
+let fading = 0;
 /** When each preview last failed to load. Tried again after a while: a failure is often a
  *  lookup that timed out, not a song without a preview. */
 const failed = new Map<string, number>();
@@ -105,13 +107,18 @@ export function prime(src: string) {
 /** Play a preview, resuming it when it is the one already loaded. */
 export async function play(src: string): Promise<PlayResult> {
   if (missing(src)) return "failed";
+  fading++;
   if (current !== null && current !== src) {
     const prev = elements.get(current);
     prev?.pause();
-    if (prev) prev.currentTime = 0;
+    if (prev) {
+      prev.currentTime = 0;
+      prev.volume = 1;
+    }
   }
   current = src;
   const a = element(src);
+  a.volume = 1;
   a.preload = "auto";
   if (a.paused) set("loading");
   try {
@@ -124,15 +131,42 @@ export async function play(src: string): Promise<PlayResult> {
 }
 
 export function pause() {
+  fading++;
   if (current !== null) elements.get(current)?.pause();
   set("idle");
 }
 
+/** Lower the playing preview to silence over `ms`, then pause it (an animation's ending). */
+export function fadeOut(ms = 1200) {
+  const a = current === null ? undefined : elements.get(current);
+  if (!a || a.paused) return;
+  const token = ++fading;
+  const from = a.volume;
+  const start = performance.now();
+  const step = (now: number) => {
+    if (token !== fading) return;
+    // A frame's timestamp can be a little older than `start`, so clamp at both ends.
+    const k = Math.min(1, Math.max(0, (now - start) / ms));
+    a.volume = from * (1 - k);
+    if (k < 1) requestAnimationFrame(step);
+    else {
+      a.pause();
+      a.volume = 1;
+      set("idle");
+    }
+  };
+  requestAnimationFrame(step);
+}
+
 export function stop() {
   if (current === null) return;
+  fading++;
   const a = elements.get(current);
   a?.pause();
-  if (a) a.currentTime = 0;
+  if (a) {
+    a.currentTime = 0;
+    a.volume = 1;
+  }
   current = null;
   set("idle");
 }

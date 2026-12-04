@@ -196,6 +196,41 @@ def test_climb_follows_each_eras_favourites():
         assert client.get("/api/explore/climb?kind=tracks", headers=h).status_code == 422
 
 
+def test_rank_charts_carry_each_entitys_songs():
+    """The animations play the leader's songs: an artist's or album's three most played
+    tracks, most played first, and a track itself."""
+    start = datetime(2024, 1, 1, 12, tzinfo=UTC)
+    counts = {"a": 9, "b": 7, "c": 5, "d": 3}  # d is the fourth song, so it is left out
+    rows = [
+        {
+            "ts": (start + timedelta(hours=i, days=d)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "ms_played": 180000,
+            "master_metadata_track_name": f"Song {s}",
+            "master_metadata_album_artist_name": "Singer",
+            "master_metadata_album_album_name": "Record",
+            "spotify_track_uri": f"spotify:track:song{s}",
+            "reason_start": "clickrow",
+            "reason_end": "trackdone",
+        }
+        for d in range(60)
+        for s, n in counts.items()
+        for i in range(n)
+        if (d + i) % 3 == 0
+    ]
+    with TestClient(app) as client:
+        h = {"X-Session": "songs-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", orjson.dumps(rows), "application/json"))],
+        )
+        for path in ("climb?kind=artists", "climb?kind=albums", "race?kind=artists", "race?kind=albums"):
+            items = client.get(f"/api/explore/{path}", headers=h).json()["items"]
+            assert [i["songs"] for i in items] == [["songa", "songb", "songc"]], path
+        tracks = client.get("/api/explore/race?kind=tracks", headers=h).json()["items"]
+        assert all(i["songs"] == [i["track_id"]] for i in tracks) and len(tracks) == 4
+
+
 def _play(day: datetime, name: str, ms: int = 180000, reason_end: str = "trackdone") -> dict:
     return {
         "ts": day.strftime("%Y-%m-%dT%H:%M:%SZ"),

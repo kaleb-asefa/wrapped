@@ -48,6 +48,8 @@ def _period_grid_sql(gran: str) -> str:
 
 
 def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
+    """Display fields per key, plus `songs`: the entity's most played track ids in the period
+    (up to 3; a track is its own one song), which the animations play while it leads."""
     if not keys:
         return {}
     key = key_sql(kind)
@@ -57,7 +59,19 @@ def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]
         [keys],
     ):
         r["id"] = entity_id(kind, r)
+        r["songs"] = []
         out[r["k"]] = with_image(kind, r)
+    for r in ctx.rows(
+        f"""
+        WITH t AS (
+            SELECT {key} AS k, track_id, sum(mins) AS m FROM p
+            WHERE list_contains(?, {key}) AND track_id IS NOT NULL GROUP BY 1, 2
+        )
+        SELECT k, list(track_id ORDER BY m DESC, track_id)[1:3] AS songs FROM t GROUP BY k
+        """,
+        [keys],
+    ):
+        out[r["k"]]["songs"] = r["songs"]
     return out
 
 

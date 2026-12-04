@@ -3,7 +3,18 @@
  *   <RankVelocity>  ranks over time with a sliding camera, avatars riding their line tips
  *   <BarRace>       cumulative bar-chart race: spring-eased rows, avatars riding the bar tips
  */
-import { Download, Loader2, Maximize2, Minimize2, Pause, Play, RotateCcw, X } from "lucide-react";
+import {
+  Download,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -21,6 +32,7 @@ import { fmt } from "@/lib/format";
 import { barRaceVideo, rankRaceVideo } from "@/lib/race-video";
 import { RANK_SECONDS, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
 import { usePeriod } from "@/lib/session";
+import { useSoundtrack } from "@/lib/soundtrack";
 import { VideoUnsupportedError, downloadBlob } from "@/lib/video";
 import {
   BAR_SECONDS,
@@ -178,6 +190,7 @@ function Controls({
   endLabel,
   extra,
   after,
+  sound,
   speeds = [0.5, 1, 2, 4],
 }: {
   tl: Timeline;
@@ -191,6 +204,8 @@ function Controls({
   extra?: ReactNode;
   /** Rendered after the playback buttons (e.g. the video download). */
   after?: ReactNode;
+  /** Music toggle: the current #1's songs play while the animation runs. */
+  sound: { on: boolean; toggle: () => void };
   speeds?: number[];
 }) {
   return (
@@ -204,6 +219,14 @@ function Controls({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {extra}
+          <button
+            onClick={sound.toggle}
+            className="grid size-10 place-items-center rounded-full bg-secondary"
+            aria-label={sound.on ? "Mute music" : "Play music"}
+            title={sound.on ? "Playing the #1's songs" : "Music off"}
+          >
+            {sound.on ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </button>
           <button
             onClick={tl.toggle}
             className="grid size-10 place-items-center rounded-full bg-primary text-primary-foreground shadow-glow transition hover:scale-105"
@@ -389,6 +412,13 @@ export function RankVelocity({
   const { VW, VH, PAD, WINDOW, compact } = layout(box.w);
   const { label: periodName } = usePeriod();
   const colors = useMemo(() => lineColors(items, slots), [items, slots]);
+  const at = Math.min(Math.max(0, n - 1), Math.round(tl.progress));
+  const sound = useSoundtrack(
+    tl.playing,
+    items.find((it) => (it.ranks as number[])[at] === 1),
+    items,
+    kind,
+  );
 
   if (!n || !items.length) return <Empty>Not enough listening in this period to rank.</Empty>;
 
@@ -417,6 +447,7 @@ export function RankVelocity({
         sub={`These ${kind}: ${Math.round((coverage[now] ?? 0) * 100)}% of your recent listening`}
         full={fs.full}
         onFull={fs.toggle}
+        sound={sound}
         startLabel={periods[0]!.slice(0, granularity === "week" ? 10 : 7)}
         endLabel={periods[max]!.slice(0, granularity === "week" ? 10 : 7)}
         after={
@@ -658,6 +689,9 @@ export function BarRace({
   }, [items]);
   const { kick } = tl;
   useEffect(() => kick(), [top, items, kick]);
+  // Standings at the current progress (the last frame's can be stale right after a restart).
+  const lead = standings(series, tl.progress, motion.current.rank).rank.indexOf(0);
+  const sound = useSoundtrack(tl.playing, items[lead], items, kind);
 
   const [viewportH, setViewportH] = useState(800);
   useEffect(() => {
@@ -696,6 +730,7 @@ export function BarRace({
         sub={`${total < 60 ? `${fmt(total)} minutes` : `${fmt(total / 60, 0)} hours`} listened among these ${kind} so far`}
         full={fs.full}
         onFull={fs.toggle}
+        sound={sound}
         startLabel={periods[0]!.slice(0, 7)}
         endLabel={periods[n - 1]!.slice(0, 7)}
         extra={
