@@ -49,12 +49,7 @@ function Compare() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.years?.join()]);
-  const { mode } = usePeriod();
-  const { data, error, isLoading } = useApi<{ a: AnyRow; b: AnyRow }>("/api/compare", {
-    a,
-    b,
-    mode,
-  });
+  const { data, error, isLoading } = useApi<{ a: AnyRow; b: AnyRow }>("/api/compare", { a, b });
 
   return (
     <div className="space-y-6">

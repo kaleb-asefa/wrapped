@@ -54,9 +54,9 @@ import { usePeriod } from "@/lib/session";
 const KEYS = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
 export function EntityPage({ kind, id }: { kind: "artist" | "track" | "album"; id: string }) {
-  const { period, label, mode } = usePeriod();
+  const { period, label } = usePeriod();
   const router = useRouter();
-  const { data, error, isLoading } = useApi<AnyRow>(`/api/entity/${kind}`, { id, period, mode });
+  const { data, error, isLoading } = useApi<AnyRow>(`/api/entity/${kind}`, { id, period });
   if (error) return <ErrorBlock error={error} />;
   if (isLoading || !data) return <Loading className="min-h-[50vh]" />;
   const info = data.info;

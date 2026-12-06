@@ -187,8 +187,8 @@ async def restart_enrichment(x_session: SessionHeader = None):
 
 
 @app.get("/api/overview")
-def get_overview(period: PeriodQ = None, mode: ModeQ = "raw", x_session: SessionHeader = None):
-    return _run(_sid(x_session), period, overview.overview, mode=mode)
+def get_overview(period: PeriodQ = None, x_session: SessionHeader = None):
+    return _run(_sid(x_session), period, overview.overview)
 
 
 @app.get("/api/top/{kind}")
@@ -225,30 +225,26 @@ CHAPTERS: dict[str, Callable] = {
 
 
 @app.get("/api/explore/climb")
-def get_climb(
-    kind: ClimbKind = "artists", period: PeriodQ = None, mode: ModeQ = "raw", x_session: SessionHeader = None
-):
-    return _run(_sid(x_session), period, explore.climb, kind, mode=mode)
+def get_climb(kind: ClimbKind = "artists", period: PeriodQ = None, x_session: SessionHeader = None):
+    return _run(_sid(x_session), period, explore.climb, kind)
 
 
 @app.get("/api/explore/race")
-def get_race(
-    kind: Kind = "artists", period: PeriodQ = None, mode: ModeQ = "raw", x_session: SessionHeader = None
-):
-    return _run(_sid(x_session), period, explore.race, kind, mode=mode)
+def get_race(kind: Kind = "artists", period: PeriodQ = None, x_session: SessionHeader = None):
+    return _run(_sid(x_session), period, explore.race, kind)
 
 
 @app.get("/api/explore/{chapter}")
-def get_chapter(chapter: str, period: PeriodQ = None, mode: ModeQ = "raw", x_session: SessionHeader = None):
+def get_chapter(chapter: str, period: PeriodQ = None, x_session: SessionHeader = None):
     fn = CHAPTERS.get(chapter)
     if fn is None:
         raise HTTPException(404, "Unknown chapter")
-    return _run(_sid(x_session), period, fn, mode=mode)
+    return _run(_sid(x_session), period, fn)
 
 
 @app.get("/api/wrapped")
-def get_wrapped(period: PeriodQ = None, mode: ModeQ = "raw", x_session: SessionHeader = None):
-    return _run(_sid(x_session), period, extras.wrapped, mode=mode)
+def get_wrapped(period: PeriodQ = None, x_session: SessionHeader = None):
+    return _run(_sid(x_session), period, extras.wrapped)
 
 
 @app.get("/api/entity/{kind}")
@@ -256,10 +252,9 @@ def get_entity(
     kind: Literal["artist", "track", "album"],
     id: str,
     period: PeriodQ = None,
-    mode: ModeQ = "raw",
     x_session: SessionHeader = None,
 ):
-    out = _run(_sid(x_session), period, extras.entity, kind, id, mode=mode)
+    out = _run(_sid(x_session), period, extras.entity, kind, id)
     if out is None:
         raise HTTPException(404, "Not found in your history for this period")
     return out
@@ -271,12 +266,9 @@ def get_search(q: Annotated[str, Query(min_length=1, max_length=100)], x_session
 
 
 @app.get("/api/compare")
-def get_compare(a: str, b: str, mode: ModeQ = "raw", x_session: SessionHeader = None):
+def get_compare(a: str, b: str, x_session: SessionHeader = None):
     sid = _sid(x_session)
-    return {
-        "a": _run(sid, a, extras.compare_side, mode=mode),
-        "b": _run(sid, b, extras.compare_side, mode=mode),
-    }
+    return {"a": _run(sid, a, extras.compare_side), "b": _run(sid, b, extras.compare_side)}
 
 
 # ------------------------------------------------------------------ fan rankings

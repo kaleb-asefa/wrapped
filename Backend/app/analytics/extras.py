@@ -104,7 +104,7 @@ def entity(ctx: Ctx, kind: str, ident: str) -> dict[str, Any] | None:
     ctx.cur.execute(f"CREATE OR REPLACE TEMP TABLE ea AS SELECT * FROM pa WHERE {cond}", params)
     info = ctx.row(
         f"""
-        SELECT {group_select(plural)}, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams,
+        SELECT {group_select(plural)}, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams,
                count(*) AS plays, avg(skip::INT) AS skip_rate, count(DISTINCT d) AS days,
                count(DISTINCT tkey) AS track_count, min(lts) AS first_played, max(lts) AS last_played
         FROM e
@@ -133,12 +133,12 @@ def entity(ctx: Ctx, kind: str, ident: str) -> dict[str, Any] | None:
         with_image("tracks", first)
     monthly = ctx.rows(
         "SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, sum(mins) AS minutes, "
-        "coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams FROM e GROUP BY 1 ORDER BY 1"
+        "count(*) FILTER (WHERE counted) AS streams FROM e GROUP BY 1 ORDER BY 1"
     )
     hours = ctx.rows("SELECT h AS hour, sum(mins) AS minutes FROM e GROUP BY 1 ORDER BY 1")
     weekdays = ctx.rows("SELECT dow, sum(mins) AS minutes FROM e GROUP BY 1 ORDER BY 1")
     best_day = ctx.row(
-        "SELECT d AS date, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams, sum(mins) AS minutes "
+        "SELECT d AS date, count(*) FILTER (WHERE counted) AS streams, sum(mins) AS minutes "
         "FROM e GROUP BY d ORDER BY streams DESC LIMIT 1"
     )
     out: dict[str, Any] = {
@@ -153,7 +153,7 @@ def entity(ctx: Ctx, kind: str, ident: str) -> dict[str, Any] | None:
         tracks = ctx.rows(
             """
             SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(album) AS album,
-                   mode(track_id) AS track_id, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams,
+                   mode(track_id) AS track_id, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams,
                    avg(skip::INT) AS skip_rate, min(lts) AS first_played
             FROM e GROUP BY tkey ORDER BY minutes DESC LIMIT 50
             """
@@ -166,7 +166,7 @@ def entity(ctx: Ctx, kind: str, ident: str) -> dict[str, Any] | None:
         albums = ctx.rows(
             """
             SELECT akey AS k, mode(album) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-                   sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams, count(DISTINCT tkey) AS track_count
+                   sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams, count(DISTINCT tkey) AS track_count
             FROM e WHERE album IS NOT NULL GROUP BY akey ORDER BY minutes DESC LIMIT 20
             """
         )
@@ -212,7 +212,7 @@ def search(ctx: Ctx, q: str, limit: int = 6) -> dict[str, Any]:
         rows = ctx.rows(
             f"""
             SELECT {key_sql(kind)} AS k, {group_select(kind)}, sum(mins) AS minutes,
-                   coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
+                   count(*) FILTER (WHERE counted) AS streams
             FROM pa WHERE {col} ILIKE ? GROUP BY 1 ORDER BY minutes DESC LIMIT ?
             """,
             [like, limit],

@@ -142,7 +142,7 @@ export interface Entity {
   picked?: number;
 }
 
-/** raw: every play counts once. weighted: by how it started (see db.PICK_WEIGHT_SQL). */
+/** Charts' ranking: raw counts every play once, weighted by how it started (db.PICK_WEIGHT_SQL). */
 export type Mode = "raw" | "weighted";
 
 /** A track in the most-played vs chosen pair; the same in both modes. */
@@ -171,8 +171,6 @@ export interface Totals {
   plays: number;
   streams: number;
   minutes: number;
-  /** Minutes with every play counting once; equals `minutes` in raw mode. */
-  raw_minutes: number;
   tracks: number;
   artists: number;
   albums: number;

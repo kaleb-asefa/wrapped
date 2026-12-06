@@ -34,7 +34,7 @@ import {
   Segmented,
 } from "@/components/kit";
 import { ShareDialog, TopShareCard } from "@/components/share";
-import { api, apiUrl, sessionId, type AnyRow, type Entity } from "@/lib/api";
+import { api, apiUrl, sessionId, type AnyRow, type Entity, type Mode } from "@/lib/api";
 import { useLazyApi } from "@/lib/lazy";
 import { date, duration, fmt, pct } from "@/lib/format";
 import { usePeriod } from "@/lib/session";
@@ -59,6 +59,8 @@ export const Route = createFileRoute("/charts")({
 
 type Size = 10 | 20 | 50 | 100 | "all";
 const SIZES: Size[] = [10, 20, 50, 100, "all"];
+const WEIGHTS_NOTE =
+  "Weighted: a play you started counts 1, the next song in your album or playlist ½, a shuffle pick ¼, a skip 0.";
 const ALL_PAGE = 100;
 const SIZE_KEY = "wrappedlab_chart_size";
 
@@ -99,8 +101,9 @@ function useDebounced<T>(v: T, ms = 250) {
 function Charts() {
   const { tab = "artists" } = Route.useSearch();
   const navigate = useNavigate();
-  const { period, label, mode } = usePeriod();
+  const { period, label } = usePeriod();
   const [metric, setMetric] = useState<"minutes" | "streams">("minutes");
+  const [mode, setMode] = useState<Mode>("raw");
   const [q, setQ] = useState("");
   const [size, setSize] = useChartSize();
   const dq = useDebounced(q);
@@ -193,6 +196,19 @@ function Charts() {
               { value: "streams", label: "Streams" },
             ]}
           />
+        )}
+        {tab !== "genres" && (
+          <span title={WEIGHTS_NOTE}>
+            <Segmented
+              size="sm"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "raw", label: "Raw" },
+                { value: "weighted", label: "Weighted" },
+              ]}
+            />
+          </span>
         )}
         <Segmented
           size="sm"

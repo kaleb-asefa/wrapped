@@ -18,7 +18,7 @@ def top_one(ctx: Ctx, kind: str, table: str = "p") -> dict[str, Any] | None:
     r = ctx.row(
         f"""
         SELECT {key_sql(kind)} AS k, {group_select(kind)}, sum(mins) AS minutes,
-               coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
+               count(*) FILTER (WHERE counted) AS streams
         FROM {table} {where} GROUP BY 1 ORDER BY minutes DESC LIMIT 1
         """
     )
@@ -95,12 +95,12 @@ def overview(ctx: Ctx) -> dict[str, Any]:
     t["minutes_per_day"] = (t["minutes"] / span_days) if span_days else 0
 
     daily = ctx.rows(
-        "SELECT d AS date, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams "
+        "SELECT d AS date, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams "
         "FROM p GROUP BY d ORDER BY d"
     )
     monthly = ctx.rows(
         "SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, sum(mins) AS minutes, "
-        "coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams, count(DISTINCT artist_key) AS artists, "
+        "count(*) FILTER (WHERE counted) AS streams, count(DISTINCT artist_key) AS artists, "
         "count(DISTINCT tkey) AS tracks, count(DISTINCT d) AS active_days "
         "FROM p GROUP BY 1 ORDER BY 1"
     )
@@ -108,7 +108,7 @@ def overview(ctx: Ctx) -> dict[str, Any]:
     weekdays = ctx.rows("SELECT dow, sum(mins) AS minutes FROM p GROUP BY 1 ORDER BY 1")
     best_day = ctx.row(
         """
-        WITH dd AS (SELECT d, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
+        WITH dd AS (SELECT d, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams
                     FROM p GROUP BY d ORDER BY minutes DESC LIMIT 1)
         SELECT dd.d AS date, dd.minutes, dd.streams, (SELECT mode(track) FROM p WHERE p.d = dd.d) AS top_track,
                (SELECT mode(artist) FROM p WHERE p.d = dd.d) AS top_artist
@@ -396,7 +396,7 @@ def superlatives(ctx: Ctx) -> list[dict[str, Any]]:
             """
             WITH a AS (
                 SELECT artist_key, tkey, mode(artist) AS artist, mode(track) AS track,
-                       mode(track_id) AS track_id, sum(weight) AS n
+                       mode(track_id) AS track_id, count(*) AS n
                 FROM p GROUP BY artist_key, tkey
             ), t AS (
                 SELECT artist_key, sum(n) AS total, arg_max(track, n) AS name, arg_max(track_id, n) AS track_id,

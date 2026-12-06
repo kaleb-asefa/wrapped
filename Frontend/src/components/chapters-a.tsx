@@ -24,10 +24,10 @@ import { cn } from "@/lib/utils";
 
 /** Lazily fetch a chapter once it scrolls near the viewport. */
 export function useChapter<T = AnyRow>(path: string, extra?: Record<string, string>) {
-  const { period, mode } = usePeriod();
+  const { period } = usePeriod();
   // A margin taller than any page makes every chapter count as "near" and load right away.
   const margin = useContext(LoadAllChapters) ? "100000px 0px" : "600px 0px";
-  return useLazyApi<T>(path, { period, mode, ...extra }, margin);
+  return useLazyApi<T>(path, { period, ...extra }, margin);
 }
 
 export function ChapterBody({

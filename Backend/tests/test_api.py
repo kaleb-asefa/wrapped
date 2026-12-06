@@ -91,18 +91,18 @@ def run_all(client, headers):
     s = client.get("/api/session", headers=headers).json()
     assert s["loaded"]
     years = [str(y) for y in s["years"]]
-    for mode in ("raw", "weighted"):
-        for period in PERIODS + years[:2]:
-            for ep in endpoints(years):
-                sep = "&" if "?" in ep else "?"
-                r = client.get(f"{ep}{sep}period={period}&mode={mode}", headers=headers)
-                assert r.status_code == 200, f"{ep} [{period}, {mode}] -> {r.status_code}: {r.text[:500]}"
-        for kind in ("artists", "tracks", "albums"):
-            item = client.get(f"/api/top/{kind}?limit=1&mode={mode}", headers=headers).json()["items"][0]
-            r = client.get(
-                f"/api/entity/{kind[:-1]}", params={"id": item["id"], "mode": mode}, headers=headers
-            )
-            assert r.status_code == 200, r.text
+    for period in PERIODS + years[:2]:
+        for ep in endpoints(years):
+            sep = "&" if "?" in ep else "?"
+            r = client.get(f"{ep}{sep}period={period}", headers=headers)
+            assert r.status_code == 200, f"{ep} [{period}] -> {r.status_code}: {r.text[:500]}"
+        for kind in ("artists", "tracks", "albums", "genres"):
+            r = client.get(f"/api/top/{kind}?period={period}&mode=weighted", headers=headers)
+            assert r.status_code == 200, f"top/{kind} weighted [{period}] -> {r.status_code}"
+    for kind in ("artists", "tracks", "albums"):
+        item = client.get(f"/api/top/{kind}?limit=1", headers=headers).json()["items"][0]
+        r = client.get(f"/api/entity/{kind[:-1]}", params={"id": item["id"]}, headers=headers)
+        assert r.status_code == 200, r.text
     for what in ("artists", "plays"):
         r = client.get(f"/api/export/{what}.csv", headers=headers)
         assert r.status_code == 200
@@ -173,25 +173,15 @@ def test_weighted_mode_ranks_by_how_plays_started():
         ]
         assert [(t["picked"], t["raw_streams"]) for t in weighted] == [(6, 6), (0, 10)]
 
-        # How you listen is the same in both modes; only how much each play counts changes.
-        totals = {
-            m: client.get(f"/api/overview?mode={m}", headers=h).json()["totals"] for m in ("raw", "weighted")
-        }
-        for k in ("plays", "tracks", "skip_rate", "shuffle_rate", "active_days", "raw_minutes"):
-            assert totals["raw"][k] == totals["weighted"][k], k
-        assert totals["raw"]["minutes"] == totals["raw"]["raw_minutes"]
-        assert totals["weighted"]["minutes"] == pytest.approx((10 * 0.25 + 6) * 3)
+        # Only the charts weigh plays: every other page reads raw whatever is asked.
+        asked, plain = (client.get(f"/api/overview{q}", headers=h).json() for q in ("?mode=weighted", ""))
+        for k in ("totals", "daily", "monthly", "hours"):
+            assert asked[k] == plain[k], k
+        fav = client.get("/api/overview", headers=h).json()["favourite"]
+        assert fav["most_played"]["name"] == "Served"
+        assert (fav["chosen"]["name"], fav["chosen"]["picked"], fav["chosen"]["raw_rank"]) == ("Picked", 6, 2)
 
-        for mode in ("raw", "weighted"):
-            fav = client.get(f"/api/overview?mode={mode}", headers=h).json()["favourite"]
-            assert fav["most_played"]["name"] == "Served"
-            assert (fav["chosen"]["name"], fav["chosen"]["picked"], fav["chosen"]["raw_rank"]) == (
-                "Picked",
-                6,
-                2,
-            )
-
-        assert client.get("/api/overview?mode=bogus", headers=h).status_code == 422
+        assert client.get("/api/top/tracks?mode=bogus", headers=h).status_code == 422
 
 
 def test_favourite_needs_a_different_song_you_picked_often():

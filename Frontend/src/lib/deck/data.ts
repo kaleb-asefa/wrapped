@@ -2,7 +2,7 @@
  *  go through the query cache with the same keys as `useApi`, so other pages share them. */
 import type { QueryClient } from "@tanstack/react-query";
 
-import { api, imgSrc, type AnyRow, type Mode } from "@/lib/api";
+import { api, imgSrc, type AnyRow } from "@/lib/api";
 
 import type { DeckData, DeckItem, HeatDay, Recap } from "./types";
 
@@ -60,15 +60,15 @@ function item(r: AnyRow | null | undefined): DeckItem | null {
   };
 }
 
-const top = async (qc: QueryClient, kind: string, period: string, mode: Mode) =>
-  ((await safe(fetchApi<AnyRow>(qc, `/api/top/${kind}`, { period, mode, limit: 5 })))?.items ?? [])
+const top = async (qc: QueryClient, kind: string, period: string) =>
+  ((await safe(fetchApi<AnyRow>(qc, `/api/top/${kind}`, { period, limit: 5 })))?.items ?? [])
     .map(item)
     .filter((x: DeckItem | null): x is DeckItem => x !== null);
 
-async function loadRecap(qc: QueryClient, year: number, mode: Mode): Promise<Recap | null> {
+async function loadRecap(qc: QueryClient, year: number): Promise<Recap | null> {
   const period = String(year);
   const [ov, sup] = await Promise.all([
-    safe(fetchApi<AnyRow>(qc, "/api/overview", { period, mode })),
+    safe(fetchApi<AnyRow>(qc, "/api/overview", { period })),
     safe(fetchApi<AnyRow[]>(qc, "/api/superlatives", { period })),
   ]);
   if (!ov?.daily?.length) return null;
@@ -100,18 +100,17 @@ export function recapYears(period: string, years: readonly number[]): number[] {
 export async function loadDeckData(
   qc: QueryClient,
   period: string,
-  mode: Mode,
   label: string,
   years: readonly number[],
 ): Promise<DeckData | null> {
   const [artists, tracks, albums, genres] = await Promise.all(
-    ["artists", "tracks", "albums", "genres"].map((k) => top(qc, k, period, mode)),
+    ["artists", "tracks", "albums", "genres"].map((k) => top(qc, k, period)),
   );
   if (!artists?.length && !tracks?.length) return null;
   const [ov, sound, recaps] = await Promise.all([
-    safe(fetchApi<AnyRow>(qc, "/api/overview", { period, mode })),
-    safe(fetchApi<AnyRow>(qc, "/api/explore/sound", { period, mode })),
-    Promise.all(recapYears(period, years).map((y) => loadRecap(qc, y, mode))),
+    safe(fetchApi<AnyRow>(qc, "/api/overview", { period })),
+    safe(fetchApi<AnyRow>(qc, "/api/explore/sound", { period })),
+    Promise.all(recapYears(period, years).map((y) => loadRecap(qc, y))),
   ]);
   const avg = sound?.averages;
   const t = ov?.totals ?? {};

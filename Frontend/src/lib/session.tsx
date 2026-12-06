@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { api, type Mode, type SessionInfo } from "./api";
+import { api, type SessionInfo } from "./api";
 
 /* ------------------------------------------------------------------ session status */
 
@@ -43,15 +43,12 @@ export interface PeriodOption {
 }
 
 const STORAGE = "wrappedlab_period";
-const MODE_STORAGE = "wrappedlab_mode";
 
 interface PeriodCtx {
   period: string;
   setPeriod: (p: string) => void;
   options: PeriodOption[];
   label: string;
-  mode: Mode;
-  setMode: (m: Mode) => void;
 }
 
 const Ctx = createContext<PeriodCtx | null>(null);
@@ -59,19 +56,13 @@ const Ctx = createContext<PeriodCtx | null>(null);
 export function PeriodProvider({ children }: { children: ReactNode }) {
   const { data } = useSession();
   const [period, setPeriodState] = useState("all");
-  const [mode, setModeState] = useState<Mode>("raw");
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE);
     if (saved) setPeriodState(saved);
-    if (localStorage.getItem(MODE_STORAGE) === "weighted") setModeState("weighted");
   }, []);
   const setPeriod = useCallback((p: string) => {
     setPeriodState(p);
     localStorage.setItem(STORAGE, p);
-  }, []);
-  const setMode = useCallback((m: Mode) => {
-    setModeState(m);
-    localStorage.setItem(MODE_STORAGE, m);
   }, []);
   const options = useMemo<PeriodOption[]>(() => {
     const o: PeriodOption[] = [
@@ -87,11 +78,7 @@ export function PeriodProvider({ children }: { children: ReactNode }) {
   const label =
     options.find((o) => o.key === period)?.label ??
     (period.includes("_") ? period.replace("_", " → ") : period);
-  return (
-    <Ctx.Provider value={{ period, setPeriod, options, label, mode, setMode }}>
-      {children}
-    </Ctx.Provider>
-  );
+  return <Ctx.Provider value={{ period, setPeriod, options, label }}>{children}</Ctx.Provider>;
 }
 
 export function usePeriod() {
