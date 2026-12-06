@@ -249,6 +249,11 @@ def get_played(
     return _run(_sid(x_session), period, extras.played, kind)
 
 
+@app.get("/api/played/taste")
+def get_played_taste(period: PeriodQ = None, x_session: SessionHeader = None):
+    return _run(_sid(x_session), period, extras.played_taste)
+
+
 @app.get("/api/wrapped")
 def get_wrapped(period: PeriodQ = None, x_session: SessionHeader = None):
     return _run(_sid(x_session), period, extras.wrapped)

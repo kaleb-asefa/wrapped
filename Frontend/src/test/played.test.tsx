@@ -3,7 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PlayedData, PlayedEntity } from "@/lib/api";
+import type { PlayedData, PlayedEntity, PlayedTaste } from "@/lib/api";
+import { CLOSING_LINE } from "@/lib/played";
 import { Route } from "@/routes/played";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -20,6 +21,11 @@ vi.mock("@/components/app-shell", () => ({
   ),
 }));
 vi.mock("@/lib/session", () => ({ usePeriod: () => ({ period: "2024", label: "2024" }) }));
+// jsdom has no layout, so recharts would only warn about a 0×0 chart.
+vi.mock("recharts", async (orig) => ({
+  ...(await orig<typeof import("recharts")>()),
+  ResponsiveContainer: () => null,
+}));
 
 class NoopObserver {
   observe() {}
@@ -43,12 +49,37 @@ const e = (name: string, raw_rank: number, weighted_rank: number, picked = 5, pl
     weighted_rank,
   }) satisfies PlayedEntity;
 
-function renderPlayed(data: PlayedData) {
+const flat = (v: number) => ({ raw: v, weighted: v });
+/** Song details that read the same raw and weighted. */
+const sameTaste: PlayedTaste = {
+  sound: [
+    { key: "energy", ...flat(0.53) },
+    { key: "valence", ...flat(0.41) },
+    { key: "danceability", ...flat(0.62) },
+    { key: "acousticness", ...flat(0.33) },
+    { key: "tempo", ...flat(117) },
+  ],
+  mainstream: flat(70),
+  era: {
+    year: flat(2018),
+    decades: [
+      { decade: 2010, ...flat(0.6) },
+      { decade: 2020, ...flat(0.4) },
+    ],
+  },
+  genres: [{ name: "r&b", ...flat(0.14) }],
+  hours: Array.from({ length: 24 }, (_, hour) => ({ hour, ...flat(1 / 24) })),
+};
+
+function renderPlayed(data: PlayedData, taste: PlayedTaste = sameTaste) {
   vi.stubGlobal("IntersectionObserver", NoopObserver);
   vi.stubGlobal("ResizeObserver", NoopObserver);
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(JSON.stringify(data))),
+    vi.fn(
+      async (url: string) =>
+        new Response(JSON.stringify(url.includes("/api/played/taste") ? taste : data)),
+    ),
   );
   const Played = (Route as unknown as { options: { component: ComponentType } }).options.component;
   return render(
@@ -107,5 +138,51 @@ describe("Played page", () => {
       go_tos: [],
     });
     expect(await screen.findByText("Nothing played in this period.")).toBeInTheDocument();
+  });
+
+  it("shows every taste card both ways, and says when one doesn't move", async () => {
+    const song = e("Nobody Gets Me", 1, 1, 56, 152);
+    renderPlayed(
+      { kind: "tracks", favourite: null, slope: [song], shuffle_carried: [], go_tos: [] },
+      { ...sameTaste, genres: [{ name: "r&b", raw: 0.14, weighted: 0.2 }] },
+    );
+    expect(await screen.findByText("Your taste, both ways")).toBeInTheDocument();
+    for (const title of ["Genres", "Sound", "Era", "Mainstream", "When"])
+      expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText("r&b +6 points when weighted")).toBeInTheDocument();
+    expect(screen.getAllByText("Same either way.")).toHaveLength(4);
+    // Genres moved, so the page doesn't end on "nothing changed".
+    expect(screen.queryByText(CLOSING_LINE)).toBeNull();
+  });
+
+  it("ends on the closing line only when nothing really moved", async () => {
+    const song = e("Nobody Gets Me", 1, 1, 56, 152);
+    renderPlayed({
+      kind: "tracks",
+      favourite: null,
+      slope: [song],
+      shuffle_carried: [],
+      go_tos: [],
+    });
+    expect(await screen.findByText(CLOSING_LINE)).toBeInTheDocument();
+  });
+
+  it("says which details are still loading instead of showing numbers", async () => {
+    const song = e("Nobody Gets Me", 1, 1, 56, 152);
+    const none = { raw: null, weighted: null };
+    renderPlayed(
+      { kind: "tracks", favourite: null, slope: [song], shuffle_carried: [], go_tos: [] },
+      {
+        sound: sameTaste.sound.map((f) => ({ ...f, ...none })),
+        mainstream: none,
+        era: { year: none, decades: [] },
+        genres: [],
+        hours: sameTaste.hours,
+      },
+    );
+    expect(await screen.findByText("Genres are still loading.")).toBeInTheDocument();
+    expect(screen.getByText("Audio features are still loading.")).toBeInTheDocument();
+    expect(screen.getByText("Release dates are still loading.")).toBeInTheDocument();
+    expect(screen.getByText("Popularity data is still loading.")).toBeInTheDocument();
   });
 });

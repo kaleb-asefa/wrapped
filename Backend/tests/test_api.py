@@ -81,7 +81,7 @@ def endpoints(years):
     ]
     eps += [f"/api/explore/climb?kind={k}" for k in ("artists", "albums")]
     eps += [f"/api/explore/race?kind={k}" for k in ("tracks", "artists", "albums")]
-    eps += ["/api/search?q=track", "/api/played", "/api/played?kind=artists"]
+    eps += ["/api/search?q=track", "/api/played", "/api/played?kind=artists", "/api/played/taste"]
     if len(years) >= 2:
         eps += [f"/api/compare?a={years[1]}&b={years[0]}"]
     return eps
@@ -232,6 +232,60 @@ def test_played_sets_what_you_picked_next_to_what_played():
         assert client.get("/api/played?kind=albums", headers=h).status_code == 422
         # Charts' mode doesn't reach this page: it always shows both sides.
         assert client.get("/api/played?mode=weighted", headers=h).json() == d
+
+
+def test_played_taste_compares_song_details_raw_and_weighted():
+    from app import db
+
+    cur = db.cursor()
+    # Calm is picked (weight 1), Loud served by shuffle (weight 1/4): equal raw minutes, 4:1 weighted.
+    details = {"calm": (0.2, 20, 1995, ["soul"]), "loud": (0.9, 90, 2021, ["trap"])}
+    for tid, (energy, popularity, year, genres) in details.items():
+        cur.execute(
+            "INSERT OR REPLACE INTO track_meta (track_id, energy, popularity, release_year) VALUES (?, ?, ?, ?)",
+            [tid, energy, popularity, year],
+        )
+        cur.execute(
+            "INSERT OR REPLACE INTO artist_meta (artist, genres) VALUES (?, ?)", [f"{tid} artist", genres]
+        )
+    t0 = datetime(2025, 3, 1, 8, tzinfo=UTC)
+    rows = [_started(t0 + timedelta(minutes=5 * i), "Calm", "clickrow", shuffle=False) for i in range(8)]
+    rows += [
+        _started(t0 + timedelta(hours=12, minutes=5 * i), "Loud", "trackdone", shuffle=True) for i in range(8)
+    ]
+    with TestClient(app) as client:
+        h = {"X-Session": "played-taste-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
+        )
+        d = client.get("/api/played/taste", headers=h).json()
+        energy = next(f for f in d["sound"] if f["key"] == "energy")
+        assert (energy["raw"], energy["weighted"]) == pytest.approx((0.55, (0.2 + 0.9 / 4) / 1.25))
+        assert next(f for f in d["sound"] if f["key"] == "tempo") == {
+            "key": "tempo",
+            "raw": None,
+            "weighted": None,
+        }
+        assert (d["mainstream"]["raw"], d["mainstream"]["weighted"]) == pytest.approx((55, 34))
+        assert (d["era"]["year"]["raw"], d["era"]["year"]["weighted"]) == pytest.approx((2008, 2000.2))
+        assert [x["decade"] for x in d["era"]["decades"]] == [1990, 2020]
+        assert [(x["raw"], x["weighted"]) for x in d["era"]["decades"]] == [
+            pytest.approx((0.5, 0.8)),
+            pytest.approx((0.5, 0.2)),
+        ]
+        assert [g["name"] for g in d["genres"]] == ["soul", "trap"]
+        assert [(g["raw"], g["weighted"]) for g in d["genres"]] == [
+            pytest.approx((0.5, 0.8)),
+            pytest.approx((0.5, 0.2)),
+        ]
+        assert [x["hour"] for x in d["hours"]] == list(range(24))
+        assert sum(x["raw"] for x in d["hours"]) == pytest.approx(1)
+        assert sorted(x["weighted"] for x in d["hours"])[-2:] == pytest.approx([0.2, 0.8])
+
+        empty = client.get("/api/played/taste?period=2001", headers=h).json()
+        assert empty["genres"] == [] and empty["hours"] == [] and empty["mainstream"]["raw"] is None
 
 
 def test_played_is_empty_without_plays_in_the_period():

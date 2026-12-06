@@ -3,8 +3,9 @@ import { useState } from "react";
 
 import { AppShell, PageTitle } from "@/components/app-shell";
 import { Empty, ErrorBlock, InfoTip, Panel, Segmented, SkeletonGrid } from "@/components/kit";
-import { Headline, PickedList, SlopeChart, WEIGHTS } from "@/components/played";
-import { useApi, type PlayedData } from "@/lib/api";
+import { Headline, PickedList, SlopeChart, TasteSection, WEIGHTS } from "@/components/played";
+import { useApi, type PlayedData, type PlayedTaste } from "@/lib/api";
+import { CLOSING_LINE, nothingMoved, tasteVerdicts } from "@/lib/played";
 import { usePeriod } from "@/lib/session";
 
 export const Route = createFileRoute("/played")({
@@ -23,6 +24,8 @@ function Played() {
   const { period, label } = usePeriod();
   const [kind, setKind] = useState<Kind>("tracks");
   const { data, error, isLoading } = useApi<PlayedData>("/api/played", { period, kind });
+  const taste = useApi<PlayedTaste>("/api/played/taste", { period });
+  const verdicts = taste.data ? tasteVerdicts(taste.data) : null;
   const noun = kind === "artists" ? "artists" : "songs";
 
   return (
@@ -77,6 +80,18 @@ function Played() {
               kind={kind}
             />
           </div>
+          {taste.error ? (
+            <ErrorBlock error={taste.error} />
+          ) : taste.data && verdicts ? (
+            <TasteSection taste={taste.data} verdicts={verdicts} />
+          ) : (
+            <SkeletonGrid n={4} />
+          )}
+          {verdicts && nothingMoved(data.slope, Object.values(verdicts)) && (
+            <p className="py-6 text-center font-serif text-2xl text-muted-foreground italic">
+              {CLOSING_LINE}
+            </p>
+          )}
         </>
       )}
     </div>

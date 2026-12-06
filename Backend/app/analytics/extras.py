@@ -305,3 +305,77 @@ def played(ctx: Ctx, kind: str) -> dict[str, Any]:
             PLAYED_LIST,
         ),
     }
+
+
+# Song details compared both ways. Every one is shown whether or not it moves: the page answers
+# "what changes when shuffle counts less", and "nothing" is an answer too.
+TASTE_FEATURES = ("energy", "valence", "danceability", "acousticness", "tempo")
+TASTE_GENRES = 8
+
+
+def _both_avg(col: str) -> str:
+    """Average of a song detail over raw minutes and over minutes weighted by how plays started."""
+    known = f"{col} IS NOT NULL"
+    return (
+        f"sum({col} * raw_mins) FILTER (WHERE {known}) / nullif(sum(raw_mins) FILTER (WHERE {known}), 0) AS {col}_raw, "
+        f"sum({col} * raw_mins * pw) FILTER (WHERE {known}) / nullif(sum(raw_mins * pw) FILTER (WHERE {known}), 0) AS {col}_weighted"
+    )
+
+
+def _both_shares(ctx: Ctx, inner: str, order: str, limit: int | None = None) -> list[dict[str, Any]]:
+    """Share of minutes per key, raw and weighted; `inner` yields (k, w = raw minutes, pw)."""
+    return ctx.rows(
+        f"""
+        WITH s AS (SELECT k, sum(w) AS raw, sum(w * pw) AS weighted FROM ({inner}) GROUP BY 1)
+        SELECT k, raw / nullif(sum(raw) OVER (), 0) AS raw, weighted / nullif(sum(weighted) OVER (), 0) AS weighted
+        FROM s ORDER BY {order}
+        """
+        + (f" LIMIT {limit}" if limit else "")
+    )
+
+
+def played_taste(ctx: Ctx) -> dict[str, Any]:
+    ensure_meta_view(ctx)
+    avg = ctx.row(
+        "SELECT "
+        + ", ".join(_both_avg(c) for c in (*TASTE_FEATURES, "popularity", "release_year"))
+        + " FROM pm"
+    )
+    genres = _both_shares(
+        ctx,
+        "SELECT unnest(genres) AS k, raw_mins / len(genres) AS w, pw FROM pm WHERE len(genres) > 0",
+        "raw + weighted DESC, k",
+        TASTE_GENRES,
+    )
+    decades = _both_shares(
+        ctx,
+        "SELECT (release_year // 10) * 10 AS k, raw_mins AS w, pw FROM pm WHERE release_year IS NOT NULL",
+        "k",
+    )
+    by_hour = {r["k"]: r for r in _both_shares(ctx, "SELECT h AS k, raw_mins AS w, pw FROM p", "k")}
+    hours = (
+        [
+            {
+                "hour": h,
+                "raw": by_hour.get(h, {}).get("raw") or 0,
+                "weighted": by_hour.get(h, {}).get("weighted") or 0,
+            }
+            for h in range(24)
+        ]
+        if by_hour
+        else []
+    )
+
+    def pair(col: str) -> dict[str, Any]:
+        return {"raw": avg.get(f"{col}_raw"), "weighted": avg.get(f"{col}_weighted")}
+
+    return {
+        "sound": [{"key": c, **pair(c)} for c in TASTE_FEATURES],
+        "mainstream": pair("popularity"),
+        "era": {
+            "year": pair("release_year"),
+            "decades": [{"decade": r["k"], "raw": r["raw"], "weighted": r["weighted"]} for r in decades],
+        },
+        "genres": [{"name": r["k"], "raw": r["raw"], "weighted": r["weighted"]} for r in genres],
+        "hours": hours,
+    }

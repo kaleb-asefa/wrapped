@@ -121,7 +121,11 @@ Songs | Artists toggle drives the whole page. Order: headline (most played in gr
 chosen in green, or one line when it's the same), the slope chart (raw rank left, weighted
 right, top 10 of each; green rose, red dropped, past the top 10 under a dashed rule), "Carried
 by shuffle" and "Your real go-tos" side by side (ranked by the share you picked, each row
-"X of Y picked"). Weights live in one (?) tip.
+"X of Y picked"), then "Your taste, both ways": Genres, Sound, Era, Mainstream and When, each
+with raw in grey and weighted in green on one chart. Every card shows whether or not it moves;
+its subtitle is the one change that matters, or "Same either way." under a small threshold.
+Only when nothing moved (at most 2 of the top 10 leave it, every card the same) does the page
+end on one closing line. Weights live in one (?) tip.
 
 ### Entity pages (`/artist/$id`, `/track/$id`, `/album/$id`)
 

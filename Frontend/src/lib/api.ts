@@ -175,6 +175,26 @@ export interface PlayedData {
   go_tos: PlayedEntity[];
 }
 
+/** One value both ways: every play counted once, and weighted by how plays started. */
+export interface RawWeighted {
+  raw: number | null;
+  weighted: number | null;
+}
+
+export interface PlayedTaste {
+  /** 0–1 audio features, plus tempo in BPM. */
+  sound: (RawWeighted & {
+    key: "energy" | "valence" | "danceability" | "acousticness" | "tempo";
+  })[];
+  /** Average Spotify popularity, 0–100. */
+  mainstream: RawWeighted;
+  era: { year: RawWeighted; decades: (RawWeighted & { decade: number })[] };
+  /** Shares of listening (0–1) for your top genres. */
+  genres: (RawWeighted & { name: string })[];
+  /** Share of listening per hour, 0–23; empty when nothing played. */
+  hours: { hour: number; raw: number; weighted: number }[];
+}
+
 export interface Totals {
   plays: number;
   streams: number;

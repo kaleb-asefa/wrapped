@@ -1,6 +1,11 @@
+import type { ReactNode } from "react";
+import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+
 import { Cover, EntityLink, EntityRow, Panel } from "@/components/kit";
-import type { PlayedData, PlayedEntity } from "@/lib/api";
-import { fmt } from "@/lib/format";
+import { axis, tip } from "@/components/viz";
+import type { PlayedData, PlayedEntity, PlayedTaste, RawWeighted } from "@/lib/api";
+import { fmt, hourLabel, pct } from "@/lib/format";
+import { FEATURE_LABEL, type TasteVerdicts, type Verdict } from "@/lib/played";
 import { cn } from "@/lib/utils";
 
 export const WEIGHTS =
@@ -193,5 +198,220 @@ export function PickedList({
         />
       ))}
     </Panel>
+  );
+}
+
+/* ------------------------------------------------------------------ taste, both ways */
+
+const RAW = "var(--chart-5)";
+const WEIGHTED = "var(--chart-1)";
+
+function Legend() {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span className="flex items-center gap-1.5">
+        <span className="size-2.5 rounded-full" style={{ background: RAW }} />
+        Raw: every play
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="size-2.5 rounded-full" style={{ background: WEIGHTED }} />
+        Weighted: by how it started
+      </span>
+    </div>
+  );
+}
+
+/** A card whose subtitle is its verdict; without data it says what is still missing. */
+function TasteCard({
+  title,
+  verdict,
+  missing,
+  className,
+  children,
+}: {
+  title: string;
+  verdict: Verdict | null;
+  missing: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Panel
+      title={title}
+      sub={
+        verdict ? (
+          <span className={cn(!verdict.same && "text-foreground")}>{verdict.line}</span>
+        ) : null
+      }
+      className={className}
+    >
+      {verdict ? children : <p className="text-sm text-muted-foreground">{missing}</p>}
+    </Panel>
+  );
+}
+
+/** Two thin bars per row, raw above weighted, scaled to the largest share in the card. */
+function PairedBars({ rows }: { rows: (RawWeighted & { label: string })[] }) {
+  const max = Math.max(...rows.flatMap((r) => [r.raw ?? 0, r.weighted ?? 0]), 0.0001);
+  const bar = (v: number | null, color: string) => (
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 flex-1 rounded-full bg-foreground/5">
+        <div
+          className="h-full rounded-full"
+          style={{ width: `${((v ?? 0) / max) * 100}%`, background: color }}
+        />
+      </div>
+      <span className="w-9 text-right text-xs text-muted-foreground tabular-nums">{pct(v)}</span>
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      {rows.map((r) => (
+        <div key={r.label} className="grid grid-cols-[7rem_1fr] items-center gap-3">
+          <span className="truncate text-sm capitalize">{r.label}</span>
+          <div className="space-y-1">
+            {bar(r.raw, RAW)}
+            {bar(r.weighted, WEIGHTED)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** One line per value: a grey dot for raw and a green dot for weighted on the same scale. */
+function Dumbbells({
+  rows,
+}: {
+  rows: (RawWeighted & { label: string; min: number; max: number; show: (v: number) => string })[];
+}) {
+  const at = (v: number, min: number, max: number) =>
+    `${Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100))}%`;
+  return (
+    <div className="space-y-4">
+      {rows.map((r) => (
+        <div key={r.label} className="grid grid-cols-[7rem_1fr_5.5rem] items-center gap-3">
+          <span className="text-sm">{r.label}</span>
+          <div className="relative h-3">
+            <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
+            {r.raw != null && r.weighted != null && (
+              <>
+                <span
+                  className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
+                  style={{ left: at(r.raw, r.min, r.max), background: RAW }}
+                />
+                <span
+                  className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
+                  style={{ left: at(r.weighted, r.min, r.max), background: WEIGHTED }}
+                />
+              </>
+            )}
+          </div>
+          <span className="text-right text-xs text-muted-foreground tabular-nums">
+            {r.raw != null && r.weighted != null ? `${r.show(r.raw)} → ${r.show(r.weighted)}` : "—"}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const score = (v: number) => fmt(v * 100);
+
+export function TasteSection({ taste, verdicts }: { taste: PlayedTaste; verdicts: TasteVerdicts }) {
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">Your taste, both ways</h2>
+          <p className="text-sm text-muted-foreground">The same plays, counted raw and weighted.</p>
+        </div>
+        <Legend />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <TasteCard title="Genres" verdict={verdicts.genres} missing="Genres are still loading.">
+          <PairedBars rows={taste.genres.map((g) => ({ ...g, label: g.name }))} />
+        </TasteCard>
+        <TasteCard
+          title="Sound"
+          verdict={verdicts.sound}
+          missing="Audio features are still loading."
+        >
+          <Dumbbells
+            rows={taste.sound.map((f) =>
+              f.key === "tempo"
+                ? {
+                    ...f,
+                    label: "Tempo, BPM",
+                    min: 60,
+                    max: 180,
+                    show: (v) => fmt(v),
+                  }
+                : { ...f, label: FEATURE_LABEL[f.key], min: 0, max: 1, show: score },
+            )}
+          />
+        </TasteCard>
+        <TasteCard title="Era" verdict={verdicts.era} missing="Release dates are still loading.">
+          <PairedBars
+            rows={taste.era.decades
+              .filter((d) => (d.raw ?? 0) >= 0.005 || (d.weighted ?? 0) >= 0.005)
+              .map((d) => ({ ...d, label: `${d.decade}s` }))}
+          />
+        </TasteCard>
+        <TasteCard
+          title="Mainstream"
+          verdict={verdicts.mainstream}
+          missing="Popularity data is still loading."
+        >
+          <Dumbbells
+            rows={[
+              { ...taste.mainstream, label: "Popularity", min: 0, max: 100, show: (v) => fmt(v) },
+            ]}
+          />
+          <p className="mt-4 text-xs text-muted-foreground">
+            Spotify's popularity score of the songs you play, 0 to 100.
+          </p>
+        </TasteCard>
+        <TasteCard
+          title="When"
+          verdict={verdicts.hours}
+          missing="Nothing played in this period."
+          className="lg:col-span-2"
+        >
+          <div className="h-56">
+            <ResponsiveContainer>
+              <LineChart data={taste.hours} margin={{ left: 16, right: 16 }}>
+                <XAxis
+                  dataKey="hour"
+                  {...axis}
+                  tickFormatter={(h) => hourLabel(Number(h))}
+                  interval={2}
+                />
+                <YAxis {...axis} hide />
+                <Tooltip
+                  {...tip}
+                  labelFormatter={(h) => hourLabel(Number(h))}
+                  formatter={(v, n) => [pct(Number(v), 1), n === "raw" ? "Raw" : "Weighted"]}
+                />
+                <Line
+                  dataKey="raw"
+                  stroke={RAW}
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  dataKey="weighted"
+                  stroke={WEIGHTED}
+                  strokeWidth={2.5}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </TasteCard>
+      </div>
+    </section>
   );
 }
