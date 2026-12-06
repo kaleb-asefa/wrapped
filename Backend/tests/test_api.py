@@ -280,12 +280,9 @@ def test_played_taste_compares_song_details_raw_and_weighted():
             pytest.approx((0.5, 0.8)),
             pytest.approx((0.5, 0.2)),
         ]
-        assert [x["hour"] for x in d["hours"]] == list(range(24))
-        assert sum(x["raw"] for x in d["hours"]) == pytest.approx(1)
-        assert sorted(x["weighted"] for x in d["hours"])[-2:] == pytest.approx([0.2, 0.8])
 
         empty = client.get("/api/played/taste?period=2001", headers=h).json()
-        assert empty["genres"] == [] and empty["hours"] == [] and empty["mainstream"]["raw"] is None
+        assert empty["genres"] == [] and empty["era"]["decades"] == [] and empty["mainstream"]["raw"] is None
 
 
 def test_played_is_empty_without_plays_in_the_period():

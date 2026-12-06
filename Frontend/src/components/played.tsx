@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { Cover, EntityLink, EntityRow, Panel } from "@/components/kit";
-import { axis, tip } from "@/components/viz";
 import type { PlayedData, PlayedEntity, PlayedTaste, RawWeighted } from "@/lib/api";
-import { fmt, hourLabel, pct } from "@/lib/format";
+import { fmt, pct } from "@/lib/format";
 import { FEATURE_LABEL, type TasteVerdicts, type Verdict } from "@/lib/played";
 import { cn } from "@/lib/utils";
 
@@ -371,45 +369,6 @@ export function TasteSection({ taste, verdicts }: { taste: PlayedTaste; verdicts
           <p className="mt-4 text-xs text-muted-foreground">
             Spotify's popularity score of the songs you play, 0 to 100.
           </p>
-        </TasteCard>
-        <TasteCard
-          title="When"
-          verdict={verdicts.hours}
-          missing="Nothing played in this period."
-          className="lg:col-span-2"
-        >
-          <div className="h-56">
-            <ResponsiveContainer>
-              <LineChart data={taste.hours} margin={{ left: 16, right: 16 }}>
-                <XAxis
-                  dataKey="hour"
-                  {...axis}
-                  tickFormatter={(h) => hourLabel(Number(h))}
-                  interval={2}
-                />
-                <YAxis {...axis} hide />
-                <Tooltip
-                  {...tip}
-                  labelFormatter={(h) => hourLabel(Number(h))}
-                  formatter={(v, n) => [pct(Number(v), 1), n === "raw" ? "Raw" : "Weighted"]}
-                />
-                <Line
-                  dataKey="raw"
-                  stroke={RAW}
-                  strokeWidth={2}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-                <Line
-                  dataKey="weighted"
-                  stroke={WEIGHTED}
-                  strokeWidth={2.5}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
         </TasteCard>
       </div>
     </section>

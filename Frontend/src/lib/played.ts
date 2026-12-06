@@ -1,5 +1,5 @@
 import type { PlayedEntity, PlayedTaste, RawWeighted } from "@/lib/api";
-import { fmt, hourLabel } from "@/lib/format";
+import { fmt } from "@/lib/format";
 
 /** What a taste card says: the one change that matters, or that nothing did. */
 export interface Verdict {
@@ -14,7 +14,7 @@ export const SAME = "Same either way.";
 const FEATURE_POINTS = 2; // 0–100 scale
 const TEMPO_BPM = 2;
 const SHARE_POINTS = 2; // percentage points of listening
-const MOVED_SHARE = 0.05; // share of listening that changes bucket (hours, decades)
+const MOVED_SHARE = 0.05; // share of listening that changes decade
 const YEARS = 1;
 
 export const FEATURE_LABEL: Record<PlayedTaste["sound"][number]["key"], string> = {
@@ -82,21 +82,6 @@ export function genresVerdict(genres: PlayedTaste["genres"]): Verdict | null {
   return { same: false, line: `${top.name} ${signed(delta)} points when weighted` };
 }
 
-export function hoursVerdict(hours: PlayedTaste["hours"]): Verdict | null {
-  if (!hours.length) return null;
-  const share = moved(hours);
-  if (share < MOVED_SHARE) return { same: true, line: SAME };
-  const peak = (k: "raw" | "weighted") => hours.reduce((a, b) => (b[k] > a[k] ? b : a)).hour;
-  const [r, w] = [peak("raw"), peak("weighted")];
-  return {
-    same: false,
-    line:
-      r === w
-        ? `${points(share)}% of your listening moves to another hour`
-        : `Peak hour ${hourLabel(r)} → ${hourLabel(w)}`,
-  };
-}
-
 /** No real difference anywhere: at most 2 of the raw top 10 leave it, and every card with data
  *  reads the same. Only then does the page end on its closing line. */
 export function nothingMoved(slope: PlayedEntity[], verdicts: (Verdict | null)[]) {
@@ -111,7 +96,6 @@ export interface TasteVerdicts {
   sound: Verdict | null;
   era: Verdict | null;
   mainstream: Verdict | null;
-  hours: Verdict | null;
 }
 
 export function tasteVerdicts(t: PlayedTaste): TasteVerdicts {
@@ -120,6 +104,5 @@ export function tasteVerdicts(t: PlayedTaste): TasteVerdicts {
     sound: soundVerdict(t.sound),
     era: eraVerdict(t.era),
     mainstream: mainstreamVerdict(t.mainstream),
-    hours: hoursVerdict(t.hours),
   };
 }

@@ -21,11 +21,6 @@ vi.mock("@/components/app-shell", () => ({
   ),
 }));
 vi.mock("@/lib/session", () => ({ usePeriod: () => ({ period: "2024", label: "2024" }) }));
-// jsdom has no layout, so recharts would only warn about a 0×0 chart.
-vi.mock("recharts", async (orig) => ({
-  ...(await orig<typeof import("recharts")>()),
-  ResponsiveContainer: () => null,
-}));
 
 class NoopObserver {
   observe() {}
@@ -68,7 +63,6 @@ const sameTaste: PlayedTaste = {
     ],
   },
   genres: [{ name: "r&b", ...flat(0.14) }],
-  hours: Array.from({ length: 24 }, (_, hour) => ({ hour, ...flat(1 / 24) })),
 };
 
 function renderPlayed(data: PlayedData, taste: PlayedTaste = sameTaste) {
@@ -147,10 +141,11 @@ describe("Played page", () => {
       { ...sameTaste, genres: [{ name: "r&b", raw: 0.14, weighted: 0.2 }] },
     );
     expect(await screen.findByText("Your taste, both ways")).toBeInTheDocument();
-    for (const title of ["Genres", "Sound", "Era", "Mainstream", "When"])
+    for (const title of ["Genres", "Sound", "Era", "Mainstream"])
       expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.getByText("r&b +6 points when weighted")).toBeInTheDocument();
-    expect(screen.getAllByText("Same either way.")).toHaveLength(4);
+    expect(screen.getAllByText("Same either way.")).toHaveLength(3);
+    expect(screen.queryByText("When")).toBeNull();
     // Genres moved, so the page doesn't end on "nothing changed".
     expect(screen.queryByText(CLOSING_LINE)).toBeNull();
   });
@@ -177,7 +172,6 @@ describe("Played page", () => {
         mainstream: none,
         era: { year: none, decades: [] },
         genres: [],
-        hours: sameTaste.hours,
       },
     );
     expect(await screen.findByText("Genres are still loading.")).toBeInTheDocument();

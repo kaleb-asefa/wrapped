@@ -191,8 +191,6 @@ export interface PlayedTaste {
   era: { year: RawWeighted; decades: (RawWeighted & { decade: number })[] };
   /** Shares of listening (0–1) for your top genres. */
   genres: (RawWeighted & { name: string })[];
-  /** Share of listening per hour, 0–23; empty when nothing played. */
-  hours: { hour: number; raw: number; weighted: number }[];
 }
 
 export interface Totals {

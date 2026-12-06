@@ -4,16 +4,12 @@ import type { PlayedEntity, PlayedTaste } from "@/lib/api";
 import {
   eraVerdict,
   genresVerdict,
-  hoursVerdict,
   mainstreamVerdict,
   moved,
   nothingMoved,
   SAME,
   soundVerdict,
 } from "@/lib/played";
-
-const hours = (peak: number, share: number) =>
-  Array.from({ length: 24 }, (_, hour) => (hour === peak ? share : (1 - share) / 23));
 
 describe("taste verdicts", () => {
   it("names the feature that moved most, comparing tempo by its own scale", () => {
@@ -45,14 +41,6 @@ describe("taste verdicts", () => {
       "Average release year 2008 → 2000",
     );
     expect(moved(decades)).toBeCloseTo(0.3);
-  });
-
-  it("tells a moved peak hour from a spread that moved", () => {
-    const rows = (raw: number[], weighted: number[]) =>
-      raw.map((r, hour) => ({ hour, raw: r, weighted: weighted[hour] ?? 0 }));
-    expect(hoursVerdict(rows(hours(9, 0.3), hours(21, 0.3)))?.line).toBe("Peak hour 9 AM → 9 PM");
-    expect(hoursVerdict(rows(hours(9, 0.3), hours(9, 0.31)))?.same).toBe(true);
-    expect(hoursVerdict([])).toBeNull();
   });
 
   it("only finds nothing moved when the top 10 holds and every card agrees", () => {

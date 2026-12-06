@@ -352,19 +352,6 @@ def played_taste(ctx: Ctx) -> dict[str, Any]:
         "SELECT (release_year // 10) * 10 AS k, raw_mins AS w, pw FROM pm WHERE release_year IS NOT NULL",
         "k",
     )
-    by_hour = {r["k"]: r for r in _both_shares(ctx, "SELECT h AS k, raw_mins AS w, pw FROM p", "k")}
-    hours = (
-        [
-            {
-                "hour": h,
-                "raw": by_hour.get(h, {}).get("raw") or 0,
-                "weighted": by_hour.get(h, {}).get("weighted") or 0,
-            }
-            for h in range(24)
-        ]
-        if by_hour
-        else []
-    )
 
     def pair(col: str) -> dict[str, Any]:
         return {"raw": avg.get(f"{col}_raw"), "weighted": avg.get(f"{col}_weighted")}
@@ -377,5 +364,4 @@ def played_taste(ctx: Ctx) -> dict[str, Any]:
             "decades": [{"decade": r["k"], "raw": r["raw"], "weighted": r["weighted"]} for r in decades],
         },
         "genres": [{"name": r["k"], "raw": r["raw"], "weighted": r["weighted"]} for r in genres],
-        "hours": hours,
     }
