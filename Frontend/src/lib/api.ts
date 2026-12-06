@@ -134,12 +134,45 @@ export interface Entity {
   share?: number;
   top_artists?: string[];
   artist_count?: number;
+  /** Top lists: rank with every play counting once, whatever the mode. */
+  raw_rank?: number;
+  raw_minutes?: number;
+  raw_streams?: number;
+  /** Top lists: counted plays you started yourself. */
+  picked?: number;
+}
+
+/** raw: every play counts once. weighted: by how it started (see db.PICK_WEIGHT_SQL). */
+export type Mode = "raw" | "weighted";
+
+/** A track in the most-played vs chosen pair; the same in both modes. */
+export interface FavouriteTrack {
+  k: string;
+  id: string;
+  name: string;
+  artist: string;
+  track_id: string | null;
+  image: string | null;
+  raw_minutes: number;
+  weighted_minutes: number;
+  plays: number;
+  picked: number;
+  raw_rank: number;
+  weighted_rank: number;
+}
+
+export interface Favourite {
+  most_played: FavouriteTrack;
+  /** null when it's the same song or was picked too few times to call it a favourite. */
+  chosen: FavouriteTrack | null;
 }
 
 export interface Totals {
   plays: number;
   streams: number;
   minutes: number;
+  /** Minutes with every play counting once; equals `minutes` in raw mode. */
+  raw_minutes: number;
   tracks: number;
   artists: number;
   albums: number;

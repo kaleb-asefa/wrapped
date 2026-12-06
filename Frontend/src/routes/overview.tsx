@@ -31,7 +31,7 @@ import {
   Stat,
 } from "@/components/kit";
 import { axis, CalendarHeatmap, tip } from "@/components/viz";
-import { useApi, type AnyRow, type Entity, type Totals } from "@/lib/api";
+import { useApi, type AnyRow, type Entity, type Favourite, type Totals } from "@/lib/api";
 import { date, duration, fmt, hours, monthLabel, pct } from "@/lib/format";
 import { useLazyApi } from "@/lib/lazy";
 import {
@@ -60,6 +60,7 @@ interface OverviewData {
   totals: Totals;
   changes: Record<string, number | null> | null;
   top: { artist: Entity | null; track: Entity | null; album: Entity | null; genre: AnyRow | null };
+  favourite: Favourite | null;
   daily: AnyRow[];
   monthly: AnyRow[];
   hours: AnyRow[];

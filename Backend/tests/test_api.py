@@ -91,15 +91,18 @@ def run_all(client, headers):
     s = client.get("/api/session", headers=headers).json()
     assert s["loaded"]
     years = [str(y) for y in s["years"]]
-    for period in PERIODS + years[:2]:
-        for ep in endpoints(years):
-            sep = "&" if "?" in ep else "?"
-            r = client.get(f"{ep}{sep}period={period}", headers=headers)
-            assert r.status_code == 200, f"{ep} [{period}] -> {r.status_code}: {r.text[:500]}"
-    for kind in ("artists", "tracks", "albums"):
-        item = client.get(f"/api/top/{kind}?limit=1", headers=headers).json()["items"][0]
-        r = client.get(f"/api/entity/{kind[:-1]}", params={"id": item["id"]}, headers=headers)
-        assert r.status_code == 200, r.text
+    for mode in ("raw", "weighted"):
+        for period in PERIODS + years[:2]:
+            for ep in endpoints(years):
+                sep = "&" if "?" in ep else "?"
+                r = client.get(f"{ep}{sep}period={period}&mode={mode}", headers=headers)
+                assert r.status_code == 200, f"{ep} [{period}, {mode}] -> {r.status_code}: {r.text[:500]}"
+        for kind in ("artists", "tracks", "albums"):
+            item = client.get(f"/api/top/{kind}?limit=1&mode={mode}", headers=headers).json()["items"][0]
+            r = client.get(
+                f"/api/entity/{kind[:-1]}", params={"id": item["id"], "mode": mode}, headers=headers
+            )
+            assert r.status_code == 200, r.text
     for what in ("artists", "plays"):
         r = client.get(f"/api/export/{what}.csv", headers=headers)
         assert r.status_code == 200
@@ -125,6 +128,87 @@ def test_fixture_history():
         )
         assert again["rows_added"] == 0
         run_all(client, h)
+
+
+def _started(at: datetime, name: str, reason_start: str, shuffle: bool, skipped: bool = False) -> dict:
+    return {
+        "ts": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ms_played": 5000 if skipped else 180000,
+        "master_metadata_track_name": name,
+        "master_metadata_album_artist_name": f"{name} Artist",
+        "master_metadata_album_album_name": f"{name} Album",
+        "spotify_track_uri": f"spotify:track:{name.lower()}",
+        "reason_start": reason_start,
+        "reason_end": "fwdbtn" if skipped else "trackdone",
+        "shuffle": shuffle,
+        "skipped": skipped,
+    }
+
+
+def test_weighted_mode_ranks_by_how_plays_started():
+    t0 = datetime(2025, 3, 1, 12, tzinfo=UTC)
+    at = (t0 + timedelta(minutes=5 * i) for i in range(100))
+    rows = [_started(next(at), "Served", "trackdone", shuffle=True) for _ in range(10)]  # 10 x 0.25
+    rows += [_started(next(at), "Picked", "clickrow", shuffle=False) for _ in range(6)]  # 6 x 1
+    rows += [_started(next(at), "Picked", "clickrow", shuffle=True, skipped=True) for _ in range(4)]  # 0
+    with TestClient(app) as client:
+        h = {"X-Session": "weighted-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
+        )
+
+        def top(mode):
+            return client.get(f"/api/top/tracks?mode={mode}", headers=h).json()["items"]
+
+        raw, weighted = top("raw"), top("weighted")
+        assert [(t["name"], t["streams"], t["raw_rank"]) for t in raw] == [
+            ("Served", 10, 1),
+            ("Picked", 6, 2),
+        ]
+        assert [(t["name"], t["streams"], t["raw_rank"]) for t in weighted] == [
+            ("Picked", 6.0, 2),
+            ("Served", 2.5, 1),
+        ]
+        assert [(t["picked"], t["raw_streams"]) for t in weighted] == [(6, 6), (0, 10)]
+
+        # How you listen is the same in both modes; only how much each play counts changes.
+        totals = {
+            m: client.get(f"/api/overview?mode={m}", headers=h).json()["totals"] for m in ("raw", "weighted")
+        }
+        for k in ("plays", "tracks", "skip_rate", "shuffle_rate", "active_days", "raw_minutes"):
+            assert totals["raw"][k] == totals["weighted"][k], k
+        assert totals["raw"]["minutes"] == totals["raw"]["raw_minutes"]
+        assert totals["weighted"]["minutes"] == pytest.approx((10 * 0.25 + 6) * 3)
+
+        for mode in ("raw", "weighted"):
+            fav = client.get(f"/api/overview?mode={mode}", headers=h).json()["favourite"]
+            assert fav["most_played"]["name"] == "Served"
+            assert (fav["chosen"]["name"], fav["chosen"]["picked"], fav["chosen"]["raw_rank"]) == (
+                "Picked",
+                6,
+                2,
+            )
+
+        assert client.get("/api/overview?mode=bogus", headers=h).status_code == 422
+
+
+def test_favourite_needs_a_different_song_you_picked_often():
+    t0 = datetime(2025, 3, 1, 12, tzinfo=UTC)
+    rows = [_started(t0 + timedelta(minutes=5 * i), "Only", "clickrow", shuffle=False) for i in range(8)]
+    rows += [
+        _started(t0 + timedelta(hours=2, minutes=5 * i), "Few", "clickrow", shuffle=False) for i in range(3)
+    ]
+    with TestClient(app) as client:
+        h = {"X-Session": "favourite-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
+        )
+        fav = client.get("/api/overview", headers=h).json()["favourite"]
+        assert fav["most_played"]["name"] == "Only" and fav["chosen"] is None
 
 
 def test_climb_and_race_shapes():

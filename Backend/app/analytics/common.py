@@ -80,8 +80,9 @@ def totals(ctx: Ctx, table: str = "p") -> dict[str, Any]:
     return ctx.row(
         f"""
         SELECT count(*) AS plays,
-               count(*) FILTER (WHERE counted) AS streams,
+               coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams,
                coalesce(sum(mins), 0) AS minutes,
+               coalesce(sum(raw_mins), 0) AS raw_minutes,
                count(DISTINCT tkey) AS tracks,
                count(DISTINCT artist_key) AS artists,
                count(DISTINCT akey) AS albums,
@@ -127,7 +128,7 @@ def ensure_sessions(ctx: Ctx) -> None:
                min(lts - to_milliseconds(ms)) AS started,
                max(lts) AS ended,
                date_diff('second', min(lts - to_milliseconds(ms)), max(lts)) / 60.0 AS wall_minutes,
-               sum(mins) AS minutes,
+               sum(raw_mins) AS minutes,
                count(*) AS plays,
                mode(artist) AS top_artist
         FROM s GROUP BY session_no

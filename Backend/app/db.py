@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import duckdb
 
@@ -246,14 +246,35 @@ def fold_sql(expr: str) -> str:
 ARTIST_FOLD = fold_sql("artist")
 
 
-PLAY_COLUMNS = """
+Mode = Literal["raw", "weighted"]
+
+SKIP_SQL = "(coalesce(skipped, false) OR (reason_end = 'fwdbtn' AND ms < 30000))"
+PICKED_SQL = "coalesce(reason_start IN ('clickrow', 'playbtn', 'backbtn'), false)"
+# How much a play says about taste: a song you started yourself counts fully, one that came next
+# in an album/playlist you started counts half, one shuffle served a quarter, a skip nothing.
+# The top lists barely move when these values change a lot, so they are not finely tuned.
+PICK_WEIGHT_SQL = f"""(CASE WHEN {SKIP_SQL} OR ms < 30000 THEN 0.0
+    WHEN {PICKED_SQL} THEN 1.0
+    WHEN coalesce(shuffle, false) THEN 0.25
+    ELSE 0.5 END)::DOUBLE"""
+
+
+def play_columns(mode: Mode) -> str:
+    # Raw keeps `weight` an INTEGER 1 and `mins` untouched, so every sum over them returns exactly
+    # what count(*) and sum(mins) returned before weighting existed.
+    weighted = mode == "weighted"
+    return f"""
     *,
     coalesce(track_id, lower(artist) || '::' || lower(track)) AS tkey,
     lower(artist) || '::' || lower(coalesce(album, '')) AS akey,
     lower(artist) AS artist_key,
-    ms / 60000.0 AS mins,
+    {"ms / 60000.0 * " + PICK_WEIGHT_SQL if weighted else "ms / 60000.0"} AS mins,
+    ms / 60000.0 AS raw_mins,
+    {PICK_WEIGHT_SQL} AS pw,
+    {PICK_WEIGHT_SQL if weighted else "1"} AS weight,
+    {PICKED_SQL} AS picked,
     ms >= 30000 AS counted,
-    coalesce(skipped, false) OR (reason_end = 'fwdbtn' AND ms < 30000) AS skip,
+    {SKIP_SQL} AS skip,
     CAST(lts AS DATE) AS d,
     hour(lts) AS h,
     isodow(lts) AS dow
@@ -263,10 +284,13 @@ PLAY_COLUMNS = """
 class Ctx:
     """A cursor with `pa` (all-time) and `p` (period) temp tables for one session."""
 
-    def __init__(self, cur: duckdb.DuckDBPyConnection, sid: str, period: Period, first, last):
+    def __init__(
+        self, cur: duckdb.DuckDBPyConnection, sid: str, period: Period, first, last, mode: Mode = "raw"
+    ):
         self.cur = cur
         self.sid = sid
         self.period = period
+        self.mode = mode
         self.first = first
         self.last = last
 
@@ -295,7 +319,7 @@ class Ctx:
 
 
 @contextmanager
-def session_ctx(sid: str, period_key: str | None = None) -> Iterator[Ctx]:
+def session_ctx(sid: str, period_key: str | None = None, mode: Mode = "raw") -> Iterator[Ctx]:
     if not valid_sid(sid):
         raise ValueError("invalid session id")
     cur = cursor()
@@ -313,14 +337,14 @@ def session_ctx(sid: str, period_key: str | None = None) -> Iterator[Ctx]:
                 SELECT fold, arg_max(artist, n) AS name
                 FROM (SELECT fold, artist, count(*) AS n FROM raw GROUP BY ALL) GROUP BY fold
             )
-            SELECT {PLAY_COLUMNS}
+            SELECT {play_columns(mode)}
             FROM (SELECT raw.* EXCLUDE (fold) REPLACE (coalesce(canon.name, raw.artist) AS artist)
                   FROM raw LEFT JOIN canon USING (fold))
             ORDER BY ts
             """,
             [sid],
         )
-        ctx = Ctx(cur, sid, period, first, last)
+        ctx = Ctx(cur, sid, period, first, last, mode)
         ctx.scoped(period.start, period.end, "p")
         yield ctx
     finally:

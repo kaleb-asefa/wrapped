@@ -263,7 +263,7 @@ def race(ctx: Ctx, kind: str = "artists", top_n: int = 15, max_items: int = 45) 
 
 def rhythm(ctx: Ctx) -> dict[str, Any]:
     clock = ctx.rows(
-        "SELECT h AS hour, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams "
+        "SELECT h AS hour, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams "
         "FROM p GROUP BY 1 ORDER BY 1"
     )
     by_hour = {r["hour"]: r for r in clock}
@@ -416,7 +416,7 @@ def taste(ctx: Ctx) -> dict[str, Any]:
     gems = ctx.rows(
         """
         SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-               any_value(popularity) AS popularity, count(*) FILTER (WHERE counted) AS streams
+               any_value(popularity) AS popularity, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
         FROM pm WHERE popularity IS NOT NULL AND popularity < 35
         GROUP BY tkey HAVING streams >= 3 ORDER BY streams DESC LIMIT 8
         """
@@ -424,7 +424,7 @@ def taste(ctx: Ctx) -> dict[str, Any]:
     hits = ctx.rows(
         """
         SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-               any_value(popularity) AS popularity, count(*) FILTER (WHERE counted) AS streams
+               any_value(popularity) AS popularity, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
         FROM pm WHERE popularity IS NOT NULL AND popularity >= 75
         GROUP BY tkey HAVING streams >= 3 ORDER BY streams DESC LIMIT 8
         """
@@ -591,7 +591,7 @@ def discovery(ctx: Ctx) -> dict[str, Any]:
             GROUP BY 1
         )
         SELECT f.artist AS name, f.artist, r.gap AS gap_days, r.returned,
-               (SELECT count(*) FROM p WHERE p.artist_key = r.artist_key AND p.d >= r.returned AND p.counted) AS streams
+               (SELECT coalesce(sum(weight), 0) FROM p WHERE p.artist_key = r.artist_key AND p.d >= r.returned AND p.counted) AS streams
         FROM ret r JOIN firsts f USING (artist_key)
         ORDER BY streams DESC LIMIT 8
         """
@@ -601,8 +601,8 @@ def discovery(ctx: Ctx) -> dict[str, Any]:
         WITH b AS (SELECT max(d) AS e FROM p),
         w AS (
             SELECT artist_key, mode(artist) AS artist,
-                   count(*) FILTER (WHERE counted AND d > (SELECT e FROM b) - 90) AS recent,
-                   count(*) FILTER (WHERE counted AND d <= (SELECT e FROM b) - 90 AND d > (SELECT e FROM b) - 180) AS before
+                   coalesce(sum(weight) FILTER (WHERE counted AND d > (SELECT e FROM b) - 90), 0) AS recent,
+                   coalesce(sum(weight) FILTER (WHERE counted AND d <= (SELECT e FROM b) - 90 AND d > (SELECT e FROM b) - 180), 0) AS before
             FROM p GROUP BY 1
         )
         SELECT artist AS name, artist, recent, before, (recent + 1.0) / (before + 1.0) AS growth
@@ -611,7 +611,7 @@ def discovery(ctx: Ctx) -> dict[str, Any]:
     )
     newest = ctx.rows(
         """
-        SELECT f.artist AS name, f.artist, f.fd AS first_played, count(*) FILTER (WHERE p.counted) AS streams
+        SELECT f.artist AS name, f.artist, f.fd AS first_played, coalesce(sum(p.weight) FILTER (WHERE p.counted), 0) AS streams
         FROM p JOIN firsts f USING (artist_key)
         WHERE f.fd BETWEEN (SELECT min(d) FROM p) AND (SELECT max(d) FROM p)
         GROUP BY f.artist, f.fd ORDER BY streams DESC LIMIT 8
@@ -620,7 +620,7 @@ def discovery(ctx: Ctx) -> dict[str, Any]:
     ride = ctx.rows(
         """
         SELECT mode(artist) AS name, mode(artist) AS artist,
-               count(DISTINCT date_trunc('month', d)) AS months, count(*) FILTER (WHERE counted) AS streams
+               count(DISTINCT date_trunc('month', d)) AS months, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
         FROM p GROUP BY artist_key ORDER BY months DESC, streams DESC LIMIT 8
         """
     )
@@ -739,7 +739,7 @@ def over_time(ctx: Ctx) -> dict[str, Any]:
     ensure_meta_view(ctx)
     years = ctx.rows(
         """
-        SELECT year(d) AS year, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams,
+        SELECT year(d) AS year, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams,
                count(DISTINCT artist_key) AS artists, count(DISTINCT tkey) AS tracks,
                mode(artist) AS top_artist_mode
         FROM p GROUP BY 1 ORDER BY 1
@@ -786,12 +786,12 @@ def over_time(ctx: Ctx) -> dict[str, Any]:
         """
         (SELECT 'oldest' AS side, tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
                 any_value(release_date) AS release_date, any_value(release_year) AS release_year,
-                count(*) FILTER (WHERE counted) AS streams
+                coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
          FROM pm WHERE release_year IS NOT NULL GROUP BY tkey HAVING streams >= 2
          ORDER BY release_year, release_date LIMIT 5)
         UNION ALL
         (SELECT 'newest', tkey, mode(track), mode(artist), mode(track_id), any_value(release_date),
-                any_value(release_year), count(*) FILTER (WHERE counted) AS streams
+                any_value(release_year), coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
          FROM pm WHERE release_year IS NOT NULL GROUP BY tkey HAVING streams >= 2
          ORDER BY any_value(release_date) DESC LIMIT 5)
         """
@@ -861,7 +861,7 @@ def evolution(ctx: Ctx) -> dict[str, Any]:
     )
     diversity = ctx.rows(
         """
-        WITH a AS (SELECT year(d) AS year, artist_key, count(*) AS n FROM p WHERE counted GROUP BY 1, 2),
+        WITH a AS (SELECT year(d) AS year, artist_key, sum(weight) AS n FROM p WHERE counted GROUP BY 1, 2),
         r AS (SELECT *, row_number() OVER (PARTITION BY year ORDER BY n DESC) AS rk FROM a)
         SELECT year, count(*) AS artists, sum(n) FILTER (WHERE rk <= 10) * 1.0 / sum(n) AS top10_share
         FROM r GROUP BY 1 ORDER BY 1
@@ -917,7 +917,7 @@ def sound_detail(ctx: Ctx) -> dict[str, Any]:
         rows = ctx.rows(
             f"""
             SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-                   any_value({expr}) AS value, count(*) FILTER (WHERE counted) AS streams
+                   any_value({expr}) AS value, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
             FROM pm WHERE {expr} IS NOT NULL GROUP BY tkey HAVING streams >= 3
             ORDER BY value {order}, streams DESC LIMIT 6
             """
@@ -956,7 +956,7 @@ def deep_cuts(ctx: Ctx) -> dict[str, Any]:
     ensure_meta_view(ctx)
     circle = ctx.row(
         """
-        WITH a AS (SELECT artist_key, mode(artist) AS artist, count(*) AS n FROM p WHERE counted GROUP BY 1),
+        WITH a AS (SELECT artist_key, mode(artist) AS artist, sum(weight) AS n FROM p WHERE counted GROUP BY 1),
         r AS (SELECT *, row_number() OVER (ORDER BY n DESC) AS rk FROM a)
         SELECT sum(n) FILTER (WHERE rk <= 10) * 1.0 / nullif(sum(n), 0) AS top10_share,
                list(artist ORDER BY rk) FILTER (WHERE rk <= 10) AS artists
@@ -997,14 +997,14 @@ def deep_cuts(ctx: Ctx) -> dict[str, Any]:
     one_day = ctx.row(
         """
         SELECT d AS date, tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-               count(*) FILTER (WHERE counted) AS streams
+               coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
         FROM p GROUP BY d, tkey ORDER BY streams DESC LIMIT 1
         """
     )
     one_day_artist = ctx.row(
         """
         SELECT d AS date, mode(artist) AS name, mode(artist) AS artist, sum(mins) AS minutes,
-               count(*) FILTER (WHERE counted) AS streams
+               coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
         FROM p GROUP BY d, artist_key ORDER BY minutes DESC LIMIT 1
         """
     )
@@ -1019,7 +1019,7 @@ def deep_cuts(ctx: Ctx) -> dict[str, Any]:
     deepest = ctx.rows(
         """
         SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-               any_value(popularity) AS popularity, count(*) FILTER (WHERE counted) AS streams
+               any_value(popularity) AS popularity, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
         FROM pm WHERE popularity IS NOT NULL GROUP BY tkey HAVING streams >= 5
         ORDER BY popularity ASC, streams DESC LIMIT 6
         """

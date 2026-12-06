@@ -18,7 +18,7 @@ def top_one(ctx: Ctx, kind: str, table: str = "p") -> dict[str, Any] | None:
     r = ctx.row(
         f"""
         SELECT {key_sql(kind)} AS k, {group_select(kind)}, sum(mins) AS minutes,
-               count(*) FILTER (WHERE counted) AS streams
+               coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
         FROM {table} {where} GROUP BY 1 ORDER BY minutes DESC LIMIT 1
         """
     )
@@ -41,6 +41,45 @@ def top_genre(ctx: Ctx) -> dict[str, Any] | None:
     return r or None
 
 
+# A "chosen" favourite needs this many plays you started yourself, so a handful of lucky clicks
+# can't outrank the song you actually played most.
+FAVOURITE_MIN_PICKED = 5
+
+
+def favourite(ctx: Ctx) -> dict[str, Any] | None:
+    """The most played track next to the one you chose most (plays weighted by how they started).
+
+    Computed from `raw_mins` and `pw` directly so it reads the same in raw and weighted mode;
+    `chosen` is null when both are the same song or the chosen one has too few picked plays.
+    """
+    rows = ctx.rows(
+        """
+        WITH t AS (
+            SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
+                   sum(raw_mins) AS raw_minutes, sum(raw_mins * pw) AS weighted_minutes,
+                   count(*) FILTER (WHERE counted) AS plays,
+                   count(*) FILTER (WHERE counted AND picked) AS picked
+            FROM p GROUP BY 1
+        ), r AS (
+            SELECT *, row_number() OVER (ORDER BY raw_minutes DESC, k) AS raw_rank,
+                   row_number() OVER (ORDER BY weighted_minutes DESC, k) AS weighted_rank
+            FROM t
+        )
+        SELECT * FROM r WHERE raw_rank = 1 OR weighted_rank = 1 ORDER BY raw_rank
+        """
+    )
+    if not rows:
+        return None
+    for r in rows:
+        r["id"] = entity_id("tracks", r)
+        with_image("tracks", r)
+    most = rows[0]
+    chosen = next((r for r in rows if r["weighted_rank"] == 1), None)
+    if chosen is None or chosen["k"] == most["k"] or chosen["picked"] < FAVOURITE_MIN_PICKED:
+        chosen = None
+    return {"most_played": most, "chosen": chosen}
+
+
 def overview(ctx: Ctx) -> dict[str, Any]:
     t = totals(ctx)
     prev = None
@@ -56,12 +95,12 @@ def overview(ctx: Ctx) -> dict[str, Any]:
     t["minutes_per_day"] = (t["minutes"] / span_days) if span_days else 0
 
     daily = ctx.rows(
-        "SELECT d AS date, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams "
+        "SELECT d AS date, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams "
         "FROM p GROUP BY d ORDER BY d"
     )
     monthly = ctx.rows(
         "SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, sum(mins) AS minutes, "
-        "count(*) FILTER (WHERE counted) AS streams, count(DISTINCT artist_key) AS artists, "
+        "coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams, count(DISTINCT artist_key) AS artists, "
         "count(DISTINCT tkey) AS tracks, count(DISTINCT d) AS active_days "
         "FROM p GROUP BY 1 ORDER BY 1"
     )
@@ -69,7 +108,7 @@ def overview(ctx: Ctx) -> dict[str, Any]:
     weekdays = ctx.rows("SELECT dow, sum(mins) AS minutes FROM p GROUP BY 1 ORDER BY 1")
     best_day = ctx.row(
         """
-        WITH dd AS (SELECT d, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams
+        WITH dd AS (SELECT d, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
                     FROM p GROUP BY d ORDER BY minutes DESC LIMIT 1)
         SELECT dd.d AS date, dd.minutes, dd.streams, (SELECT mode(track) FROM p WHERE p.d = dd.d) AS top_track,
                (SELECT mode(artist) FROM p WHERE p.d = dd.d) AS top_artist
@@ -119,6 +158,7 @@ def overview(ctx: Ctx) -> dict[str, Any]:
         "previous": prev,
         "changes": changes,
         "top": top,
+        "favourite": favourite(ctx),
         "daily": daily,
         "monthly": monthly,
         "hours": hours,
@@ -152,8 +192,8 @@ def top_list(
         ctx.scoped(ctx.period.prev_start, ctx.period.prev_end, "pp")
         prev_join = f"""
             LEFT JOIN (
-                SELECT k, row_number() OVER (ORDER BY {order} DESC, minutes DESC) AS prev_rank FROM (
-                    SELECT {key} AS k, sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams
+                SELECT k, row_number() OVER (ORDER BY {order} DESC, minutes DESC, k) AS prev_rank FROM (
+                    SELECT {key} AS k, sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams
                     FROM pp {where} GROUP BY 1)
             ) prev USING (k)"""
         prev_cols = "prev.prev_rank"
@@ -162,12 +202,15 @@ def top_list(
         f"""
         WITH cur AS (
             SELECT {key} AS k, {group_select(kind)}, {extra}
-                   sum(mins) AS minutes, count(*) FILTER (WHERE counted) AS streams,
+                   sum(mins) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams,
                    count(*) AS plays, avg(skip::INT) AS skip_rate, count(DISTINCT d) AS days,
-                   min(lts) AS first_played, max(lts) AS last_played
+                   min(lts) AS first_played, max(lts) AS last_played,
+                   sum(raw_mins) AS raw_minutes, count(*) FILTER (WHERE counted) AS raw_streams,
+                   count(*) FILTER (WHERE counted AND picked) AS picked
             FROM p {where} GROUP BY 1
         ), ranked AS (
-            SELECT *, row_number() OVER (ORDER BY {order} DESC, minutes DESC) AS rank,
+            SELECT *, row_number() OVER (ORDER BY {order} DESC, minutes DESC, k) AS rank,
+                   row_number() OVER (ORDER BY raw_{order} DESC, raw_minutes DESC, k) AS raw_rank,
                    sum(minutes) OVER () AS total_minutes, count(*) OVER () AS total_count
             FROM cur
         )
@@ -193,10 +236,10 @@ def top_genres(ctx: Ctx, limit: int, offset: int, q: str | None) -> dict[str, An
     rows = ctx.rows(
         """
         WITH g AS (
-            SELECT unnest(am.genres) AS genre, p.mins / len(am.genres) AS w, p.counted, p.artist
+            SELECT unnest(am.genres) AS genre, p.mins / len(am.genres) AS w, p.counted, p.weight, p.artist
             FROM p JOIN artist_meta am ON am.artist = p.artist_key WHERE len(am.genres) > 0
         ), agg AS (
-            SELECT genre AS name, sum(w) AS minutes, count(*) FILTER (WHERE counted) AS streams,
+            SELECT genre AS name, sum(w) AS minutes, coalesce(sum(weight) FILTER (WHERE counted), 0) AS streams,
                    count(DISTINCT artist) AS artist_count
             FROM g GROUP BY 1
         )
@@ -353,7 +396,7 @@ def superlatives(ctx: Ctx) -> list[dict[str, Any]]:
             """
             WITH a AS (
                 SELECT artist_key, tkey, mode(artist) AS artist, mode(track) AS track,
-                       mode(track_id) AS track_id, count(*) AS n
+                       mode(track_id) AS track_id, sum(weight) AS n
                 FROM p GROUP BY artist_key, tkey
             ), t AS (
                 SELECT artist_key, sum(n) AS total, arg_max(track, n) AS name, arg_max(track_id, n) AS track_id,
