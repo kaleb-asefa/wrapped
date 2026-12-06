@@ -237,3 +237,83 @@ def compare_side(ctx: Ctx) -> dict[str, Any]:
         "top_genre": top_genre(ctx),
         "hours": ctx.rows("SELECT h AS hour, sum(mins) AS minutes FROM p GROUP BY 1 ORDER BY 1"),
     }
+
+
+# ------------------------------------------------------------------ picked vs played
+
+# A "chosen" favourite needs this many plays you started yourself, so a handful of lucky clicks
+# can't outrank what you actually played most.
+FAVOURITE_MIN_PICKED = 5
+PLAYED_TOP = 10  # slope chart: the raw and the weighted top 10
+# The two lists rank by the share of plays you started yourself, not by rank change: a long song
+# often skipped partway drops when weighted although you picked it, which isn't "shuffle".
+PLAYED_POOL = 50  # drawn from the top 50 (raw for "carried by shuffle", weighted for "go-tos")
+PLAYED_MIN_PLAYS = 10  # so 2 of 2 picked can't top the list
+PLAYED_LIST = 5
+# A month needs this many plays for its start mix to mean something (2 plays = a 50/50 bar).
+PLAYED_MONTH_MIN = 20
+START_SHARES = """
+    count(*) AS plays, avg((pw = 1)::INT) AS picked, avg((pw = 0.5)::INT) AS in_order,
+    avg((pw = 0.25)::INT) AS shuffled, avg((pw = 0)::INT) AS skipped
+"""
+
+
+def played(ctx: Ctx, kind: str) -> dict[str, Any]:
+    """Every play counted once next to plays weighted by how they started (`pw`), side by side.
+
+    Both rankings come from one pass over `p`, so this page never depends on the charts' mode.
+    """
+    ctx.cur.execute(
+        f"""
+        CREATE OR REPLACE TEMP TABLE pv AS
+        WITH e AS (
+            SELECT {key_sql(kind)} AS k, {group_select(kind)},
+                   sum(raw_mins) AS raw_minutes, sum(raw_mins * pw) AS weighted_minutes,
+                   count(*) FILTER (WHERE counted) AS plays,
+                   count(*) FILTER (WHERE counted AND picked) AS picked
+            FROM p GROUP BY 1
+        )
+        SELECT *, row_number() OVER (ORDER BY raw_minutes DESC, k) AS raw_rank,
+               row_number() OVER (ORDER BY weighted_minutes DESC, k) AS weighted_rank
+        FROM e
+        """
+    )
+
+    def pick(where: str, order: str, limit: int | None = None) -> list[dict[str, Any]]:
+        sql = f"SELECT * FROM pv WHERE {where} ORDER BY {order}"
+        out = ctx.rows(sql + (f" LIMIT {limit}" if limit else ""))
+        for r in out:
+            r["id"] = entity_id(kind, r)
+            with_image(kind, r)
+        return out
+
+    favourite = None
+    ends = pick("raw_rank = 1 OR weighted_rank = 1", "raw_rank")
+    if ends:
+        most = ends[0]
+        chosen = next((r for r in ends if r["weighted_rank"] == 1), None)
+        if chosen is None or chosen["k"] == most["k"] or chosen["picked"] < FAVOURITE_MIN_PICKED:
+            chosen = None
+        favourite = {"most_played": most, "chosen": chosen}
+
+    starts = ctx.row(f"SELECT {START_SHARES} FROM p")
+    starts["monthly"] = ctx.rows(
+        f"SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, {START_SHARES} FROM p GROUP BY 1"
+        f" HAVING count(*) >= {PLAYED_MONTH_MIN} ORDER BY 1"
+    )
+    return {
+        "kind": kind,
+        "favourite": favourite,
+        "slope": pick(f"raw_rank <= {PLAYED_TOP} OR weighted_rank <= {PLAYED_TOP}", "weighted_rank"),
+        "shuffle_carried": pick(
+            f"raw_rank <= {PLAYED_POOL} AND plays >= {PLAYED_MIN_PLAYS}",
+            "picked / plays, raw_rank",
+            PLAYED_LIST,
+        ),
+        "go_tos": pick(
+            f"weighted_rank <= {PLAYED_POOL} AND plays >= {PLAYED_MIN_PLAYS}",
+            "picked / plays DESC, weighted_rank",
+            PLAYED_LIST,
+        ),
+        "starts": starts if starts.get("plays") else None,
+    }

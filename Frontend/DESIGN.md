@@ -109,8 +109,20 @@ width; their controls stay compact and grouped.
 
 A ranked table, not a gallery. Podium for the top 3, then dense rows: rank, art, name,
 share bar, secondary metrics (share %, skip %, since date), hours and plays right-aligned.
-Filters (kind, metric, size, search) sit in one toolbar. The period comes from the global
-picker only; no second period filter on the page.
+Filters (kind, metric, Raw | Weighted, size, search) sit in one toolbar. The period comes from
+the global picker only; no second period filter on the page. Weighted is the only place a
+ranking re-sorts by how plays started; ▲▼ then show the move against raw, so nothing has to be
+remembered. Other pages always count every play.
+
+### Played (`/played`)
+
+Picked vs Played: what you started yourself next to what played, both on screen at once. One
+Songs | Artists toggle drives the whole page. Order: headline (most played in grey beside most
+chosen in green, or one line when it's the same), the slope chart (raw rank left, weighted
+right, top 10 of each; green rose, red dropped, past the top 10 under a dashed rule), "Carried
+by shuffle" and "Your real go-tos" side by side (ranked by the share you picked, each row
+"X of Y picked"), then "How your songs start": the 1-in-N finding and the monthly mix
+(started by you, next in order, shuffle, skipped in red). Weights live in one (?) tip.
 
 ### Entity pages (`/artist/$id`, `/track/$id`, `/album/$id`)
 
@@ -128,7 +140,7 @@ Every other card has the old Wrapped story's look: one soft diagonal gradient pe
 old six: green, pink, amber, blue, teal, red), the serif "Rewind." logo, small letter-spaced
 kickers in white/70, white names, white/70–80 for the rest, "made with rewind" at the foot,
 laid out in the old 432×768 CSS units and scaled onto 1080×1920. Order: intro, minutes, top
-genre, top artist, top artists, song of the period, top songs, top albums, vibe, recaps. The
+genre, top artist, top artists, song of the period, top songs, top albums, vibe, most played vs most chosen (from `/api/played`, shown only when they differ), recaps. The
 preview canvas is the exported image, scaled to fit the window with its controls. It plays like a story: progress
 bars on top, 6.5 s per card, stops at the last; space pauses, ← → and the side arrows move,
 tapping the left third goes back and the rest goes on. "Save this" saves the card shown,

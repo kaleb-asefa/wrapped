@@ -44,7 +44,7 @@ const FEATURES = [
   {
     icon: MousePointerClick,
     t: "Your Wrapped, minus the shuffle",
-    d: "Switch to Weighted: songs you started yourself count most, shuffle and autoplay less, skips not at all.",
+    d: "What you started yourself, next to what played: the songs shuffle carried and the ones you pick.",
   },
   {
     icon: BarChart3,

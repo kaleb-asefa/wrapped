@@ -145,8 +145,8 @@ export interface Entity {
 /** Charts' ranking: raw counts every play once, weighted by how it started (db.PICK_WEIGHT_SQL). */
 export type Mode = "raw" | "weighted";
 
-/** A track in the most-played vs chosen pair; the same in both modes. */
-export interface FavouriteTrack {
+/** A song or artist on the Played page, ranked both ways. */
+export interface PlayedEntity {
   k: string;
   id: string;
   name: string;
@@ -155,16 +155,34 @@ export interface FavouriteTrack {
   image: string | null;
   raw_minutes: number;
   weighted_minutes: number;
+  /** Counted plays (30 s+) and how many of them you started yourself. */
   plays: number;
   picked: number;
   raw_rank: number;
   weighted_rank: number;
 }
 
-export interface Favourite {
-  most_played: FavouriteTrack;
-  /** null when it's the same song or was picked too few times to call it a favourite. */
-  chosen: FavouriteTrack | null;
+/** Shares of plays by how they started; they sum to 1. */
+export interface PlayedStarts {
+  plays: number;
+  picked: number;
+  in_order: number;
+  shuffled: number;
+  skipped: number;
+}
+
+export interface PlayedData {
+  kind: "tracks" | "artists";
+  favourite: {
+    most_played: PlayedEntity;
+    /** null when it's the same one or was picked too few times to call it a favourite. */
+    chosen: PlayedEntity | null;
+  } | null;
+  /** The raw and the weighted top 10 together, in weighted order. */
+  slope: PlayedEntity[];
+  shuffle_carried: PlayedEntity[];
+  go_tos: PlayedEntity[];
+  starts: (PlayedStarts & { monthly: (PlayedStarts & { month: string })[] }) | null;
 }
 
 export interface Totals {

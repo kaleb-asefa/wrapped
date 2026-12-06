@@ -2,7 +2,7 @@
  *  go through the query cache with the same keys as `useApi`, so other pages share them. */
 import type { QueryClient } from "@tanstack/react-query";
 
-import { api, imgSrc, type AnyRow } from "@/lib/api";
+import { api, imgSrc, type AnyRow, type PlayedData } from "@/lib/api";
 
 import type { DeckData, DeckItem, HeatDay, Recap } from "./types";
 
@@ -107,14 +107,15 @@ export async function loadDeckData(
     ["artists", "tracks", "albums", "genres"].map((k) => top(qc, k, period)),
   );
   if (!artists?.length && !tracks?.length) return null;
-  const [ov, sound, recaps] = await Promise.all([
+  const [ov, sound, played, recaps] = await Promise.all([
     safe(fetchApi<AnyRow>(qc, "/api/overview", { period })),
     safe(fetchApi<AnyRow>(qc, "/api/explore/sound", { period })),
+    safe(fetchApi<PlayedData>(qc, "/api/played", { period })),
     Promise.all(recapYears(period, years).map((y) => loadRecap(qc, y))),
   ]);
   const avg = sound?.averages;
   const t = ov?.totals ?? {};
-  const fav = ov?.favourite;
+  const fav = played?.favourite;
   const chosen = item(fav?.chosen);
   const mostPlayed = item(fav?.most_played);
   return {

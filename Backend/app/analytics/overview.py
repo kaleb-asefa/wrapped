@@ -41,45 +41,6 @@ def top_genre(ctx: Ctx) -> dict[str, Any] | None:
     return r or None
 
 
-# A "chosen" favourite needs this many plays you started yourself, so a handful of lucky clicks
-# can't outrank the song you actually played most.
-FAVOURITE_MIN_PICKED = 5
-
-
-def favourite(ctx: Ctx) -> dict[str, Any] | None:
-    """The most played track next to the one you chose most (plays weighted by how they started).
-
-    Computed from `raw_mins` and `pw` directly so it reads the same in raw and weighted mode;
-    `chosen` is null when both are the same song or the chosen one has too few picked plays.
-    """
-    rows = ctx.rows(
-        """
-        WITH t AS (
-            SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-                   sum(raw_mins) AS raw_minutes, sum(raw_mins * pw) AS weighted_minutes,
-                   count(*) FILTER (WHERE counted) AS plays,
-                   count(*) FILTER (WHERE counted AND picked) AS picked
-            FROM p GROUP BY 1
-        ), r AS (
-            SELECT *, row_number() OVER (ORDER BY raw_minutes DESC, k) AS raw_rank,
-                   row_number() OVER (ORDER BY weighted_minutes DESC, k) AS weighted_rank
-            FROM t
-        )
-        SELECT * FROM r WHERE raw_rank = 1 OR weighted_rank = 1 ORDER BY raw_rank
-        """
-    )
-    if not rows:
-        return None
-    for r in rows:
-        r["id"] = entity_id("tracks", r)
-        with_image("tracks", r)
-    most = rows[0]
-    chosen = next((r for r in rows if r["weighted_rank"] == 1), None)
-    if chosen is None or chosen["k"] == most["k"] or chosen["picked"] < FAVOURITE_MIN_PICKED:
-        chosen = None
-    return {"most_played": most, "chosen": chosen}
-
-
 def overview(ctx: Ctx) -> dict[str, Any]:
     t = totals(ctx)
     prev = None
@@ -158,7 +119,6 @@ def overview(ctx: Ctx) -> dict[str, Any]:
         "previous": prev,
         "changes": changes,
         "top": top,
-        "favourite": favourite(ctx),
         "daily": daily,
         "monthly": monthly,
         "hours": hours,

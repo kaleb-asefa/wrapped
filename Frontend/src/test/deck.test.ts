@@ -242,6 +242,8 @@ describe("loadDeckData", () => {
       },
       daily: [{ date: "2025-03-01", minutes: 60, streams: 20 }],
       top: { artist: { name: "SZA", streams: 900 }, genre: { name: "r&b", minutes: 3000 } },
+    },
+    "/api/played": {
       favourite: {
         most_played: { name: "Open Arms", artist: "SZA", plays: 142, picked: 33, track_id: "oa" },
         chosen: { name: "Nobody Gets Me", artist: "SZA", plays: 168, picked: 58, track_id: "ngm" },

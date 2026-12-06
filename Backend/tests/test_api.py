@@ -81,7 +81,7 @@ def endpoints(years):
     ]
     eps += [f"/api/explore/climb?kind={k}" for k in ("artists", "albums")]
     eps += [f"/api/explore/race?kind={k}" for k in ("tracks", "artists", "albums")]
-    eps += ["/api/search?q=track"]
+    eps += ["/api/search?q=track", "/api/played", "/api/played?kind=artists"]
     if len(years) >= 2:
         eps += [f"/api/compare?a={years[1]}&b={years[0]}"]
     return eps
@@ -177,10 +177,6 @@ def test_weighted_mode_ranks_by_how_plays_started():
         asked, plain = (client.get(f"/api/overview{q}", headers=h).json() for q in ("?mode=weighted", ""))
         for k in ("totals", "daily", "monthly", "hours"):
             assert asked[k] == plain[k], k
-        fav = client.get("/api/overview", headers=h).json()["favourite"]
-        assert fav["most_played"]["name"] == "Served"
-        assert (fav["chosen"]["name"], fav["chosen"]["picked"], fav["chosen"]["raw_rank"]) == ("Picked", 6, 2)
-
         assert client.get("/api/top/tracks?mode=bogus", headers=h).status_code == 422
 
 
@@ -197,8 +193,73 @@ def test_favourite_needs_a_different_song_you_picked_often():
             h,
             [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
         )
-        fav = client.get("/api/overview", headers=h).json()["favourite"]
+        fav = client.get("/api/played", headers=h).json()["favourite"]
         assert fav["most_played"]["name"] == "Only" and fav["chosen"] is None
+
+
+def test_played_sets_what_you_picked_next_to_what_played():
+    t0 = datetime(2025, 3, 1, 12, tzinfo=UTC)
+    at = (t0 + timedelta(minutes=5 * i) for i in range(100))
+    rows = [_started(next(at), "Served", "trackdone", shuffle=True) for _ in range(12)]  # 12 x 0.25
+    rows += [_started(next(at), "Picked", "clickrow", shuffle=False) for _ in range(11)]  # 11 x 1
+    rows += [_started(next(at), "Mixed", "clickrow", shuffle=False) for _ in range(5)]  # 5 x 1
+    rows += [_started(next(at), "Mixed", "trackdone", shuffle=False) for _ in range(5)]  # 5 x 0.5
+    with TestClient(app) as client:
+        h = {"X-Session": "played-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
+        )
+        d = client.get("/api/played", headers=h).json()
+        assert d["favourite"]["most_played"]["name"] == "Served"
+        assert (d["favourite"]["chosen"]["name"], d["favourite"]["chosen"]["picked"]) == ("Picked", 11)
+        assert [(r["name"], r["raw_rank"], r["weighted_rank"]) for r in d["slope"]] == [
+            ("Picked", 2, 1),
+            ("Mixed", 3, 2),
+            ("Served", 1, 3),
+        ]
+        # Lists rank by the share you picked yourself: none of Served, all of Picked.
+        assert [(r["name"], r["picked"], r["plays"]) for r in d["shuffle_carried"]] == [
+            ("Served", 0, 12),
+            ("Mixed", 5, 10),
+            ("Picked", 11, 11),
+        ]
+        assert [r["name"] for r in d["go_tos"]] == ["Picked", "Mixed", "Served"]
+        st = d["starts"]
+        assert st["plays"] == 33
+        assert (st["picked"], st["in_order"], st["shuffled"], st["skipped"]) == pytest.approx(
+            (16 / 33, 5 / 33, 12 / 33, 0)
+        )
+        assert [m["month"] for m in st["monthly"]] == ["2025-03"]
+
+        artists = client.get("/api/played?kind=artists", headers=h).json()
+        assert artists["slope"][0]["name"] == "Picked Artist" and artists["slope"][0]["id"] == "Picked Artist"
+        assert client.get("/api/played?kind=albums", headers=h).status_code == 422
+        # Charts' mode doesn't reach this page: it always shows both sides.
+        assert client.get("/api/played?mode=weighted", headers=h).json() == d
+
+
+def test_played_leaves_out_months_too_small_to_have_a_mix():
+    t0 = datetime(2025, 3, 1, 12, tzinfo=UTC)
+    rows = [_started(t0 + timedelta(minutes=5 * i), "Song", "clickrow", shuffle=False) for i in range(20)]
+    rows += [_started(datetime(2025, 4, 1, 12, tzinfo=UTC), "Song", "clickrow", shuffle=False)]
+    with TestClient(app) as client:
+        h = {"X-Session": "played-month-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
+        )
+        st = client.get("/api/played", headers=h).json()["starts"]
+        assert st["plays"] == 21 and [m["month"] for m in st["monthly"]] == ["2025-03"]
+
+
+def test_played_is_empty_without_plays_in_the_period():
+    with TestClient(app) as client:
+        h = {"X-Session": "played-session"}
+        d = client.get("/api/played?period=2001", headers=h).json()
+        assert d["favourite"] is None and d["slope"] == [] and d["starts"] is None
 
 
 def test_climb_and_race_shapes():

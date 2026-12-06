@@ -242,6 +242,13 @@ def get_chapter(chapter: str, period: PeriodQ = None, x_session: SessionHeader =
     return _run(_sid(x_session), period, fn)
 
 
+@app.get("/api/played")
+def get_played(
+    kind: Literal["tracks", "artists"] = "tracks", period: PeriodQ = None, x_session: SessionHeader = None
+):
+    return _run(_sid(x_session), period, extras.played, kind)
+
+
 @app.get("/api/wrapped")
 def get_wrapped(period: PeriodQ = None, x_session: SessionHeader = None):
     return _run(_sid(x_session), period, extras.wrapped)
