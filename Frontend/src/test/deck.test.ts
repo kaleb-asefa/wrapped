@@ -236,7 +236,7 @@ describe("loadDeckData", () => {
 
   it("maps the API into deck data, with a recap per year", async () => {
     respond();
-    const d = await loadDeckData(new QueryClient(), "all", "All time", [2025]);
+    const d = await loadDeckData(new QueryClient(), "all", "raw", "All time", [2025]);
     expect(d?.label).toBe("All time");
     expect(d?.subtitle).toBe("ALL-TIME LISTENING");
     expect(d?.totals).toEqual({ activeDays: 300, artists: 1400 });
@@ -255,21 +255,23 @@ describe("loadDeckData", () => {
       total_streams: 19277,
     });
     expect(d?.recaps[0]?.loyal).toMatchObject({ name: "Saturn", plays: 41 });
-    expect(api).toHaveBeenCalledWith("/api/top/artists", { params: { period: "all", limit: 5 } });
+    expect(api).toHaveBeenCalledWith("/api/top/artists", {
+      params: { period: "all", mode: "raw", limit: 5 },
+    });
   });
 
   it("carries the period label and no recaps for a range", async () => {
     respond();
-    const d = await loadDeckData(new QueryClient(), "last90", "Last 90 days", [2025]);
+    const d = await loadDeckData(new QueryClient(), "last90", "raw", "Last 90 days", [2025]);
     expect(d?.label).toBe("Last 90 days");
     expect(d?.subtitle).toBe("LAST 90 DAYS LISTENING");
     expect(d?.recaps).toEqual([]);
-    const y = await loadDeckData(new QueryClient(), "2025", "2025", [2025]);
+    const y = await loadDeckData(new QueryClient(), "2025", "raw", "2025", [2025]);
     expect(y?.subtitle).toBe("2025 LISTENING");
   });
 
   it("returns null when there is nothing to show", async () => {
     api.mockResolvedValue({ items: [] });
-    expect(await loadDeckData(new QueryClient(), "all", "All time", [])).toBeNull();
+    expect(await loadDeckData(new QueryClient(), "all", "raw", "All time", [])).toBeNull();
   });
 });

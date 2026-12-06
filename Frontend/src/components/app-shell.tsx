@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { Cover, Kicker, Loading, NoDataCta } from "@/components/kit";
+import { Cover, Kicker, Loading, NoDataCta, Segmented } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
 import {
@@ -81,6 +81,33 @@ export function PeriodPicker() {
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+const WEIGHTS_NOTE =
+  "Weighted: a play you started counts 1, the next song in your album or playlist ½, a shuffle pick ¼, a skip 0.";
+
+export function ModeToggle() {
+  const { mode, setMode } = usePeriod();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  // Fan boards rank you against other listeners' raw plays, so weighting can't apply there.
+  const off = path.startsWith("/fans");
+  return (
+    <fieldset
+      disabled={off}
+      title={off ? "Fans compares raw plays" : WEIGHTS_NOTE}
+      className={cn("shrink-0", off && "opacity-50")}
+    >
+      <Segmented
+        size="sm"
+        value={off ? "raw" : mode}
+        onChange={setMode}
+        options={[
+          { value: "raw", label: "Raw" },
+          { value: "weighted", label: "Weighted" },
+        ]}
+      />
+    </fieldset>
   );
 }
 
@@ -223,7 +250,8 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
           <div className="ml-auto flex items-center gap-2">
             <EnrichmentPill />
             <SearchPalette />
-            <div className="hidden sm:block">
+            <div className="hidden items-center gap-2 sm:flex">
+              <ModeToggle />
               <PeriodPicker />
             </div>
             <Link
@@ -244,7 +272,8 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
         </div>
         {mobile && (
           <div className="border-t border-border/60 px-4 py-3 lg:hidden">
-            <div className="mb-3 sm:hidden">
+            <div className="mb-3 flex items-center gap-2 sm:hidden">
+              <ModeToggle />
               <PeriodPicker />
             </div>
             <div className="grid grid-cols-2 gap-2">

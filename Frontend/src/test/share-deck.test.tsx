@@ -50,7 +50,7 @@ const counter = () => screen.getByText(/^\d+ \/ \d+$/).textContent;
 async function renderDeck() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ShareDeck period="all" label="All time" years={[]} />
+      <ShareDeck period="all" mode="raw" label="All time" years={[]} />
     </QueryClientProvider>,
   );
   // Fonts and data load asynchronously; let them settle.

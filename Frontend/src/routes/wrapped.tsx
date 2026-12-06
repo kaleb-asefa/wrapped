@@ -16,9 +16,9 @@ export const Route = createFileRoute("/wrapped")({
 });
 
 function Wrapped() {
-  const { period, label } = usePeriod();
+  const { period, label, mode } = usePeriod();
   const { data, error } = useSession();
   if (error) return <ErrorBlock error={error} />;
   if (!data) return <Loading className="min-h-[60vh]" label="Wrapping up your listening…" />;
-  return <ShareDeck period={period} label={label} years={data.years} />;
+  return <ShareDeck period={period} mode={mode} label={label} years={data.years} />;
 }

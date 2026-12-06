@@ -72,11 +72,11 @@ interface OverviewData {
 }
 
 function Overview() {
-  const { period, label } = usePeriod();
-  const { data, error, isLoading } = useApi<OverviewData>("/api/overview", { period });
+  const { period, label, mode } = usePeriod();
+  const { data, error, isLoading } = useApi<OverviewData>("/api/overview", { period, mode });
   // Below-the-fold sections load only when scrolled near.
-  const artists = useLazyApi<{ items: Entity[] }>("/api/top/artists", { period, limit: 5 });
-  const tracks = useLazyApi<{ items: Entity[] }>("/api/top/tracks", { period, limit: 5 });
+  const artists = useLazyApi<{ items: Entity[] }>("/api/top/artists", { period, mode, limit: 5 });
+  const tracks = useLazyApi<{ items: Entity[] }>("/api/top/tracks", { period, mode, limit: 5 });
 
   if (error) return <ErrorBlock error={error} />;
   if (isLoading || !data) return <SkeletonGrid n={8} />;
@@ -88,6 +88,7 @@ function Overview() {
   const perDay = m.map((r) => r.minutes / daysCovered(r.month, t.first_day, t.last_day));
   const over = trend(data.monthly, data.daily);
   const habitLines = habits(data.hours, data.weekdays, t.skip_rate, t.shuffle_rate);
+  const weighted = mode === "weighted";
 
   return (
     <div className="space-y-6">
@@ -99,14 +100,14 @@ function Overview() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <Stat
-          label="Hours"
+          label={weighted ? "Weighted hours" : "Hours"}
           value={hours(t.minutes)}
           change={c.minutes}
           trend={series("minutes")}
-          sub={vs ?? `${fmt(t.minutes)} min`}
+          sub={weighted ? `of ${hours(t.raw_minutes)} h played` : (vs ?? `${fmt(t.minutes)} min`)}
         />
         <Stat
-          label="Streams"
+          label={weighted ? "Weighted streams" : "Streams"}
           value={fmt(t.streams)}
           change={c.streams}
           trend={series("streams")}

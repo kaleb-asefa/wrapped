@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { Mode } from "@/lib/api";
 import { buildDeck, cardLoading, PORTRAIT } from "@/lib/deck/cards";
 import { attachCovers, loadDeckData } from "@/lib/deck/data";
 import type { Card } from "@/lib/deck/types";
@@ -62,10 +63,12 @@ function cardToFile(card: Card, name: string): Promise<File> {
  */
 export function ShareDeck({
   period,
+  mode,
   label,
   years,
 }: {
   period: string;
+  mode: Mode;
   label: string;
   years: readonly number[];
 }) {
@@ -98,7 +101,7 @@ export function ShareDeck({
     (async () => {
       await loadFonts();
       const ys = yearsKey ? yearsKey.split(",").map(Number) : [];
-      const data = await loadDeckData(queryClient, period, label, ys);
+      const data = await loadDeckData(queryClient, period, mode, label, ys);
       if (cancelled) return;
       setDeck(buildDeck(data));
       covers.current = data
@@ -108,7 +111,7 @@ export function ShareDeck({
     return () => {
       cancelled = true;
     };
-  }, [queryClient, period, label, yearsKey]);
+  }, [queryClient, period, mode, label, yearsKey]);
 
   const n = deck?.length ?? 0;
   // A story: it stops at the first and last card instead of wrapping around.

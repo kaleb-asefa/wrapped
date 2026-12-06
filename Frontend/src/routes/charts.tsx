@@ -98,17 +98,17 @@ function useDebounced<T>(v: T, ms = 250) {
 function Charts() {
   const { tab = "artists" } = Route.useSearch();
   const navigate = useNavigate();
-  const { period, label } = usePeriod();
+  const { period, label, mode } = usePeriod();
   const [metric, setMetric] = useState<"minutes" | "streams">("minutes");
   const [q, setQ] = useState("");
   const [size, setSize] = useChartSize();
   const dq = useDebounced(q);
   const pageSize = size === "all" ? ALL_PAGE : size;
   const list = useInfiniteQuery({
-    queryKey: ["top", tab, period, metric, dq, size],
+    queryKey: ["top", tab, period, mode, metric, dq, size],
     queryFn: ({ pageParam }) =>
       api<{ items: Entity[]; total: number }>(`/api/top/${tab}`, {
-        params: { period, metric, q: dq, limit: pageSize, offset: pageParam },
+        params: { period, mode, metric, q: dq, limit: pageSize, offset: pageParam },
       }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) =>
@@ -158,7 +158,7 @@ function Charts() {
             )}
             {tab !== "genres" && (
               <a
-                href={apiUrl(`/api/export/${tab}.csv`, { period, sid: sessionId() })}
+                href={apiUrl(`/api/export/${tab}.csv`, { period, mode, sid: sessionId() })}
                 className="flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm font-semibold"
               >
                 <Download className="size-4" /> CSV
