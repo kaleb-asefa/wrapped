@@ -394,11 +394,11 @@ function ChartRow({
           }
         />
       </div>
-      <div className="w-20 text-right text-sm tabular-nums">
+      <div className="min-w-20 text-right text-sm tabular-nums">
         <div className="font-bold">
           {metric === "streams" ? fmt(item.streams) : duration(item.minutes)}
         </div>
-        <div className="text-xs text-muted-foreground">
+        <div className="text-xs whitespace-nowrap text-muted-foreground">
           {weighted && item.picked != null
             ? `picked ${fmt(item.picked)} of ${fmt(item.raw_streams)}`
             : metric === "streams"
