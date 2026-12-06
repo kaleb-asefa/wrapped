@@ -6,6 +6,7 @@ import {
   ROTATE,
   newDeck,
   nextSong,
+  planSoundtrack,
   songsOf,
   upcomingSongs,
   type Deck,
@@ -106,5 +107,42 @@ describe("upcomingSongs", () => {
   it("has nothing to fetch for a lone track that keeps the lead", () => {
     const solo = { k: "t", songs: ["t1"] };
     expect(upcomingSongs(playing(solo), solo, [solo, solo], "tracks", none)).toEqual([]);
+  });
+});
+
+describe("planSoundtrack", () => {
+  // 8 fps keeps every frame time exact in binary, so switches land on whole seconds.
+  const fps = 8;
+  const sza = { k: "sza", songs: ["s1", "s2"] };
+  const drake = { k: "drake", songs: ["d1"] };
+  const url = (id: string) => trackPreview(id);
+  const plan = (seconds: number, leader: (t: number) => typeof sza, missing = none) =>
+    planSoundtrack(seconds * fps, fps, (f) => leader(f / fps), "artists", missing).map(
+      ({ src, start, end }) => [src, start, end],
+    );
+
+  it("plays the #1's songs back to back for the whole video, as the page would", () => {
+    expect(plan(10, (t) => (t < 6 ? sza : drake))).toEqual([
+      [url("s1"), 0, 6],
+      [url("d1"), 6, 10],
+    ]);
+    // A long reign rotates through its songs.
+    expect(plan(30, () => sza)).toEqual([
+      [url("s1"), 0, ROTATE],
+      [url("s2"), ROTATE, 2 * ROTATE],
+      [url("s1"), 2 * ROTATE, 30],
+    ]);
+  });
+
+  it("waits out a quick change at the top and skips songs that didn't load", () => {
+    // drake leads for one second only: too short to cut sza's song.
+    expect(plan(10, (t) => (t >= 2 && t < 3 ? drake : sza))).toEqual([[url("s1"), 0, 10]]);
+    expect(
+      plan(
+        4,
+        () => sza,
+        (s) => s === url("s1"),
+      ),
+    ).toEqual([[url("s2"), 0, 4]]);
   });
 });

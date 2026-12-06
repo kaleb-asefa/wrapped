@@ -10,12 +10,14 @@ import {
   RACE_COLORS,
   buildSeries,
   gridTicks,
+  leaderIndex,
   standings,
   stepSlots,
   targetSlots,
 } from "@/lib/race";
-import { RANK_SECONDS, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
-import { VIDEO_FPS, VIDEO_H, VIDEO_W, loadImages, renderVideo } from "@/lib/video";
+import { RANK_SECONDS, lineColors, periodLabel, rankLeader, rankScene } from "@/lib/rank-scene";
+import { planSoundtrack } from "@/lib/soundtrack";
+import { VIDEO_FPS, VIDEO_H, VIDEO_W, loadImages, mixSoundtrack, renderVideo } from "@/lib/video";
 
 const W = VIDEO_W;
 const H = VIDEO_H;
@@ -56,13 +58,38 @@ export function timeline(periodCount: number, secondsPerPeriod: number, fps = VI
   return { frames, progressAt };
 }
 
-async function prepare(items: AnyRow[]) {
-  await Promise.all(
+/** Share of the progress bar spent downloading songs, before the frames are drawn. */
+const LOADING = 0.2;
+
+/**
+ * Fonts, pictures and the soundtrack: the songs of whoever is #1, as when the page plays.
+ * Returns the progress callback for the drawing that follows.
+ */
+async function prepare(
+  items: AnyRow[],
+  kind: string,
+  frames: number,
+  leaderAt: (frame: number) => AnyRow | undefined,
+  onProgress?: (f: number) => void,
+  signal?: AbortSignal,
+) {
+  const fonts = Promise.all(
     [`800 40px ${SANS}`, `700 24px ${SANS}`, `700 24px ${MONO}`].map((f) =>
       document.fonts.load(f).catch(() => undefined),
     ),
   );
-  return loadImages(items.map((it) => it.image as string | null));
+  const [images, audio] = await Promise.all([
+    loadImages(items.map((it) => it.image as string | null)),
+    mixSoundtrack(
+      (missing) => planSoundtrack(frames, VIDEO_FPS, leaderAt, kind, missing),
+      frames / VIDEO_FPS,
+      signal,
+      (f) => onProgress?.(LOADING * f),
+    ),
+    fonts,
+  ]);
+  const drawing = (f: number) => onProgress?.(LOADING + (1 - LOADING) * f);
+  return { images, audio, onProgress: drawing };
 }
 
 /* ------------------------------------------------------------------ shared drawing */
@@ -178,11 +205,22 @@ export async function barRaceVideo(
   signal?: AbortSignal,
 ) {
   const { periods, items, kind, granularity, periodName, top } = input;
-  const images = await prepare(items);
   const series = items.map((it) => buildSeries(it.values as number[]));
   const { frames, progressAt } = timeline(
     periods.length,
     granularity === "week" ? BAR_SECONDS.week : BAR_SECONDS.month,
+  );
+  const {
+    images,
+    audio,
+    onProgress: drawing,
+  } = await prepare(
+    items,
+    kind,
+    frames,
+    (f) => items[leaderIndex(series, Math.round(progressAt(f)))],
+    onProgress,
+    signal,
   );
   const slot = items.map(() => top);
   const vel = items.map(() => 0);
@@ -199,7 +237,8 @@ export async function barRaceVideo(
 
   return renderVideo({
     frames,
-    onProgress,
+    audio,
+    onProgress: drawing,
     signal,
     draw: (ctx, frame) => {
       const p = progressAt(frame);
@@ -316,10 +355,21 @@ export async function rankRaceVideo(
   signal?: AbortSignal,
 ) {
   const { periods, items, kind, granularity, periodName, slots } = input;
-  const images = await prepare(items);
   const { frames, progressAt } = timeline(
     periods.length,
     granularity === "week" ? RANK_SECONDS.week : RANK_SECONDS.month,
+  );
+  const {
+    images,
+    audio,
+    onProgress: drawing,
+  } = await prepare(
+    items,
+    kind,
+    frames,
+    (f) => rankLeader(items, Math.round(progressAt(f))),
+    onProgress,
+    signal,
   );
   const colors = lineColors(items, slots);
   const box = {
@@ -332,7 +382,8 @@ export async function rankRaceVideo(
 
   return renderVideo({
     frames,
-    onProgress,
+    audio,
+    onProgress: drawing,
     signal,
     draw: (ctx, frame) => {
       const p = progressAt(frame);

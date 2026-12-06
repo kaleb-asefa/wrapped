@@ -30,7 +30,7 @@ import { Cover, Empty } from "@/components/kit";
 import { imgSrc, type AnyRow } from "@/lib/api";
 import { duration, fmt } from "@/lib/format";
 import { barRaceVideo, rankRaceVideo } from "@/lib/race-video";
-import { RANK_SECONDS, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
+import { RANK_SECONDS, lineColors, periodLabel, rankLeader, rankScene } from "@/lib/rank-scene";
 import { usePeriod } from "@/lib/session";
 import { useSoundtrack } from "@/lib/soundtrack";
 import { VideoUnsupportedError, downloadBlob } from "@/lib/video";
@@ -39,6 +39,7 @@ import {
   RACE_COLORS,
   buildSeries,
   gridTicks,
+  leaderIndex,
   standings,
   stepSlots,
   targetSlots,
@@ -417,10 +418,7 @@ export function RankVelocity({
   const { VW, VH, PAD, WINDOW, compact } = layout(box.w);
   const { label: periodName } = usePeriod();
   const colors = useMemo(() => lineColors(items, slots), [items, slots]);
-  const leaderAt = useCallback(
-    (i: number) => items.find((it) => (it.ranks as number[])[i] === 1),
-    [items],
-  );
+  const leaderAt = useCallback((i: number) => rankLeader(items, i), [items]);
   const sound = useSoundtrack(tl.playing, tl.progress, n, leaderAt, items, kind);
 
   if (!n || !items.length) return <Empty>Not enough listening in this period to rank.</Empty>;
@@ -710,10 +708,7 @@ export function BarRace({
   const { kick } = tl;
   useEffect(() => kick(), [top, items, kick]);
   // Standings at the current progress (the last frame's can be stale right after a restart).
-  const leaderAt = useCallback(
-    (i: number) => items[standings(series, i).rank.indexOf(0)],
-    [items, series],
-  );
+  const leaderAt = useCallback((i: number) => items[leaderIndex(series, i)], [items, series]);
   const sound = useSoundtrack(tl.playing, tl.progress, n, leaderAt, items, kind);
 
   const [viewportH, setViewportH] = useState(800);

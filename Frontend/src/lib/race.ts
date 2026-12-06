@@ -122,6 +122,11 @@ export function standings(
   return { values, rank, leader };
 }
 
+/** Index of the racer leading at period `period` (the page and the video play its songs). */
+export function leaderIndex(series: readonly Series[], period: number) {
+  return standings(series, period).rank.indexOf(0);
+}
+
 /**
  * Axis grid lines in value units. Steps of 1 and 5 × 10ⁿ fade in as they get far enough
  * apart and fade out as they crowd, so the grid never pops when the scale changes.

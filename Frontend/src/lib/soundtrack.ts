@@ -103,6 +103,40 @@ export function songsOf(it: AnyRow, kind: string): string[] {
     : [];
 }
 
+/** A song in the exported video: `src` plays from its start (looping) between the times. */
+export interface Cue {
+  src: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * The page's soundtrack laid out on the video's clock: the same songs, switching at the same
+ * moments as watching the animation once at 1×. `leaderAt(frame)` is the #1 shown at a frame.
+ */
+export function planSoundtrack(
+  frames: number,
+  fps: number,
+  leaderAt: (frame: number) => AnyRow | undefined,
+  kind: string,
+  missing: (src: string) => boolean,
+): Cue[] {
+  const deck = newDeck();
+  const cues: Cue[] = [];
+  for (let f = 0; f < frames; f++) {
+    if (f > 0) deck.played += 1 / fps;
+    const leader = leaderAt(f);
+    const next = leader ? nextSong(deck, leader.k as string, songsOf(leader, kind), missing) : null;
+    if (!next || !leader) continue;
+    const t = f / fps;
+    const last = cues.at(-1);
+    if (last) last.end = t;
+    cues.push({ src: next, start: t, end: frames / fps });
+    Object.assign(deck, { key: leader.k as string, src: next, played: 0 });
+  }
+  return cues;
+}
+
 const PREF = "rewind.chart-sound";
 
 /**

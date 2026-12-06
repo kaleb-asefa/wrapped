@@ -53,6 +53,11 @@ export function lineColors(items: AnyRow[], slots: number): Map<string, string> 
 }
 
 /** Seconds per period at 1×. */
+/** The line at #1 in period `period` (the page and the video play its songs). */
+export function rankLeader(items: AnyRow[], period: number) {
+  return items.find((it) => (it.ranks as number[])[period] === 1);
+}
+
 export const RANK_SECONDS = { week: 0.55, month: 0.75 };
 
 export const MONTHS = [

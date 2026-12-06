@@ -978,6 +978,49 @@ def test_preview_resolves_a_fresh_url_and_caches_it_until_it_expires(monkeypatch
         assert len(asked) == n
 
 
+def test_preview_raw_proxies_the_clip_bytes_for_the_video_export(monkeypatch):
+    import time
+
+    import httpx
+
+    from app import net, previews
+
+    clip = f"https://cdnt-preview.dzcdn.net/raw.mp3?hdnea=exp={int(time.time()) + 3600}~hmac=x"
+    gone = f"https://cdnt-preview.dzcdn.net/gone.mp3?hdnea=exp={int(time.time()) + 3600}~hmac=x"
+    _fake_deezer(monkeypatch, {})
+
+    def cdn(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/raw.mp3":
+            return httpx.Response(200, content=b"ID3 fake mp3", headers={"content-type": "audio/mpeg"})
+        return httpx.Response(403)
+
+    fake = httpx.AsyncClient(transport=httpx.MockTransport(cdn))
+    monkeypatch.setattr(net, "client", lambda: fake)
+    rows = _plays(
+        {"rawA": ("Raw Artist", "A"), "rawB": ("Raw Artist", "B")}, datetime(2025, 6, 1, 12, tzinfo=UTC)
+    )
+    with TestClient(app) as client:
+        h = {"X-Session": "preview-raw-session"}
+        files = [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))]
+        upload(client, h, files)
+        previews._mem["t:rawA"] = (clip, time.time() + 3600)
+        previews._mem["t:rawB"] = (gone, time.time() + 3600)
+
+        def get(tid: str, **params):
+            return client.get("/api/preview/track", params={"id": tid, **params}, follow_redirects=False)
+
+        r = get("rawA", raw=1)
+        assert r.status_code == 200
+        assert r.content == b"ID3 fake mp3"
+        assert r.headers["content-type"] == "audio/mpeg"
+        # Without raw the player still gets a redirect, so playback streams from the CDN.
+        assert get("rawA").headers["location"] == clip
+        # The CDN refusing the proxy falls back to the redirect rather than failing.
+        r = get("rawB", raw=1)
+        assert r.status_code == 302 and r.headers["location"] == gone
+        assert get("notPlayedByAnyone", raw=1).status_code == 404
+
+
 def test_release_enrichment_stores_the_deezer_id_not_the_expiring_preview(monkeypatch):
     import asyncio
 

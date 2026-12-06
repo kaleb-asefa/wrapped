@@ -7,6 +7,7 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
+import httpx
 import orjson
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -436,24 +437,37 @@ async def img_album(artist: str, album: str, id: str | None = None, raw: bool = 
     return await _img(await images.album_image(artist, album, id), raw)
 
 
-def _preview_response(found: tuple[str, float] | None) -> Response:
-    """302 to a fresh 30s preview. Short-lived because Deezer's signed urls expire."""
+async def _preview_response(found: tuple[str, float] | None, raw: bool = False) -> Response:
+    """302 to a fresh 30s preview. Short-lived because Deezer's signed urls expire.
+    raw=1 proxies the bytes instead, so the video export can decode them (CORS)."""
     if not found:
         return Response(status_code=404, headers={"Cache-Control": "private, max-age=3600"})
     url, ttl = found
     age = int(min(600, ttl))
+    if raw:
+        try:
+            # Deezer's CDN can trickle a clip out slowly, so allow longer gaps than an API call.
+            r = await net.client().get(url, timeout=httpx.Timeout(60.0, connect=10.0))
+        except httpx.HTTPError:
+            r = None
+        if r is not None and r.status_code == 200:
+            return Response(
+                r.content,
+                media_type=r.headers.get("content-type", "audio/mpeg"),
+                headers={"Cache-Control": f"private, max-age={age}"},
+            )
     return RedirectResponse(url, status_code=302, headers={"Cache-Control": f"private, max-age={age}"})
 
 
 @app.get("/api/preview/track")
-async def preview_track(id: str):
-    return _preview_response(await previews.track_preview(id))
+async def preview_track(id: str, raw: bool = False):
+    return await _preview_response(await previews.track_preview(id), raw)
 
 
 @app.get("/api/preview/album")
-async def preview_album(artist: str, album: str):
+async def preview_album(artist: str, album: str, raw: bool = False):
     """The album's most popular song, not necessarily one the user played."""
-    return _preview_response(await previews.album_preview(artist, album))
+    return await _preview_response(await previews.album_preview(artist, album), raw)
 
 
 @app.exception_handler(ValueError)
