@@ -54,6 +54,7 @@ function item(r: AnyRow | null | undefined): DeckItem | null {
     minutes: r.minutes ?? null,
     streams: r.streams ?? null,
     plays: r.plays ?? r.value ?? null,
+    picked: r.picked ?? null,
     image: r.image ?? null,
     trackId: r.track_id ?? null,
   };
@@ -114,6 +115,9 @@ export async function loadDeckData(
   ]);
   const avg = sound?.averages;
   const t = ov?.totals ?? {};
+  const fav = ov?.favourite;
+  const chosen = item(fav?.chosen);
+  const mostPlayed = item(fav?.most_played);
   return {
     label,
     subtitle: `${period === "all" ? "ALL-TIME" : label.toUpperCase()} LISTENING`,
@@ -127,6 +131,7 @@ export async function loadDeckData(
       avg?.energy != null && avg?.valence != null
         ? { energy: avg.energy, valence: avg.valence }
         : null,
+    choice: chosen && mostPlayed ? { mostPlayed, chosen } : null,
     recaps: recaps.filter((r): r is Recap => r !== null),
   };
 }
@@ -148,9 +153,10 @@ function loadImage(path: string | null | undefined): Promise<HTMLImageElement | 
 export async function attachCovers(d: DeckData, onUpdate: () => void): Promise<void> {
   const fromRecaps = (key: "artist" | "track" | "album" | "loyal") =>
     d.recaps.map((r) => r[key]).filter((x): x is DeckItem => !!x);
+  const choice = d.choice ? [d.choice.mostPlayed, d.choice.chosen] : [];
   const groups = [
     [...d.artists, ...fromRecaps("artist")],
-    [...d.tracks, ...fromRecaps("track"), ...fromRecaps("loyal")],
+    [...d.tracks, ...fromRecaps("track"), ...fromRecaps("loyal"), ...choice],
     [...d.albums, ...fromRecaps("album")],
   ];
   await Promise.all(

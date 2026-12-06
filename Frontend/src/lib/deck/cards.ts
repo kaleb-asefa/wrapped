@@ -482,6 +482,78 @@ function cardVibe(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
   ]);
 }
 
+/** Play counts include whatever autoplay and shuffle chose; this card sets the most played song
+ *  against the one the listener started themselves most (plays weighted by how they began). */
+function cardChoice(ctx: CanvasRenderingContext2D, c: NonNullable<DeckData["choice"]>, bg: number) {
+  const { mostPlayed: most, chosen } = c;
+  portrait(ctx, bg, (p, al) => {
+    const row = 64;
+    const mostRow: Block = {
+      h: row,
+      draw: (y) => {
+        al("left");
+        p.cover(most.img, PAD, y, row, row, 8, most.name);
+        const nx = PAD + row + 14;
+        const maxW = CSS.w - PAD - nx;
+        p.font(700, 18);
+        ctx.fillStyle = white();
+        ctx.fillText(p.ellipsize(most.name, maxW), nx, y + row / 2 - 10);
+        p.font(400, 13);
+        ctx.fillStyle = white(0.7);
+        ctx.fillText(
+          p.ellipsize(`${fmt(most.plays)} plays · ${fmt(most.picked)} picked by you`, maxW),
+          nx,
+          y + row / 2 + 12,
+        );
+      },
+    };
+    const size = 176;
+    const art: Block = {
+      h: size,
+      draw: (y) => {
+        const x = (CSS.w - size) / 2;
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.35)";
+        ctx.shadowBlur = 40;
+        ctx.shadowOffsetY = 20;
+        p.roundRect(x, y, size, size, 8);
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.fill();
+        ctx.restore();
+        p.cover(chosen.img, x, y, size, size, 8, chosen.name);
+      },
+    };
+    return [
+      kicker(ctx, p, al, "Most played"),
+      gap(12),
+      mostRow,
+      gap(36),
+      kicker(ctx, p, al, "Most chosen", "center"),
+      gap(20),
+      art,
+      gap(20),
+      text(ctx, p, al, chosen.name, { size: 28, lh: 35, weight: 800, a: "center", lines: 2 }),
+      text(ctx, p, al, chosen.artist ?? "", {
+        size: 16,
+        lh: 24,
+        weight: 400,
+        alpha: 0.75,
+        a: "center",
+        lines: 1,
+      }),
+      gap(12),
+      text(ctx, p, al, `Picked by you ${fmt(chosen.picked)} of ${fmt(chosen.plays)} plays.`, {
+        size: 16,
+        lh: 24,
+        weight: 400,
+        alpha: 0.8,
+        a: "center",
+        lines: 1,
+      }),
+    ];
+  });
+}
+
 function cardNoData(ctx: CanvasRenderingContext2D) {
   portrait(ctx, 0, (p, al) => [
     text(ctx, p, al, "Nothing to share yet", { size: 30, lh: 36, weight: 800, a: "center" }),
@@ -567,6 +639,15 @@ export function buildDeck(d: DeckData | null): Card[] {
       song,
     ),
     card("Your vibe", (c) => cardVibe(c, d, 2), song),
+    ...(d.choice
+      ? [
+          card(
+            "Most chosen",
+            (c) => cardChoice(c, d.choice!, 3),
+            d.choice.chosen.trackId ? trackPreview(d.choice.chosen.trackId) : null,
+          ),
+        ]
+      : []),
     ...d.recaps.map((r) => ({
       title: String(r.year),
       ...LANDSCAPE,

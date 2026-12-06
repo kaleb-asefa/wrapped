@@ -65,6 +65,7 @@ describe("Landing page", () => {
   it("keeps the features and the steps to get your data", () => {
     renderLanding(false);
     expect(screen.getByText("Far beyond a top-5 list")).toBeInTheDocument();
+    expect(screen.getByText("Your Wrapped, minus the shuffle")).toBeInTheDocument();
     expect(screen.getByText("Get your full history")).toBeInTheDocument();
   });
 

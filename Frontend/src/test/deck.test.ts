@@ -49,6 +49,7 @@ const deckData = (): DeckData => ({
   genres: [item("r&b")],
   totalMinutes: 63152,
   vibe: { energy: 0.6, valence: 0.3 },
+  choice: null,
   recaps: [
     {
       year: 2025,
@@ -192,6 +193,24 @@ describe("buildDeck", () => {
     expect(texts).toContain("Saturn");
   });
 
+  it("closes the portrait cards with most played vs most chosen, playing the chosen song", () => {
+    const d = deckData();
+    d.choice = {
+      mostPlayed: item("Open Arms", { plays: 142, picked: 33 }),
+      chosen: item("Nobody Gets Me", { plays: 168, picked: 58, trackId: "ngm" }),
+    };
+    const deck = buildDeck(d);
+    expect(deck.map((c) => c.title).slice(8)).toEqual(["Your vibe", "Most chosen", "2025"]);
+    const card = deck[9]!;
+    expect(card.audio).toContain("ngm");
+    const { ctx, texts } = fakeCtx();
+    card.render(ctx);
+    expect(texts).toContain("Open Arms");
+    expect(texts).toContain("142 plays · 33 picked by you");
+    expect(texts).toContain("Nobody Gets Me");
+    expect(texts).toContain("Picked by you 58 of 168 plays.");
+  });
+
   it("shows a single 'nothing to share' card without data", () => {
     const { ctx, texts } = fakeCtx();
     const deck = buildDeck(null);
@@ -223,6 +242,10 @@ describe("loadDeckData", () => {
       },
       daily: [{ date: "2025-03-01", minutes: 60, streams: 20 }],
       top: { artist: { name: "SZA", streams: 900 }, genre: { name: "r&b", minutes: 3000 } },
+      favourite: {
+        most_played: { name: "Open Arms", artist: "SZA", plays: 142, picked: 33, track_id: "oa" },
+        chosen: { name: "Nobody Gets Me", artist: "SZA", plays: 168, picked: 58, track_id: "ngm" },
+      },
     },
     "/api/superlatives": [
       { id: "never_skipped", items: [{ name: "Saturn", artist: "SZA", value: 41 }] },
@@ -255,6 +278,8 @@ describe("loadDeckData", () => {
       total_streams: 19277,
     });
     expect(d?.recaps[0]?.loyal).toMatchObject({ name: "Saturn", plays: 41 });
+    expect(d?.choice?.mostPlayed).toMatchObject({ name: "Open Arms", plays: 142, picked: 33 });
+    expect(d?.choice?.chosen).toMatchObject({ name: "Nobody Gets Me", trackId: "ngm", picked: 58 });
     expect(api).toHaveBeenCalledWith("/api/top/artists", {
       params: { period: "all", mode: "raw", limit: 5 },
     });

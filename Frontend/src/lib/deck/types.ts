@@ -7,6 +7,8 @@ export interface DeckItem {
   minutes?: number | null;
   streams?: number | null;
   plays?: number | null;
+  /** Plays the listener started themselves (the most played vs chosen card). */
+  picked?: number | null;
   /** API image path (/api/img/...). */
   image?: string | null;
   /** Spotify track id, for the song preview. */
@@ -48,6 +50,8 @@ export interface DeckData {
   genres: DeckItem[];
   totalMinutes: number;
   vibe: { energy: number; valence: number } | null;
+  /** Most played track vs the one chosen most; null when they are the same song. */
+  choice: { mostPlayed: DeckItem; chosen: DeckItem } | null;
   recaps: Recap[];
 }
 

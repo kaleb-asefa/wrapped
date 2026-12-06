@@ -15,6 +15,7 @@ const data: DeckData = {
   genres: [],
   totalMinutes: 100,
   vibe: null,
+  choice: null,
   recaps: [],
 };
 

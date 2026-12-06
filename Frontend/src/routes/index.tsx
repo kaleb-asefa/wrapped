@@ -42,6 +42,11 @@ export const Route = createFileRoute("/")({
 
 const FEATURES = [
   {
+    icon: MousePointerClick,
+    t: "Your Wrapped, minus the shuffle",
+    d: "Switch to Weighted: songs you started yourself count most, shuffle and autoplay less, skips not at all.",
+  },
+  {
     icon: BarChart3,
     t: "Charts with rank movement",
     d: "Top artists, tracks, albums and genres for any period — with ▲▼ moves versus the period before.",
