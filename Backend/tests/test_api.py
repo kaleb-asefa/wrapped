@@ -7,19 +7,14 @@ of Streaming_History_*.json files.
 
 import os
 import random
-import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import orjson
 import pytest
+from fastapi.testclient import TestClient
 
-os.environ.setdefault("WRAPPED_DATA_DIR", tempfile.mkdtemp(prefix="wrapped_test_"))
-os.environ["WRAPPED_ENRICH_ENABLED"] = "false"
-
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app.main import app  # noqa: E402
+from app.main import app
 
 EXPORT = os.environ.get("WRAPPED_TEST_EXPORT")
 PERIODS = ["all", "last90", "last365"]
@@ -151,8 +146,8 @@ def test_climb_and_race_shapes():
 
 
 def test_climb_follows_each_eras_favourites():
-    """A line joins after a sustained run near the top (or a #1), so an early obsession gets a
-    line but a one-month fling that briefly cracks the top does not."""
+    """Everyone competes for the lines, newcomers at a discount: an early obsession leads, then
+    drops off soon after it stops, and a one-month fling gets a low line in its month, then goes."""
 
     def play(t: datetime, artist: str) -> dict:
         return {
@@ -173,7 +168,7 @@ def test_climb_follows_each_eras_favourites():
         plays = [f"Core {k:02d}" for k in range(12) for _ in range((14 - k) * 2)]
         # An early obsession: #1 for the first months, then never played again.
         plays += ["Era"] * (60 if month < 4 else 0)
-        # From May, a new fling each month: top 6 for that one month only, never #1.
+        # From May, a new fling each month: wins that one month, never played again.
         plays += [f"Fling {month:02d}"] * (42 if month >= 4 else 0)
         rows += [play(t + timedelta(minutes=3 * i), a) for i, a in enumerate(plays)]
     with TestClient(app) as client:
@@ -186,17 +181,18 @@ def test_climb_follows_each_eras_favourites():
         climb = client.get("/api/explore/climb?kind=artists", headers=h).json()
         n = len(climb["periods"])
         assert climb["slots"] == 10 and n == 12
-        # Core 05 and below never hold a top-6 spot for two months running.
-        assert {i["name"] for i in climb["items"]} == {f"Core {k:02d}" for k in range(5)} | {"Era"}
-        era = next(i for i in climb["items"] if i["name"] == "Era")
-        assert era["ranks"][0] == 1 and era["ranks"][-1] > 1
+        line = {i["name"]: i["ranks"] for i in climb["items"]}
+        # the steady favourites hold their lines all year
+        assert all(r <= 10 for k in range(7) for r in line[f"Core {k:02d}"])
+        assert line["Era"][:5] == [1] * 5 and line["Era"][6:] == [11] * 6  # gone 2 months after
+        # a fling shows the month it is played, below the favourites, and is gone soon after
+        assert 7 < line["Fling 05"][5] <= 10 and line["Fling 05"][7:] == [11] * 5
         # drawn lines are ranked against each other, so the top slot is always filled
         assert all(any(i["ranks"][p] == 1 for i in climb["items"]) for p in range(n))
         assert len(climb["coverage"]) == n and all(0 < c <= 1 for c in climb["coverage"])
         # what each month itself looked like: its most played artist and total minutes
         assert climb["period_top"][0] == {"name": "Era", "artist": "Era", "minutes": 180.0}
-        assert climb["period_top"][5]["name"] == "Fling 05"  # a fling wins its month...
-        assert all(i["name"] != "Fling 05" for i in climb["items"])  # ...but gets no line
+        assert climb["period_top"][5]["name"] == "Fling 05"
         assert climb["period_minutes"][0] == (204 + 60) * 3
         assert client.get("/api/explore/climb?kind=tracks", headers=h).status_code == 422
 

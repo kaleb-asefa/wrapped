@@ -79,22 +79,59 @@ def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]
 # at #1 for 19 months of a real history (the chart's #1 was that month's top in 48% of months);
 # 0.5 is about as quick as a 3-month window (61%, longest reign 7 months) yet still smooth.
 CLIMB_DECAY = 0.5
-# A line joins after 2 periods in a row in the top CLIMB_ENTER (or one period at #1) and leaves
-# after CLIMB_HOLD periods in a row below CLIMB_STAY. The gap between the two bars keeps lines
-# from flickering on and off at the edge of the chart.
-CLIMB_ENTER, CLIMB_STAY, CLIMB_HOLD = 6, 15, 3
+# Who gets one of the chart's lines: everyone competes on score x weight, where lines already on
+# the chart count fully, ones back after a break (or in the true top slots 2+ periods running)
+# x0.8 and first-time newcomers x0.6. A newcomer must clearly outplay someone to take a slot, which
+# keeps the bottom of the chart from churning, but a strong debut still shows the same period and
+# a line you stop playing drops off at once. Chosen over a join/leave rule with timers, which was
+# calmer but held slots for artists the user had stopped playing (one sat at #10 while truly #69).
+CHALLENGER_BACK, CHALLENGER_NEW = 0.8, 0.6
+
+Scores = list[dict[str, float]]  # per period: key -> score, only keys with a score above 0
+
+
+def _order(s: dict[str, float]) -> list[str]:
+    return sorted(s, key=lambda k: (-s[k], k))
+
+
+def _pick_challenger(scores: Scores, slots: int) -> list[list[str]]:
+    """The keys drawn in each period, best first."""
+    streak: dict[str, int] = {}
+    ever: set[str] = set()
+    prev: set[str] = set()
+    out = []
+    for s in scores:
+        true_rank = {k: j + 1 for j, k in enumerate(_order(s))}
+        for k in set(true_rank) | set(streak):
+            streak[k] = streak.get(k, 0) + 1 if true_rank.get(k, slots + 1) <= slots else 0
+        adj = {
+            k: v
+            * (
+                1.0
+                if k in prev
+                else CHALLENGER_BACK
+                if k in ever or streak.get(k, 0) >= 2
+                else CHALLENGER_NEW
+            )
+            for k, v in s.items()
+        }
+        drawn = _order(adj)[:slots]
+        ever |= set(drawn)
+        prev = set(drawn)
+        out.append(drawn)
+    return out
 
 
 def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
-    """Rank over time of each era's favourites: standings "lately" as of each period, not that
+    """Rank over time of the user's favourites: standings "lately" as of each period, not that
     period's own top.
 
     Scores decay smoothly (recent periods weigh most), so lines glide instead of jumping when an
-    old period leaves a fixed window. Who gets a line follows the enter/stay rule above. Drawn
-    lines are ranked against each other; off-chart periods are reported as `slots + 1` so lines
-    dive below the axis. `coverage` is the share of each period's decayed listening that the
-    drawn lines account for. `period_top` (most played that period, or null) and
-    `period_minutes` say what happened in the period itself, which the standings smooth over.
+    old period leaves a fixed window. Who gets a line follows the challenger weights above. Drawn
+    lines get their position in that order; off-chart periods are reported as `slots + 1` so lines
+    dive below the axis. `coverage` is the share of each period's decayed listening that the drawn
+    lines account for. `period_top` (most played that period, or null) and `period_minutes` say
+    what happened in the period itself, which the standings smooth over.
     """
     key = key_sql(kind)
     where = "WHERE album IS NOT NULL" if kind == "albums" else ""
@@ -114,12 +151,8 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
             SELECT per.i, cand.k, coalesce(raw.m, 0) AS m
             FROM per CROSS JOIN cand LEFT JOIN raw ON raw.per = per.per AND raw.k = cand.k
         ),
-        scored AS (SELECT i, k, {decay} AS s FROM grid),
-        ranked AS (
-            SELECT i, k, s, row_number() OVER (PARTITION BY i ORDER BY s DESC, k) AS rank
-            FROM scored WHERE s > 0
-        )
-        SELECT i, k, s, rank FROM ranked WHERE k IN (SELECT k FROM ranked WHERE rank <= {CLIMB_ENTER})
+        scored AS (SELECT i, k, {decay} AS s FROM grid)
+        SELECT i, k, s FROM scored WHERE s > 0
         """
     )
     per_rows = ctx.rows(
@@ -149,31 +182,16 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
         )
     ]
     n = len(periods)
-    score: dict[str, list[float]] = {}
-    rank: dict[str, list[float]] = {}
+    scores: Scores = [{} for _ in range(n)]
     for r in rows:
-        score.setdefault(r["k"], [0.0] * n)[r["i"]] = r["s"]
-        rank.setdefault(r["k"], [float("inf")] * n)[r["i"]] = r["rank"]
-    keys = sorted(score)
-    active: set[str] = set()
-    streak_in = dict.fromkeys(keys, 0)
-    streak_out = dict.fromkeys(keys, 0)
+        scores[r["i"]][r["k"]] = r["s"]
     ranks: dict[str, list[float]] = {}
     coverage = []
-    for i in range(n):
-        need = min(2, i + 1)  # the first period has no earlier one to confirm it
-        for k in keys:
-            r = rank[k][i]
-            streak_in[k] = streak_in[k] + 1 if r <= CLIMB_ENTER else 0
-            streak_out[k] = streak_out[k] + 1 if r > CLIMB_STAY else 0
-            if k not in active and (streak_in[k] >= need or r == 1):
-                active.add(k)
-            elif k in active and streak_out[k] >= CLIMB_HOLD:
-                active.discard(k)
-        drawn = sorted((k for k in active if score[k][i] > 0), key=lambda k: (-score[k][i], k))[:slots]
+    for i, drawn in enumerate(_pick_challenger(scores, slots)):
         for j, k in enumerate(drawn):
             ranks.setdefault(k, [slots + 1] * n)[i] = j + 1
-        coverage.append(round(sum(score[k][i] for k in drawn) / total[i], 3) if total[i] else 0)
+        shown = sum(scores[i][k] for k in drawn)
+        coverage.append(round(shown / total[i], 3) if total[i] else 0)
     info = _entities(ctx, kind, list(ranks))
     items = []
     for k, rk in ranks.items():

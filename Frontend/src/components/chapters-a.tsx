@@ -69,10 +69,10 @@ export function ClimbChapter() {
           <>
             The lines show who led your recent listening as of each {unit}, not who won that {unit}:
             every {unit} counts half as much as the one after it. So in October, October counts
-            fully, September half, August a quarter. A line joins once it spends two {unit}s in a
-            row in your top 6, or reaches #1, and leaves after three {unit}s outside your top 15. Up
-            to 10 lines are ranked against each other. The line under the date names who you
-            actually played most that {unit}.
+            fully, September half, August a quarter. Every {unit}, all your {kind} compete for the
+            10 lines. A newcomer has to beat a line already on the chart by a clear margin to take
+            its place, and then shows up that same {unit}; a line you stop playing drops off. The
+            line under the date names who you actually played most that {unit}.
           </>
         }
         action={
