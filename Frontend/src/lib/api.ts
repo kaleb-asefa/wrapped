@@ -162,15 +162,6 @@ export interface PlayedEntity {
   weighted_rank: number;
 }
 
-/** Shares of plays by how they started; they sum to 1. */
-export interface PlayedStarts {
-  plays: number;
-  picked: number;
-  in_order: number;
-  shuffled: number;
-  skipped: number;
-}
-
 export interface PlayedData {
   kind: "tracks" | "artists";
   favourite: {
@@ -182,7 +173,6 @@ export interface PlayedData {
   slope: PlayedEntity[];
   shuffle_carried: PlayedEntity[];
   go_tos: PlayedEntity[];
-  starts: (PlayedStarts & { monthly: (PlayedStarts & { month: string })[] }) | null;
 }
 
 export interface Totals {

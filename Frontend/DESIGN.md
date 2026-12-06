@@ -121,8 +121,7 @@ Songs | Artists toggle drives the whole page. Order: headline (most played in gr
 chosen in green, or one line when it's the same), the slope chart (raw rank left, weighted
 right, top 10 of each; green rose, red dropped, past the top 10 under a dashed rule), "Carried
 by shuffle" and "Your real go-tos" side by side (ranked by the share you picked, each row
-"X of Y picked"), then "How your songs start": the 1-in-N finding and the monthly mix
-(started by you, next in order, shuffle, skipped in red). Weights live in one (?) tip.
+"X of Y picked"). Weights live in one (?) tip.
 
 ### Entity pages (`/artist/$id`, `/track/$id`, `/album/$id`)
 

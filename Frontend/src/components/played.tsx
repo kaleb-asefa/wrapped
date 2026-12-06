@@ -1,9 +1,6 @@
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-
-import { BigWord, Cover, EntityLink, EntityRow, Panel } from "@/components/kit";
-import { axis, tip } from "@/components/viz";
-import type { PlayedData, PlayedEntity, PlayedStarts } from "@/lib/api";
-import { fmt, monthLabel, pct } from "@/lib/format";
+import { Cover, EntityLink, EntityRow, Panel } from "@/components/kit";
+import type { PlayedData, PlayedEntity } from "@/lib/api";
+import { fmt } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const WEIGHTS =
@@ -195,60 +192,6 @@ export function PickedList({
           }
         />
       ))}
-    </Panel>
-  );
-}
-
-/* ------------------------------------------------------------------ how songs start */
-
-const STARTS: { key: keyof Omit<PlayedStarts, "plays">; label: string; color: string }[] = [
-  { key: "picked", label: "Started by you", color: "var(--chart-1)" },
-  { key: "in_order", label: "Next in order", color: "var(--chart-2)" },
-  { key: "shuffled", label: "Shuffle", color: "var(--chart-3)" },
-  { key: "skipped", label: "Skipped", color: "var(--chart-4)" },
-];
-
-/** "1 in 8": how often a song that plays is one you started yourself. */
-function oneIn(share: number) {
-  return share > 0 ? `1 in ${fmt(Math.max(1, Math.round(1 / share)))}` : "None";
-}
-
-export function StartsCard({ starts }: { starts: NonNullable<PlayedData["starts"]> }) {
-  return (
-    <Panel title="How your songs start" sub="Share of plays each month, by what started them">
-      <BigWord sub="songs that played were ones you started yourself">
-        {oneIn(starts.picked)}
-      </BigWord>
-      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {STARTS.map((s) => (
-          <span key={s.key} className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm" style={{ background: s.color }} />
-            {s.label} {pct(starts[s.key])}
-          </span>
-        ))}
-      </div>
-      <div className="mt-4 h-56">
-        <ResponsiveContainer>
-          <BarChart data={starts.monthly} margin={{ left: 0, right: 0 }}>
-            <XAxis dataKey="month" {...axis} tickFormatter={(m) => monthLabel(String(m))} />
-            <YAxis {...axis} hide domain={[0, 1]} />
-            <Tooltip
-              {...tip}
-              labelFormatter={(m) => monthLabel(String(m), true)}
-              formatter={(v, n) => [pct(Number(v)), STARTS.find((s) => s.key === n)?.label ?? n]}
-            />
-            {STARTS.map((s) => (
-              <Bar
-                key={s.key}
-                dataKey={s.key}
-                stackId="s"
-                fill={s.color}
-                isAnimationActive={false}
-              />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
     </Panel>
   );
 }

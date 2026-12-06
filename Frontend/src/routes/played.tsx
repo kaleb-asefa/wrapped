@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { AppShell, PageTitle } from "@/components/app-shell";
 import { Empty, ErrorBlock, InfoTip, Panel, Segmented, SkeletonGrid } from "@/components/kit";
-import { Headline, PickedList, SlopeChart, StartsCard, WEIGHTS } from "@/components/played";
+import { Headline, PickedList, SlopeChart, WEIGHTS } from "@/components/played";
 import { useApi, type PlayedData } from "@/lib/api";
 import { usePeriod } from "@/lib/session";
 
@@ -77,7 +77,6 @@ function Played() {
               kind={kind}
             />
           </div>
-          {data.starts && <StartsCard starts={data.starts} />}
         </>
       )}
     </div>

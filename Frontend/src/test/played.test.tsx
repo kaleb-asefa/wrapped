@@ -20,11 +20,6 @@ vi.mock("@/components/app-shell", () => ({
   ),
 }));
 vi.mock("@/lib/session", () => ({ usePeriod: () => ({ period: "2024", label: "2024" }) }));
-// jsdom has no layout, so recharts would only warn about a 0×0 chart.
-vi.mock("recharts", async (orig) => ({
-  ...(await orig<typeof import("recharts")>()),
-  ResponsiveContainer: () => null,
-}));
 
 class NoopObserver {
   observe() {}
@@ -47,8 +42,6 @@ const e = (name: string, raw_rank: number, weighted_rank: number, picked = 5, pl
     raw_rank,
     weighted_rank,
   }) satisfies PlayedEntity;
-
-const starts = { plays: 100, picked: 0.125, in_order: 0.2, shuffled: 0.25, skipped: 0.425 };
 
 function renderPlayed(data: PlayedData) {
   vi.stubGlobal("IntersectionObserver", NoopObserver);
@@ -81,7 +74,6 @@ describe("Played page", () => {
       slope: [chosen, served],
       shuffle_carried: [served],
       go_tos: [],
-      starts: { ...starts, monthly: [{ ...starts, month: "2024-01" }] },
     });
     expect(await screen.findByText("Most played")).toBeInTheDocument();
     expect(screen.getByText("Most chosen")).toBeInTheDocument();
@@ -90,7 +82,6 @@ describe("Played page", () => {
     expect(screen.getAllByTitle(/^Open Arms: #1 raw, #12 weighted/)).toHaveLength(2);
     expect(screen.getByText("Carried by shuffle")).toBeInTheDocument();
     expect(screen.queryByText("Your real go-tos")).toBeNull(); // empty list: no card
-    expect(screen.getByText("1 in 8")).toBeInTheDocument();
   });
 
   it("says so in one line when the most played is also the most chosen", async () => {
@@ -101,12 +92,10 @@ describe("Played page", () => {
       slope: [both],
       shuffle_carried: [],
       go_tos: [both],
-      starts: null,
     });
     const label = await screen.findByText("Most played and most chosen");
     expect(within(label.parentElement!).getByText("Nobody Gets Me")).toBeInTheDocument();
     expect(screen.queryByText("Most chosen")).toBeNull();
-    expect(screen.queryByText("How your songs start")).toBeNull();
   });
 
   it("is honest about an empty period", async () => {
@@ -116,7 +105,6 @@ describe("Played page", () => {
       slope: [],
       shuffle_carried: [],
       go_tos: [],
-      starts: null,
     });
     expect(await screen.findByText("Nothing played in this period.")).toBeInTheDocument();
   });

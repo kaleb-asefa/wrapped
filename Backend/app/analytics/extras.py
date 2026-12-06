@@ -250,12 +250,6 @@ PLAYED_TOP = 10  # slope chart: the raw and the weighted top 10
 PLAYED_POOL = 50  # drawn from the top 50 (raw for "carried by shuffle", weighted for "go-tos")
 PLAYED_MIN_PLAYS = 10  # so 2 of 2 picked can't top the list
 PLAYED_LIST = 5
-# A month needs this many plays for its start mix to mean something (2 plays = a 50/50 bar).
-PLAYED_MONTH_MIN = 20
-START_SHARES = """
-    count(*) AS plays, avg((pw = 1)::INT) AS picked, avg((pw = 0.5)::INT) AS in_order,
-    avg((pw = 0.25)::INT) AS shuffled, avg((pw = 0)::INT) AS skipped
-"""
 
 
 def played(ctx: Ctx, kind: str) -> dict[str, Any]:
@@ -296,11 +290,6 @@ def played(ctx: Ctx, kind: str) -> dict[str, Any]:
             chosen = None
         favourite = {"most_played": most, "chosen": chosen}
 
-    starts = ctx.row(f"SELECT {START_SHARES} FROM p")
-    starts["monthly"] = ctx.rows(
-        f"SELECT strftime(date_trunc('month', d), '%Y-%m') AS month, {START_SHARES} FROM p GROUP BY 1"
-        f" HAVING count(*) >= {PLAYED_MONTH_MIN} ORDER BY 1"
-    )
     return {
         "kind": kind,
         "favourite": favourite,
@@ -315,5 +304,4 @@ def played(ctx: Ctx, kind: str) -> dict[str, Any]:
             "picked / plays DESC, weighted_rank",
             PLAYED_LIST,
         ),
-        "starts": starts if starts.get("plays") else None,
     }
