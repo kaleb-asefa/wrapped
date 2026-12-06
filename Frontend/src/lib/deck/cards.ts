@@ -12,7 +12,7 @@ import { duration, fmt, hue } from "@/lib/format";
 import { trackPreview } from "@/lib/preview";
 
 import { LANDSCAPE, PORTRAIT } from "./size";
-import type { Card, DeckData, DeckItem } from "./types";
+import type { Card, DeckData, DeckItem, Mood } from "./types";
 import { cardIntro, cardRecap } from "./v2";
 
 export { LANDSCAPE, PORTRAIT };
@@ -455,15 +455,18 @@ function cardList(
   });
 }
 
-export function vibeOf(v: DeckData["vibe"]) {
-  if (!v) return { word: "Eclectic", phrase: "a bit of everything" };
-  if (v.energy >= 0.5)
-    return v.valence >= 0.5
-      ? { word: "Upbeat", phrase: "bright, high-energy songs" }
-      : { word: "Intense", phrase: "dark, high-energy songs" };
-  return v.valence >= 0.5
-    ? { word: "Feel-good", phrase: "warm, easy-going songs" }
-    : { word: "Moody", phrase: "slow, emotional songs" };
+// Same words as Explore's sound chapter, which names the mood the same way.
+const VIBES: Record<Mood, { word: string; phrase: string }> = {
+  pumped: { word: "Pumped", phrase: "bright, high-energy songs" },
+  intense: { word: "Intense", phrase: "dark, high-energy songs" },
+  chill: { word: "Chill", phrase: "warm, easy-going songs" },
+  moody: { word: "Moody", phrase: "slow, emotional songs" },
+};
+
+/** The mood comes from the server (the quadrant with the most minutes), not from averaging
+ *  energy and valence here: an average near 0.5 can land in a quadrant few songs are in. */
+export function vibeOf(mood: DeckData["vibe"]) {
+  return mood ? VIBES[mood] : { word: "Eclectic", phrase: "a bit of everything" };
 }
 
 function cardVibe(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {

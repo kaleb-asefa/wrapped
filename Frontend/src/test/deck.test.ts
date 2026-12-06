@@ -48,7 +48,7 @@ const deckData = (): DeckData => ({
   albums: [item("SOS")],
   genres: [item("r&b")],
   totalMinutes: 63152,
-  vibe: { energy: 0.6, valence: 0.3 },
+  vibe: "intense",
   choice: null,
   recaps: [
     {
@@ -96,9 +96,9 @@ describe("recapYears", () => {
 });
 
 describe("vibeOf", () => {
-  it("names the energy/valence quadrant", () => {
-    expect(vibeOf({ energy: 0.6, valence: 0.3 }).word).toBe("Intense");
-    expect(vibeOf({ energy: 0.2, valence: 0.7 }).word).toBe("Feel-good");
+  it("uses Explore's word for the mood", () => {
+    expect(vibeOf("intense").word).toBe("Intense");
+    expect(vibeOf("chill").word).toBe("Chill");
     expect(vibeOf(null).word).toBe("Eclectic");
   });
 });
@@ -230,7 +230,9 @@ describe("loadDeckData", () => {
     },
     "/api/top/albums": { items: [] },
     "/api/top/genres": { items: [{ name: "r&b", minutes: 3000, streams: 700 }] },
-    "/api/explore/sound": { averages: { energy: 0.4, valence: 0.6 } },
+    // Averages land in "pumped", but most minutes are moody: the card follows the minutes,
+    // like Explore does.
+    "/api/explore/sound": { headline: "moody", averages: { energy: 0.52, valence: 0.6 } },
     "/api/overview": {
       totals: {
         minutes: 63152,
@@ -272,7 +274,7 @@ describe("loadDeckData", () => {
     });
     expect(d?.tracks[0]?.trackId).toBe("snooze");
     expect(d?.totalMinutes).toBe(63152);
-    expect(d?.vibe).toEqual({ energy: 0.4, valence: 0.6 });
+    expect(d?.vibe).toBe("moody");
     expect(d?.recaps).toHaveLength(1);
     expect(d?.recaps[0]?.heat).toMatchObject({
       year: 2025,

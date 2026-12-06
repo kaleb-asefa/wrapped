@@ -113,7 +113,6 @@ export async function loadDeckData(
     safe(fetchApi<PlayedData>(qc, "/api/played", { period })),
     Promise.all(recapYears(period, years).map((y) => loadRecap(qc, y))),
   ]);
-  const avg = sound?.averages;
   const t = ov?.totals ?? {};
   const fav = played?.favourite;
   const chosen = item(fav?.chosen);
@@ -127,10 +126,7 @@ export async function loadDeckData(
     albums: albums ?? [],
     genres: genres ?? [],
     totalMinutes: ov?.totals?.minutes ?? 0,
-    vibe:
-      avg?.energy != null && avg?.valence != null
-        ? { energy: avg.energy, valence: avg.valence }
-        : null,
+    vibe: sound?.headline ?? null,
     choice: chosen && mostPlayed ? { mostPlayed, chosen } : null,
     recaps: recaps.filter((r): r is Recap => r !== null),
   };

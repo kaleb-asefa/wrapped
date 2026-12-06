@@ -37,6 +37,8 @@ export interface Recap {
   loyal: DeckItem | null;
 }
 
+export type Mood = "pumped" | "intense" | "chill" | "moody";
+
 export interface DeckData {
   /** Period label from the header, e.g. "All time" or "2025". */
   label: string;
@@ -49,7 +51,8 @@ export interface DeckData {
   albums: DeckItem[];
   genres: DeckItem[];
   totalMinutes: number;
-  vibe: { energy: number; valence: number } | null;
+  /** Explore's mood: the quadrant holding the most listening minutes. */
+  vibe: Mood | null;
   /** Most played track vs the one chosen most; null when they are the same song. */
   choice: { mostPlayed: DeckItem; chosen: DeckItem } | null;
   recaps: Recap[];
