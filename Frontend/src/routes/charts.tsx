@@ -30,6 +30,7 @@ import {
   Loading,
   Panel,
   RankChange,
+  RawRankChange,
   Segmented,
 } from "@/components/kit";
 import { ShareDialog, TopShareCard } from "@/components/share";
@@ -129,6 +130,9 @@ function Charts() {
   const sup = useLazyApi<AnyRow[]>("/api/superlatives", { period }, "200px 0px", !!list.data);
   const max = Math.max(1, ...items.map((i) => (metric === "streams" ? i.streams : i.minutes)));
   const showPodium = !dq && items.length >= 3;
+  const weighted = mode === "weighted";
+  // Rows slide to their new place when the mode flips; skipped for long lists to stay smooth.
+  const animate = items.length <= 100;
 
   return (
     <div className="space-y-8">
@@ -224,11 +228,15 @@ function Charts() {
         </Panel>
       ) : (
         <>
-          {showPodium && <Podium items={items.slice(0, 3)} kind={tab} metric={metric} />}
+          {showPodium && (
+            <Podium items={items.slice(0, 3)} kind={tab} metric={metric} weighted={weighted} />
+          )}
           <Panel className={cn(isFetching && "opacity-80 transition")}>
             <div className="divide-y divide-border/50">
               {items.slice(showPodium ? 3 : 0).map((it) => (
-                <ChartRow key={it.id} item={it} kind={tab} metric={metric} max={max} />
+                <motion.div key={it.id} layout={animate ? "position" : false}>
+                  <ChartRow item={it} kind={tab} metric={metric} max={max} weighted={weighted} />
+                </motion.div>
               ))}
             </div>
             <div ref={sentinel} />
@@ -276,7 +284,17 @@ function Charts() {
   );
 }
 
-function Podium({ items, kind, metric }: { items: Entity[]; kind: string; metric: string }) {
+function Podium({
+  items,
+  kind,
+  metric,
+  weighted,
+}: {
+  items: Entity[];
+  kind: string;
+  metric: string;
+  weighted: boolean;
+}) {
   const order = [1, 0, 2];
   return (
     <div className="grid grid-cols-3 items-end gap-3 md:gap-6">
@@ -325,7 +343,7 @@ function Podium({ items, kind, metric }: { items: Entity[]; kind: string; metric
               {metric === "streams" ? `${fmt(it.streams)} plays` : duration(it.minutes)}
             </div>
             <div className="mt-1">
-              <RankChange item={it} />
+              {weighted ? <RawRankChange item={it} /> : <RankChange item={it} />}
             </div>
           </motion.div>
         );
@@ -339,18 +357,20 @@ function ChartRow({
   kind,
   metric,
   max,
+  weighted,
 }: {
   item: Entity;
   kind: string;
   metric: string;
   max: number;
+  weighted: boolean;
 }) {
   const value = metric === "streams" ? item.streams : item.minutes;
   return (
     <div className="flex items-center gap-3 py-1">
       <div className="flex w-10 flex-col items-center">
         <span className="font-mono text-sm font-bold tabular-nums">{item.rank}</span>
-        <RankChange item={item} />
+        {weighted ? <RawRankChange item={item} /> : <RankChange item={item} />}
       </div>
       <div className="min-w-0 flex-1">
         <EntityRow
@@ -379,7 +399,11 @@ function ChartRow({
           {metric === "streams" ? fmt(item.streams) : duration(item.minutes)}
         </div>
         <div className="text-xs text-muted-foreground">
-          {metric === "streams" ? duration(item.minutes) : `${fmt(item.streams)} plays`}
+          {weighted && item.picked != null
+            ? `picked ${fmt(item.picked)} of ${fmt(item.raw_streams)}`
+            : metric === "streams"
+              ? duration(item.minutes)
+              : `${fmt(item.streams)} plays`}
         </div>
       </div>
     </div>

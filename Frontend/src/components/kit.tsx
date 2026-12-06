@@ -254,6 +254,16 @@ export function RankChange({ item }: { item: Pick<Entity, "change" | "is_new"> }
   );
 }
 
+/** How far weighting moved an entry: up when it ranks higher than with every play counted. */
+export function RawRankChange({ item }: { item: Pick<Entity, "rank" | "raw_rank"> }) {
+  if (item.rank == null || item.raw_rank == null) return null;
+  return (
+    <span title={`#${item.raw_rank} with every play counted`}>
+      <RankChange item={{ change: item.raw_rank - item.rank }} />
+    </span>
+  );
+}
+
 /* ------------------------------------------------------------------ entities */
 
 export function entityLink(
