@@ -1021,6 +1021,35 @@ def test_preview_raw_proxies_the_clip_bytes_for_the_video_export(monkeypatch):
         assert get("notPlayedByAnyone", raw=1).status_code == 404
 
 
+def test_img_raw_proxies_full_size_art_unless_hires_is_off(monkeypatch):
+    import httpx
+
+    from app import images, net
+
+    thumb = "https://i.scdn.co/image/ab67616d00001e02cafe"
+    asked: list[str] = []
+
+    def cdn(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return httpx.Response(200, content=b"jpeg", headers={"content-type": "image/jpeg"})
+
+    async def album_image(artist, album, id=None):
+        return thumb
+
+    fake = httpx.AsyncClient(transport=httpx.MockTransport(cdn))
+    monkeypatch.setattr(net, "client", lambda: fake)
+    monkeypatch.setattr(images, "album_image", album_image)
+    with TestClient(app) as client:
+        params = {"artist": "SZA", "album": "SOS", "raw": 1}
+        assert client.get("/api/img/album", params=params).content == b"jpeg"
+        # Share images get the 640 px variant.
+        assert asked == ["https://i.scdn.co/image/ab67616d0000b273cafe"]
+        # The video's small avatars take the cached thumbnail, a fraction of the bytes.
+        asked.clear()
+        assert client.get("/api/img/album", params={**params, "hires": 0}).content == b"jpeg"
+        assert asked == [thumb]
+
+
 def test_release_enrichment_stores_the_deezer_id_not_the_expiring_preview(monkeypatch):
     import asyncio
 

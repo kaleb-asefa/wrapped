@@ -400,13 +400,15 @@ def export_csv(
 # ------------------------------------------------------------------ images
 
 
-async def _img(url: str | None, raw: bool = False) -> Response:
-    """302 to the CDN, or (raw=1) proxy the bytes so canvas/PNG export isn't blocked by CORS."""
+async def _img(url: str | None, raw: bool = False, hires: bool = True) -> Response:
+    """302 to the CDN, or (raw=1) proxy the bytes so canvas/PNG export isn't blocked by CORS.
+    hires=0 proxies the cached thumbnail: the video draws small avatars, and fetching ~100
+    full-size covers over a slow link took longer than the export would wait."""
     if not url:
         return Response(status_code=404, headers={"Cache-Control": "public, max-age=3600"})
     if raw:
-        # Exports draw art large, so try the CDN's biggest variant before the cached thumbnail.
-        for candidate in filter(None, (images.hires(url), url)):
+        # Share images draw art large, so try the CDN's biggest variant before the thumbnail.
+        for candidate in filter(None, (images.hires(url) if hires else None, url)):
             try:
                 r = await net.client().get(candidate)
             except Exception:  # try the next candidate, then fall back to a redirect
@@ -422,19 +424,23 @@ async def _img(url: str | None, raw: bool = False) -> Response:
 
 @app.get("/api/img/track")
 async def img_track(
-    id: str | None = None, artist: str | None = None, name: str | None = None, raw: bool = False
+    id: str | None = None,
+    artist: str | None = None,
+    name: str | None = None,
+    raw: bool = False,
+    hires: bool = True,
 ):
-    return await _img(await images.track_image(id, artist, name), raw)
+    return await _img(await images.track_image(id, artist, name), raw, hires)
 
 
 @app.get("/api/img/artist")
-async def img_artist(name: str, raw: bool = False):
-    return await _img(await images.artist_image(name), raw)
+async def img_artist(name: str, raw: bool = False, hires: bool = True):
+    return await _img(await images.artist_image(name), raw, hires)
 
 
 @app.get("/api/img/album")
-async def img_album(artist: str, album: str, id: str | None = None, raw: bool = False):
-    return await _img(await images.album_image(artist, album, id), raw)
+async def img_album(artist: str, album: str, id: str | None = None, raw: bool = False, hires: bool = True):
+    return await _img(await images.album_image(artist, album, id), raw, hires)
 
 
 async def _preview_response(found: tuple[str, float] | None, raw: bool = False) -> Response:

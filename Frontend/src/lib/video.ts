@@ -128,7 +128,34 @@ const SAMPLE_RATE = 48_000;
 const CLIP_TIMEOUT_MS = 60_000;
 const SWITCH_FADE = 0.08; // s around each song change, so a cut doesn't click
 const END_FADE = 1.5; // s, the music fading out over the final standings
-const PARALLEL_CLIPS = 4;
+// With PARALLEL_IMAGES this stays within the browser's 6 connections to one host, so a
+// request's timeout starts when it is sent, not while it waits in the browser's queue.
+const PARALLEL_CLIPS = 2;
+const PARALLEL_IMAGES = 4;
+const IMAGE_TIMEOUT_MS = 60_000;
+/** Peak a clip is scaled down to (-1.5 dBFS). Decoded MP3s overshoot full scale, and the
+ *  encoder clips anything past it into audible crackle; the margin covers its own overshoot. */
+const CLIP_PEAK = 0.84;
+
+/** Run `fn` on every item, at most `limit` at a time. */
+export async function eachLimited<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) await fn(items[next++]!);
+    }),
+  );
+}
+
+/** Scale the channels down in place so no sample exceeds `peak`; returns the gain used. */
+export function limitPeak(channels: Float32Array[], peak = CLIP_PEAK) {
+  let max = 0;
+  for (const x of channels) for (const v of x) max = Math.max(max, Math.abs(v));
+  if (max <= peak) return 1;
+  const k = peak / max;
+  for (const x of channels) for (let i = 0; i < x.length; i++) x[i]! *= k;
+  return k;
+}
 
 /**
  * Download the planned songs and mix them into one track of `duration` seconds. A clip that
@@ -150,16 +177,10 @@ export async function mixSoundtrack(
     const todo = [...new Set(cues.map((c) => c.src))].filter((src) => !clips.has(src));
     if (!todo.length) break;
     const total = clips.size + todo.length;
-    let next = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(PARALLEL_CLIPS, todo.length) }, async () => {
-        while (next < todo.length) {
-          const src = todo[next++]!;
-          clips.set(src, await loadClip(decoder, src, signal));
-          onProgress?.(clips.size / total);
-        }
-      }),
-    );
+    await eachLimited(todo, PARALLEL_CLIPS, async (src) => {
+      clips.set(src, await loadClip(decoder, src, signal));
+      onProgress?.(clips.size / total);
+    });
   }
   cues = cues.filter((c) => clips.get(c.src));
   if (!cues.length) return null;
@@ -194,7 +215,9 @@ async function loadClip(ctx: BaseAudioContext, src: string, signal?: AbortSignal
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     if (!res.ok) return null;
-    return await ctx.decodeAudioData(await res.arrayBuffer());
+    const clip = await ctx.decodeAudioData(await res.arrayBuffer());
+    limitPeak(Array.from({ length: clip.numberOfChannels }, (_, c) => clip.getChannelData(c)));
+    return clip;
   } catch (e) {
     signal?.throwIfAborted();
     console.warn("video soundtrack: skipping a song", src, e);
@@ -204,32 +227,38 @@ async function loadClip(ctx: BaseAudioContext, src: string, signal?: AbortSignal
 
 /**
  * Load pictures for drawing on a canvas. They go through the API's `raw=1` proxy so they
- * are same-origin (a cross-origin image would block reading the canvas back).
+ * are same-origin (a cross-origin image would block reading the canvas back), as thumbnails
+ * (`hires=0`): the video draws small avatars, and a rank race can need a hundred of them.
  * Missing or slow images resolve to null; the caller draws a fallback.
  */
-export async function loadImages(paths: (string | null | undefined)[], timeoutMs = 25_000) {
+export async function loadImages(paths: (string | null | undefined)[]) {
   const out = new Map<string, HTMLImageElement | null>();
-  await Promise.all(
-    [...new Set(paths.filter((p): p is string => !!p))].map(
-      (path) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          const done = (ok: boolean) => {
-            if (!out.has(path)) out.set(path, ok ? img : null);
-            resolve();
-          };
-          // If the proxy falls back to redirecting to the CDN, the image is cross-origin:
-          // with CORS it either stays readable or fails to load, but never taints the canvas
-          // (a tainted canvas makes the encoder reject every frame).
-          img.crossOrigin = "anonymous";
-          img.onload = () => done(true);
-          img.onerror = () => done(false);
-          setTimeout(() => done(false), timeoutMs);
-          img.src = imgSrc(path)! + (path.startsWith("/api/") ? "&raw=1" : "");
-        }),
-    ),
-  );
+  const unique = [...new Set(paths.filter((p): p is string => !!p))];
+  await eachLimited(unique, PARALLEL_IMAGES, async (path) => {
+    out.set(path, await loadImage(path));
+  });
   return out;
+}
+
+function loadImage(path: string) {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => {
+      img.removeAttribute("src"); // frees the connection for the next picture
+      resolve(null);
+    }, IMAGE_TIMEOUT_MS);
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      resolve(ok ? img : null);
+    };
+    // If the proxy falls back to redirecting to the CDN, the image is cross-origin:
+    // with CORS it either stays readable or fails to load, but never taints the canvas
+    // (a tainted canvas makes the encoder reject every frame).
+    img.crossOrigin = "anonymous";
+    img.onload = () => done(true);
+    img.onerror = () => done(false);
+    img.src = imgSrc(path)! + (path.startsWith("/api/") ? "&raw=1&hires=0" : "");
+  });
 }
 
 export function downloadBlob(blob: Blob, filename: string) {
