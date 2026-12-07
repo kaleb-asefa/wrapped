@@ -27,7 +27,7 @@ export const BAR_SECONDS = { week: 0.5, month: 0.8 };
 
 /** Speeds the animated charts offer. */
 export const SPEEDS = [0.25, 0.5, 1, 2];
-/** The charts start at this speed, and the exported video always plays at it. */
+/** The charts start at this speed; a video export plays at whichever speed is picked. */
 export const PLAY_SPEED = 0.5;
 
 const TIE_EPSILON = 0.004; // fraction of the leader's value treated as a tie

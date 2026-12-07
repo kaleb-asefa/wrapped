@@ -7,7 +7,6 @@ import type { AnyRow } from "@/lib/api";
 import { hue } from "@/lib/format";
 import {
   BAR_SECONDS,
-  PLAY_SPEED,
   RACE_COLORS,
   buildSeries,
   gridTicks,
@@ -48,12 +47,19 @@ export interface RaceVideoInput {
   granularity: string;
   /** Period picker label, e.g. "All time" or "2024". */
   periodName: string;
+  /** Playback speed picked on the page; the video plays the race at it. */
+  speed: number;
 }
 
-/** Number of frames and the race progress (in periods) shown at each frame. The race runs at
- *  the page's default speed; `secondsPerPeriod` is at 1×. */
-export function timeline(periodCount: number, secondsPerPeriod: number, fps = VIDEO_FPS) {
-  const step = secondsPerPeriod / PLAY_SPEED;
+/** Number of frames and the race progress (in periods) shown at each frame, with the race
+ *  at `speed` (`secondsPerPeriod` is at 1×). The intro and outro holds don't scale. */
+export function timeline(
+  periodCount: number,
+  secondsPerPeriod: number,
+  speed: number,
+  fps = VIDEO_FPS,
+) {
+  const step = secondsPerPeriod / speed;
   const run = Math.max(0, periodCount - 1) * step;
   const frames = Math.ceil((INTRO + run + OUTRO) * fps);
   const progressAt = (frame: number) =>
@@ -207,11 +213,12 @@ export async function barRaceVideo(
   onProgress?: (f: number) => void,
   signal?: AbortSignal,
 ) {
-  const { periods, items, kind, granularity, periodName, top } = input;
+  const { periods, items, kind, granularity, periodName, top, speed } = input;
   const series = items.map((it) => buildSeries(it.values as number[]));
   const { frames, progressAt } = timeline(
     periods.length,
     granularity === "week" ? BAR_SECONDS.week : BAR_SECONDS.month,
+    speed,
   );
   const {
     images,
@@ -357,10 +364,11 @@ export async function rankRaceVideo(
   onProgress?: (f: number) => void,
   signal?: AbortSignal,
 ) {
-  const { periods, items, kind, granularity, periodName, slots } = input;
+  const { periods, items, kind, granularity, periodName, slots, speed } = input;
   const { frames, progressAt } = timeline(
     periods.length,
     granularity === "week" ? RANK_SECONDS.week : RANK_SECONDS.month,
+    speed,
   );
   const {
     images,

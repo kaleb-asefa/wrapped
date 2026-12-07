@@ -5,8 +5,8 @@ import { PALETTE, lineColors, rankScene } from "./rank-scene";
 
 describe("video timeline", () => {
   it("holds the start, plays every period once, then holds the final standings", () => {
-    const { frames, progressAt } = timeline(11, 0.8, 30);
-    // At half speed: 1.6 s a period, like the page's default.
+    const { frames, progressAt } = timeline(11, 0.8, 0.5, 30);
+    // At half speed: 1.6 s a period.
     expect(frames).toBe(Math.ceil((0.6 + 10 * 1.6 + 3) * 30));
     expect(progressAt(0)).toBe(0);
     expect(progressAt(17)).toBe(0); // still in the intro
@@ -19,8 +19,14 @@ describe("video timeline", () => {
     }
   });
 
+  it("plays the race at the speed picked on the page, holding the ends as they are", () => {
+    // 10 periods of 0.8 s: 4 s at 2×, 32 s at 0.25×, plus the 0.6 s intro and 3 s outro.
+    expect(timeline(11, 0.8, 2, 30).frames).toBe(Math.ceil((0.6 + 4 + 3) * 30));
+    expect(timeline(11, 0.8, 0.25, 30).frames).toBe(Math.ceil((0.6 + 32 + 3) * 30));
+  });
+
   it("handles a single period", () => {
-    const { frames, progressAt } = timeline(1, 0.8, 30);
+    const { frames, progressAt } = timeline(1, 0.8, 0.5, 30);
     expect(frames).toBeGreaterThan(0);
     expect(progressAt(frames - 1)).toBe(0);
   });

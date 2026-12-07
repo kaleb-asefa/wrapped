@@ -472,7 +472,7 @@ export function RankVelocity({
             filename={`rewind-rank-race-${kind}-${slug(periodName)}`}
             make={(onProgress, signal) =>
               rankRaceVideo(
-                { periods, items, kind, granularity, periodName, slots },
+                { periods, items, kind, granularity, periodName, slots, speed: tl.speed },
                 onProgress,
                 signal,
               )
@@ -772,7 +772,7 @@ export function BarRace({
             filename={`rewind-bar-race-${kind}-${slug(periodName)}`}
             make={(onProgress, signal) =>
               barRaceVideo(
-                { periods, items, kind, granularity, periodName, top },
+                { periods, items, kind, granularity, periodName, top, speed: tl.speed },
                 onProgress,
                 signal,
               )
