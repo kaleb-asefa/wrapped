@@ -121,7 +121,9 @@ describe("planSoundtrack", () => {
       ({ src, start, end }) => [src, start, end],
     );
 
-  it("plays the #1's songs back to back for the whole video, as the page would", () => {
+  const weeknd = { k: "weeknd", songs: ["w1"] };
+
+  it("plays the #1's songs back to back for the whole video", () => {
     expect(plan(10, (t) => (t < 6 ? sza : drake))).toEqual([
       [url("s1"), 0, 6],
       [url("d1"), 6, 10],
@@ -144,5 +146,23 @@ describe("planSoundtrack", () => {
         (s) => s === url("s1"),
       ),
     ).toEqual([[url("s2"), 0, 4]]);
+  });
+
+  it("starts a new #1's song the moment it takes the lead, not seconds later", () => {
+    // drake's 2.5 s reign is skipped; the page would have started d1 and held it past 8.5 s.
+    const leader = (t: number) => (t < 6 ? sza : t < 8.5 ? drake : weeknd);
+    expect(plan(20, leader)).toEqual([
+      [url("s1"), 0, 8.5],
+      [url("w1"), 8.5, 20],
+    ]);
+  });
+
+  it("gives the final #1 its song, and a short opening reign to the next #1", () => {
+    expect(plan(20, (t) => (t < 17 ? sza : drake))).toEqual([
+      [url("s1"), 0, ROTATE],
+      [url("s2"), ROTATE, 17],
+      [url("d1"), 17, 20],
+    ]);
+    expect(plan(10, (t) => (t < 2 ? drake : sza))).toEqual([[url("s1"), 0, 10]]);
   });
 });

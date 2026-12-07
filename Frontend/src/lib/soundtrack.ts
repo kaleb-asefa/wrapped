@@ -111,8 +111,12 @@ export interface Cue {
 }
 
 /**
- * The page's soundtrack laid out on the video's clock: the same songs, switching at the same
- * moments as watching the animation once at 1×. `leaderAt(frame)` is the #1 shown at a frame.
+ * The soundtrack of the exported video. `leaderAt(frame)` is the #1 shown at a frame.
+ *
+ * The page decides as it plays, so a new #1's song can only start once the current one has
+ * played MIN_DWELL, which leaves the music seconds behind the chart. The video knows the whole
+ * race up front: each song starts the moment its #1 takes the lead, and a reign too short to
+ * hear is skipped instead (the song before plays on). The final #1 always gets its song.
  */
 export function planSoundtrack(
   frames: number,
@@ -121,18 +125,47 @@ export function planSoundtrack(
   kind: string,
   missing: (src: string) => boolean,
 ): Cue[] {
-  const deck = newDeck();
-  const cues: Cue[] = [];
+  const reigns: { it: AnyRow; start: number; end: number }[] = [];
   for (let f = 0; f < frames; f++) {
-    if (f > 0) deck.played += 1 / fps;
-    const leader = leaderAt(f);
-    const next = leader ? nextSong(deck, leader.k as string, songsOf(leader, kind), missing) : null;
-    if (!next || !leader) continue;
-    const t = f / fps;
-    const last = cues.at(-1);
-    if (last) last.end = t;
-    cues.push({ src: next, start: t, end: frames / fps });
-    Object.assign(deck, { key: leader.k as string, src: next, played: 0 });
+    const it = leaderAt(f);
+    const last = reigns.at(-1);
+    if (last && (!it || it.k === last.it.k)) last.end = (f + 1) / fps;
+    else if (it) reigns.push({ it, start: f / fps, end: (f + 1) / fps });
+  }
+  const kept: typeof reigns = [];
+  reigns.forEach((r, i) => {
+    const prev = kept.at(-1);
+    const short = r.end - r.start < MIN_DWELL && i < reigns.length - 1;
+    if (prev && (short || r.it.k === prev.it.k)) prev.end = r.end;
+    else kept.push({ ...r });
+  });
+  // A short opening reign goes to the next #1 instead, rather than a scrap of song.
+  if (kept.length > 1 && kept[0]!.end - kept[0]!.start < MIN_DWELL) {
+    kept[1]!.start = kept[0]!.start;
+    kept.shift();
+  }
+
+  const cues: Cue[] = [];
+  const cursor = new Map<string, number>(); // a comeback gets a song it hasn't played yet
+  for (const { it, start, end } of kept) {
+    const songs = songsOf(it, kind).filter((s) => !missing(s));
+    if (!songs.length) {
+      // Nothing to play for this #1: the song before plays on.
+      const last = cues.at(-1);
+      if (last) last.end = end;
+      continue;
+    }
+    let i = cursor.get(it.k as string) ?? 0;
+    for (let t = start; t < end;) {
+      // A long reign moves on every ROTATE s, but never into a scrap at its end.
+      const until = end - t >= ROTATE + MIN_DWELL ? t + ROTATE : end;
+      const src = songs[i++ % songs.length]!;
+      const last = cues.at(-1);
+      if (last && last.src === src && last.end === t) last.end = until;
+      else cues.push({ src, start: t, end: until });
+      t = until;
+    }
+    cursor.set(it.k as string, i % songs.length);
   }
   return cues;
 }
