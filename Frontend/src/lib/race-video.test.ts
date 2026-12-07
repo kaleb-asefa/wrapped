@@ -6,9 +6,11 @@ import { PALETTE, lineColors, rankScene } from "./rank-scene";
 describe("video timeline", () => {
   it("holds the start, plays every period once, then holds the final standings", () => {
     const { frames, progressAt } = timeline(11, 0.8, 30);
-    expect(frames).toBe(Math.ceil((0.6 + 10 * 0.8 + 3) * 30));
+    // At half speed: 1.6 s a period, like the page's default.
+    expect(frames).toBe(Math.ceil((0.6 + 10 * 1.6 + 3) * 30));
     expect(progressAt(0)).toBe(0);
     expect(progressAt(17)).toBe(0); // still in the intro
+    expect(progressAt(18 + 48)).toBeCloseTo(1); // 0.6 s intro + 1.6 s
     expect(progressAt(frames - 1)).toBe(10);
     let prev = -1;
     for (let f = 0; f < frames; f++) {

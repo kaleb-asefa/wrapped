@@ -7,6 +7,7 @@ import type { AnyRow } from "@/lib/api";
 import { hue } from "@/lib/format";
 import {
   BAR_SECONDS,
+  PLAY_SPEED,
   RACE_COLORS,
   buildSeries,
   gridTicks,
@@ -49,12 +50,14 @@ export interface RaceVideoInput {
   periodName: string;
 }
 
-/** Number of frames and the race progress (in periods) shown at each frame. */
+/** Number of frames and the race progress (in periods) shown at each frame. The race runs at
+ *  the page's default speed; `secondsPerPeriod` is at 1×. */
 export function timeline(periodCount: number, secondsPerPeriod: number, fps = VIDEO_FPS) {
-  const run = Math.max(0, periodCount - 1) * secondsPerPeriod;
+  const step = secondsPerPeriod / PLAY_SPEED;
+  const run = Math.max(0, periodCount - 1) * step;
   const frames = Math.ceil((INTRO + run + OUTRO) * fps);
   const progressAt = (frame: number) =>
-    Math.min(Math.max(0, periodCount - 1), Math.max(0, (frame / fps - INTRO) / secondsPerPeriod));
+    Math.min(Math.max(0, periodCount - 1), Math.max(0, (frame / fps - INTRO) / step));
   return { frames, progressAt };
 }
 

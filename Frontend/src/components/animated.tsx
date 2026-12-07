@@ -38,6 +38,8 @@ import {
   BAR_SECONDS,
   RACE_COLORS,
   buildSeries,
+  PLAY_SPEED,
+  SPEEDS,
   gridTicks,
   leaderIndex,
   standings,
@@ -69,12 +71,11 @@ function useTimeline(
   secondsPerPeriod: number,
   initial: number,
   onFrame?: (dt: number, progress: number) => boolean,
-  defaultSpeed = 1,
 ): Timeline {
   const [progress, setProgress] = useState(initial);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(defaultSpeed);
-  const state = useRef({ progress: initial, playing: false, speed: defaultSpeed });
+  const [speed, setSpeed] = useState(PLAY_SPEED);
+  const state = useRef({ progress: initial, playing: false, speed: PLAY_SPEED });
   const frameCb = useRef(onFrame);
   frameCb.current = onFrame;
   const raf = useRef<number | null>(null);
@@ -192,7 +193,6 @@ function Controls({
   extra,
   after,
   sound,
-  speeds = [0.5, 1, 2, 4],
 }: {
   tl: Timeline;
   length: number;
@@ -207,7 +207,6 @@ function Controls({
   after?: ReactNode;
   /** Music toggle: the current #1's songs play while the animation runs. */
   sound: { on: boolean; toggle: () => void };
-  speeds?: number[];
 }) {
   return (
     <>
@@ -243,7 +242,7 @@ function Controls({
             <RotateCcw className="size-4" />
           </button>
           <div className="flex rounded-full bg-secondary p-1">
-            {speeds.map((s) => (
+            {SPEEDS.map((s) => (
               <button
                 key={s}
                 onClick={() => tl.setSpeed(s)}
@@ -741,7 +740,6 @@ export function BarRace({
       )}
     >
       <Controls
-        speeds={[0.5, 1, 2, 4]}
         tl={tl}
         length={n}
         label={periodLabel(periods[Math.min(n - 1, Math.floor(tl.progress))], granularity)}
