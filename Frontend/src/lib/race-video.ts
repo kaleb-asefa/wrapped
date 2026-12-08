@@ -78,10 +78,12 @@ async function prepare(
   items: AnyRow[],
   kind: string,
   frames: number,
+  progressAt: (frame: number) => number,
   leaderAt: (frame: number) => AnyRow | undefined,
   onProgress?: (f: number) => void,
   signal?: AbortSignal,
 ) {
+  const periodAt = (f: number) => Math.round(progressAt(f));
   const fonts = Promise.all(
     [`800 40px ${SANS}`, `700 24px ${SANS}`, `700 24px ${MONO}`].map((f) =>
       document.fonts.load(f).catch(() => undefined),
@@ -90,7 +92,7 @@ async function prepare(
   const [images, audio] = await Promise.all([
     loadImages(items.map((it) => it.image as string | null)),
     mixSoundtrack(
-      (missing) => planSoundtrack(frames, VIDEO_FPS, leaderAt, kind, missing),
+      (missing) => planSoundtrack(frames, VIDEO_FPS, leaderAt, periodAt, kind, missing),
       frames / VIDEO_FPS,
       signal,
       (f) => onProgress?.(LOADING * f),
@@ -252,6 +254,7 @@ export async function barRaceVideo(
     items,
     kind,
     frames,
+    progressAt,
     (f) => {
       const slot = motion[f]!.slot;
       const i = slot.indexOf(Math.min(...slot));
@@ -399,6 +402,7 @@ export async function rankRaceVideo(
     items,
     kind,
     frames,
+    progressAt,
     // The music follows the line drawn at #1, which overtakes late in a period.
     (f) => drawnLeader(items, progressAt(f), periods.length - 1),
     onProgress,

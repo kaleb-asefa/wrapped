@@ -396,6 +396,67 @@ def test_rank_charts_carry_each_entitys_songs():
         assert all(i["songs"] == [i["track_id"]] for i in tracks) and len(tracks) >= 4
 
 
+def test_rank_charts_carry_what_was_played_while_leading():
+    """A #1 plays the songs the user played most of it in each period, not only its all-time
+    hits; an entity never at #1 doesn't carry them."""
+    plays = {  # month -> [(artist, track, plays)]
+        1: [("Lead", "x", 5), ("Lead", "y", 2), ("Other", "o", 1)],
+        2: [("Lead", "z", 6), ("Lead", "x", 1), ("Other", "o", 1)],
+        3: [("Lead", "x", 3), ("Other", "o", 1)],
+        4: [("Lead", "x", 3), ("Other", "o", 1)],
+        5: [("Lead", "x", 3), ("Other", "o", 1)],
+        6: [("Lead", "y", 4), ("Other", "o", 1)],
+    }
+    rows = [
+        {
+            "ts": datetime(2024, month, 10, 8 + i, tzinfo=UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "ms_played": 180000,
+            "master_metadata_track_name": f"Song {track}",
+            "master_metadata_album_artist_name": artist,
+            "master_metadata_album_album_name": f"{artist} Record",
+            "spotify_track_uri": f"spotify:track:moment{track}",
+            "reason_start": "clickrow",
+            "reason_end": "trackdone",
+        }
+        for month, tracks in plays.items()
+        for artist, track, n in tracks
+        for i in range(n)
+    ]
+    # The same song on a deluxe edition has another id: it counts as the version played most.
+    rows += [
+        {
+            **rows[0],
+            "ts": datetime(2024, 4, 20, 8 + i, tzinfo=UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "master_metadata_track_name": "song  X",
+            "master_metadata_album_album_name": "Lead Record (Deluxe)",
+            "spotify_track_uri": "spotify:track:momentxdeluxe",
+        }
+        for i in range(2)
+    ]
+    with TestClient(app) as client:
+        h = {"X-Session": "moments-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2024.json", orjson.dumps(rows), "application/json"))],
+        )
+        for path in ("climb?kind=artists", "race?kind=artists"):
+            d = client.get(f"/api/explore/{path}", headers=h).json()
+            assert d["granularity"] == "month", path
+            by = {i["name"]: i["period_songs"] for i in d["items"]}
+            assert by["Lead"] == [
+                ["momentx", "momenty"],
+                ["momentz", "momentx"],
+                ["momentx"],
+                ["momentx"],
+                ["momentx"],
+                ["momenty"],
+            ], path
+            assert by["Other"] == [], path
+            lead = next(i for i in d["items"] if i["name"] == "Lead")
+            assert "momentxdeluxe" not in lead["songs"] and lead["songs"][0] == "momentx", path
+
+
 def _play(day: datetime, name: str, ms: int = 180000, reason_end: str = "trackdone") -> dict:
     return {
         "ts": day.strftime("%Y-%m-%dT%H:%M:%SZ"),

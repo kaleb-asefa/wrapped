@@ -103,6 +103,20 @@ export function songsOf(it: AnyRow, kind: string): string[] {
     : [];
 }
 
+/** An entity's songs for the moment `period`, best first: what the user played most of it in
+ *  that period, then in the periods nearest it (earlier first), then its all-time favourites. */
+export function songsAround(it: AnyRow, kind: string, period: number): string[] {
+  const per = (it.period_songs as string[][] | undefined) ?? [];
+  const out = new Set<string>();
+  const add = (ids: string[] | undefined) => ids?.forEach((id) => out.add(trackPreview(id)));
+  for (let d = 0; d < per.length; d++) {
+    add(per[period - d]);
+    if (d) add(per[period + d]);
+  }
+  for (const src of songsOf(it, kind)) out.add(src);
+  return [...out];
+}
+
 /** A song in the exported video: `src` plays from its start (looping) between the times. */
 export interface Cue {
   src: string;
@@ -111,17 +125,22 @@ export interface Cue {
 }
 
 /**
- * The soundtrack of the exported video. `leaderAt(frame)` is the #1 shown at a frame.
+ * The soundtrack of the exported video. `leaderAt(frame)` is the #1 shown at a frame, and
+ * `periodAt(frame)` the period the chart is at.
  *
  * The page decides as it plays, so a new #1's song can only start once the current one has
  * played MIN_DWELL, which leaves the music seconds behind the chart. The video knows the whole
  * race up front: each song starts the moment its #1 takes the lead, and a reign too short to
  * hear is skipped instead (the song before plays on). The final #1 always gets its song.
+ *
+ * Each song is what the user was playing of the #1 at that point of the race (`songsAround`),
+ * skipping songs the video has already played until the #1 has none left.
  */
 export function planSoundtrack(
   frames: number,
   fps: number,
   leaderAt: (frame: number) => AnyRow | undefined,
+  periodAt: (frame: number) => number,
   kind: string,
   missing: (src: string) => boolean,
 ): Cue[] {
@@ -148,26 +167,36 @@ export function planSoundtrack(
   if (kept[0]) kept[0].start = 0;
 
   const cues: Cue[] = [];
-  const cursor = new Map<string, number>(); // a comeback gets a song it hasn't played yet
+  const lastPlayed = new Map<string, number>();
+  const songAt = (it: AnyRow, t: number) => {
+    const frame = Math.min(frames - 1, Math.round(t * fps));
+    const options = songsAround(it, kind, periodAt(frame)).filter((s) => !missing(s));
+    // A fresh song if there is one, else the one heard longest ago.
+    return (
+      options.find((s) => !lastPlayed.has(s)) ??
+      options.reduce<string | undefined>(
+        (a, s) => (a === undefined || lastPlayed.get(s)! < lastPlayed.get(a)! ? s : a),
+        undefined,
+      )
+    );
+  };
   for (const { it, start, end } of kept) {
-    const songs = songsOf(it, kind).filter((s) => !missing(s));
-    if (!songs.length) {
+    if (!songAt(it, start)) {
       // Nothing to play for this #1: the song before plays on.
       const last = cues.at(-1);
       if (last) last.end = end;
       continue;
     }
-    let i = cursor.get(it.k as string) ?? 0;
     for (let t = start; t < end;) {
       // A long reign moves on every ROTATE s, but never into a scrap at its end.
       const until = end - t >= ROTATE + MIN_DWELL ? t + ROTATE : end;
-      const src = songs[i++ % songs.length]!;
+      const src = songAt(it, t)!;
+      lastPlayed.set(src, t);
       const last = cues.at(-1);
       if (last && last.src === src && last.end === t) last.end = until;
       else cues.push({ src, start: t, end: until });
       t = until;
     }
-    cursor.set(it.k as string, i % songs.length);
   }
   return cues;
 }

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from ..db import Ctx
+from ..db import Ctx, fold_sql
 from .common import (
     ensure_meta_view,
     ensure_sessions,
@@ -52,6 +52,26 @@ def _period_grid_sql(gran: str) -> str:
 SONGS = 20
 
 
+def _songs_sql(kind: str) -> str:
+    """CTE `s` (k, song, d, mins): plays of the keys bound to the first `?`, with every version
+    of a song (same title within the entity, e.g. on an album and its deluxe edition, which
+    Spotify gives different ids) counted under one id, the version played most. Without it a
+    soundtrack played the same song twice as two "different" songs."""
+    key = key_sql(kind)
+    return f"""
+        v AS (
+            SELECT {key} AS k, {fold_sql("track")} AS title, track_id, d, mins FROM p
+            WHERE list_contains(?, {key}) AND track_id IS NOT NULL
+        ),
+        canon AS (
+            SELECT k, title, first(track_id ORDER BY m DESC, track_id) AS song
+            FROM (SELECT k, title, track_id, sum(mins) AS m FROM v GROUP BY 1, 2, 3)
+            GROUP BY 1, 2
+        ),
+        s AS (SELECT v.k, canon.song, v.d, v.mins FROM v JOIN canon USING (k, title))
+    """
+
+
 def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
     """Display fields per key, plus `songs`: the entity's most played track ids in the period
     (up to SONGS; a track is its own one song), which the animations play while it leads."""
@@ -68,15 +88,43 @@ def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]
         out[r["k"]] = with_image(kind, r)
     for r in ctx.rows(
         f"""
-        WITH t AS (
-            SELECT {key} AS k, track_id, sum(mins) AS m FROM p
-            WHERE list_contains(?, {key}) AND track_id IS NOT NULL GROUP BY 1, 2
-        )
-        SELECT k, list(track_id ORDER BY m DESC, track_id)[1:{SONGS}] AS songs FROM t GROUP BY k
+        WITH {_songs_sql(kind)},
+        t AS (SELECT k, song, sum(mins) AS m FROM s GROUP BY 1, 2)
+        SELECT k, list(song ORDER BY m DESC, song)[1:{SONGS}] AS songs FROM t GROUP BY k
         """,
         [keys],
     ):
         out[r["k"]]["songs"] = r["songs"]
+    return out
+
+
+# Songs per entity per period: enough to vary a reign that stays in one month, small enough
+# that the response stays light (only entities ever at #1 get them).
+PERIOD_SONGS = 3
+
+
+def _period_songs(
+    ctx: Ctx, kind: str, gran: str, keys: list[str], periods: list[str]
+) -> dict[str, list[list[str]]]:
+    """Per key, the tracks played most of it in each period (aligned with `periods`), so the
+    animations play what the user was listening to when it led, not only its all-time hits.
+    A track is its own song, so tracks get none."""
+    if not keys or kind == "tracks":
+        return {}
+    idx = {p: i for i, p in enumerate(periods)}
+    out = {k: [[] for _ in periods] for k in keys}
+    for r in ctx.rows(
+        f"""
+        WITH {_songs_sql(kind)},
+        t AS (SELECT date_trunc('{gran}', d) AS per, k, song, sum(mins) AS m FROM s GROUP BY 1, 2, 3)
+        SELECT strftime(per, '%Y-%m-%d') AS per, k,
+               list(song ORDER BY m DESC, song)[1:{PERIOD_SONGS}] AS songs
+        FROM t GROUP BY 1, 2
+        """,
+        [keys],
+    ):
+        if r["per"] in idx:
+            out[r["k"]][idx[r["per"]]] = r["songs"]
     return out
 
 
@@ -173,11 +221,14 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
         for j, k in enumerate(drawn):
             ranks.setdefault(k, [slots + 1] * n)[i] = j + 1
     info = _entities(ctx, kind, list(ranks))
+    leaders = [k for k, rk in ranks.items() if 1 in rk]
+    moments = _period_songs(ctx, kind, gran, leaders, periods)
     items = []
     for k, rk in ranks.items():
         e = info.get(k, {"k": k, "name": k})
         e["ranks"] = rk
         e["best"] = min(rk)
+        e["period_songs"] = moments.get(k, [])
         items.append(e)
     items.sort(key=lambda e: (e["best"], -sum(1 for x in e["ranks"] if x <= slots), e["k"]))
     return {
@@ -223,10 +274,17 @@ def race(ctx: Ctx, kind: str = "artists", top_n: int = 15, max_items: int = 45) 
     for r in rows:
         values.setdefault(r["k"], [0.0] * len(periods))[idx[r["per"]]] = round(r["v"], 1)
     info = _entities(ctx, kind, list(values))
+    # Whoever has the most minutes at some period end; the bars only cross between periods.
+    # Ties go to the smaller key, as in the SQL ranking above.
+    leaders = (
+        {min(values, key=lambda k: (-values[k][i], k)) for i in range(len(periods))} if values else set()
+    )
+    moments = _period_songs(ctx, kind, gran, sorted(leaders), periods)
     items = []
     for k, v in values.items():
         e = info.get(k, {"k": k, "name": k})
         e["values"] = v
+        e["period_songs"] = moments.get(k, [])
         items.append(e)
     items.sort(key=lambda e: -e["values"][-1] if e["values"] else 0)
     return {"kind": kind, "granularity": gran, "periods": periods, "items": items}

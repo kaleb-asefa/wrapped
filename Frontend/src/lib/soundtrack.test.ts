@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { AnyRow } from "./api";
 import { trackPreview } from "./preview";
 import {
   MIN_DWELL,
@@ -7,6 +8,7 @@ import {
   newDeck,
   nextSong,
   planSoundtrack,
+  songsAround,
   songsOf,
   upcomingSongs,
   type Deck,
@@ -68,6 +70,15 @@ describe("nextSong", () => {
   });
 });
 
+describe("songsAround", () => {
+  it("puts that period's songs first, then the nearest periods', then the all-time list", () => {
+    const it = { k: "x", songs: ["z", "b"], period_songs: [["a"], ["b"], [], ["c"]] };
+    expect(songsAround(it, "artists", 1)).toEqual(["b", "a", "c", "z"].map(trackPreview));
+    // Without per-period songs (an entity never at #1) it is the all-time list.
+    expect(songsAround({ k: "y", songs: ["z"] }, "artists", 1)).toEqual([trackPreview("z")]);
+  });
+});
+
 describe("songsOf", () => {
   it("plays the tracks played most, falling back to an album's popular song", () => {
     expect(songsOf({ songs: ["a", "b"] }, "artists")).toHaveLength(2);
@@ -116,10 +127,30 @@ describe("planSoundtrack", () => {
   const sza = { k: "sza", songs: ["s1", "s2"] };
   const drake = { k: "drake", songs: ["d1"] };
   const url = (id: string) => trackPreview(id);
-  const plan = (seconds: number, leader: (t: number) => typeof sza, missing = none) =>
-    planSoundtrack(seconds * fps, fps, (f) => leader(f / fps), "artists", missing).map(
-      ({ src, start, end }) => [src, start, end],
-    );
+  // The race moves one period every 10 s.
+  const plan = (seconds: number, leader: (t: number) => AnyRow | undefined, missing = none) =>
+    planSoundtrack(
+      seconds * fps,
+      fps,
+      (f) => leader(f / fps),
+      (f) => Math.floor(f / fps / 10),
+      "artists",
+      missing,
+    ).map(({ src, start, end }) => [src, start, end]);
+
+  it("plays what the user was listening to of the #1 at that point of the race", () => {
+    const lead = {
+      k: "lead",
+      songs: ["alltime"],
+      period_songs: [["jan1", "jan2"], ["feb1"], []],
+    };
+    expect(plan(30, () => lead)).toEqual([
+      [url("jan1"), 0, ROTATE], // period 0
+      [url("feb1"), ROTATE, 2 * ROTATE], // period 1
+      // Nothing played in period 2: the nearest periods' songs not heard yet.
+      [url("jan2"), 2 * ROTATE, 30],
+    ]);
+  });
 
   const weeknd = { k: "weeknd", songs: ["w1"] };
 
