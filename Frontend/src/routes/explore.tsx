@@ -10,7 +10,6 @@ import {
   DiscoveryChapter,
   EvolutionChapter,
   OverTimeChapter,
-  SoundDetailChapter,
 } from "@/components/chapters-b";
 import { holdChapter, LoadAllChapters } from "@/lib/hold-chapter";
 import { usePeriod } from "@/lib/session";
@@ -35,7 +34,6 @@ const CHAPTERS = [
   ["discovery", "Discovery & Loyalty"],
   ["over-time", "Over Time"],
   ["evolution", "Taste Changes"],
-  ["sound-detail", "Sound Detail"],
   ["deep-cuts", "Deep Cuts"],
 ] as const;
 
@@ -185,7 +183,6 @@ const Chapters = memo(function Chapters() {
       <DiscoveryChapter />
       <OverTimeChapter />
       <EvolutionChapter />
-      <SoundDetailChapter />
       <DeepCutsChapter />
     </>
   );

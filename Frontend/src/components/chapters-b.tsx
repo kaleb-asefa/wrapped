@@ -734,140 +734,7 @@ function MiniChart({
   );
 }
 
-/* ================================================================== 09 The detail in your sound */
-
-export function SoundDetailChapter() {
-  const q = useChapter("/api/explore/sound-detail");
-  return (
-    <section className="space-y-6">
-      <ChapterHeader
-        id="sound-detail"
-        n="09"
-        title="The Detail In Your Sound"
-        sub="Tempo, keys and what gets you moving."
-      />
-      <ChapterBody q={q}>
-        {(d) => (
-          <NeedsMeta coverage={d.tempo_histogram.length ? 1 : 0}>
-            <div className="grid gap-6 lg:grid-cols-2 2xl:gap-8">
-              <Panel title="Tempo" sub="Listening time by BPM" className="lg:col-span-2">
-                <BigWord sub={`${fmt(d.avg_tempo)} BPM on average`}>{d.pace}</BigWord>
-                <div className="mt-4 h-64">
-                  <ResponsiveContainer>
-                    <BarChart data={d.tempo_histogram} margin={{ left: 0 }}>
-                      <XAxis dataKey="bpm" {...axis} tickFormatter={(v) => `${v}`} />
-                      <YAxis {...axis} hide />
-                      <Tooltip
-                        {...tip}
-                        content={({ payload }) => <TempoTip row={payload?.[0]?.payload} />}
-                      />
-                      <Bar dataKey="minutes" radius={[4, 4, 0, 0]}>
-                        {peakCells(d.tempo_histogram, "minutes")}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </Panel>
-              <Panel
-                title="Major or minor"
-                info="Major keys tend to sound brighter, minor keys darker. 55%+ major is mostly major."
-              >
-                <BigWord>{d.mode_label}</BigWord>
-                <div className="mt-5">
-                  <SplitBar a={d.major_share} aLabel="major" bLabel="minor" />
-                </div>
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {d.keys.slice(0, 6).map((k: AnyRow) => (
-                    <span
-                      key={k.label}
-                      className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold"
-                    >
-                      {k.label}
-                    </span>
-                  ))}
-                </div>
-              </Panel>
-              <Panel title="Workout or wind-down" sub="Share of your listening">
-                <div className="space-y-4">
-                  {[
-                    {
-                      label: "Workout-ready",
-                      d: "high energy, 118+ BPM",
-                      v: d.workout_split.workout,
-                    },
-                    { label: "Wind-down", d: "low energy", v: d.workout_split.wind_down },
-                  ].map((r) => (
-                    <div key={r.label}>
-                      <div className="mb-1 flex justify-between text-sm">
-                        <span>
-                          <b>{r.label}</b> <span className="text-muted-foreground">{r.d}</span>
-                        </span>
-                        <b className="tabular-nums">{pct(r.v)}</b>
-                      </div>
-                      <HBar value={r.v ?? 0} max={1} />
-                    </div>
-                  ))}
-                </div>
-              </Panel>
-              <TrackList title="Most danceable" rows={d.most_danceable} />
-              <TrackList title="Highest energy" rows={d.most_energetic} />
-              <TrackList title="Happiest songs" rows={d.happiest} />
-              <TrackList title="Saddest songs" rows={d.saddest} />
-            </div>
-          </NeedsMeta>
-        )}
-      </ChapterBody>
-    </section>
-  );
-}
-
-/** A tempo bar's hover card: its BPM range, listening time and the two tracks behind most of it. */
-export function TempoTip({ row }: { row?: AnyRow }) {
-  if (!row) return null;
-  const top: AnyRow[] = row.top ?? [];
-  return (
-    <div className="rounded-xl border bg-popover p-2.5 text-xs shadow-lg">
-      <div className="font-semibold text-muted-foreground">
-        {row.bpm}–{row.bpm + 9} BPM
-      </div>
-      <div className="font-bold">{duration(row.minutes)}</div>
-      {top.length > 0 && (
-        <ol className="mt-2 space-y-1.5">
-          {top.map((t) => (
-            <li
-              key={t.track_id ?? `${t.name}-${t.artist}`}
-              className="flex max-w-64 items-center gap-2"
-            >
-              <Cover src={t.image} name={t.name} className="size-9" />
-              <span className="min-w-0">
-                <b className="block truncate">{t.name}</b>
-                <span className="block truncate text-muted-foreground">{t.artist}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
-}
-
-function TrackList({ title, rows }: { title: string; rows: AnyRow[] }) {
-  return (
-    <Panel title={title}>
-      {rows.slice(0, 5).map((t) => (
-        <EntityRow
-          key={t.k}
-          item={tr(t)}
-          kind="tracks"
-          compact
-          right={<Pop v={Math.round(t.value * 100)} />}
-        />
-      ))}
-    </Panel>
-  );
-}
-
-/* ================================================================== 10 Your deep cuts */
+/* ================================================================== 09 Your deep cuts */
 
 export function DeepCutsChapter() {
   const q = useChapter("/api/explore/deep-cuts");
@@ -875,7 +742,7 @@ export function DeepCutsChapter() {
     <section className="space-y-6">
       <ChapterHeader
         id="deep-cuts"
-        n="10"
+        n="09"
         title="Your Deep Cuts"
         sub="Your inner circle, your album habits and your true obsessions."
       />

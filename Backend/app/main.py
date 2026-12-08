@@ -220,7 +220,6 @@ CHAPTERS: dict[str, Callable] = {
     "forgotten": explore.forgotten,
     "over-time": explore.over_time,
     "evolution": explore.evolution,
-    "sound-detail": explore.sound_detail,
     "deep-cuts": explore.deep_cuts,
 }
 

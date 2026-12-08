@@ -910,78 +910,7 @@ def evolution(ctx: Ctx) -> dict[str, Any]:
     }
 
 
-# ------------------------------------------------------------------ 09 The detail in your sound
-
-KEYS = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-
-
-def sound_detail(ctx: Ctx) -> dict[str, Any]:
-    ensure_meta_view(ctx)
-    tempo = ctx.rows(
-        """
-        WITH t AS (
-            SELECT CAST(least(greatest(floor(tempo / 10) * 10, 60), 200) AS INTEGER) AS bpm, tkey,
-                   mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id, sum(mins) AS minutes
-            FROM pm WHERE tempo > 0 GROUP BY 1, 2
-        ), r AS (
-            SELECT *, row_number() OVER (PARTITION BY bpm ORDER BY minutes DESC, tkey) AS rk FROM t
-        )
-        SELECT bpm, sum(minutes) AS minutes,
-               coalesce(list({'name': name, 'artist': artist, 'track_id': track_id} ORDER BY rk) FILTER (WHERE rk <= 2), []) AS top
-        FROM r GROUP BY bpm ORDER BY bpm
-        """
-    )
-    for b in tempo:
-        for t in b["top"]:
-            with_image("tracks", t)
-    modes = ctx.row(
-        "SELECT sum(mins) FILTER (WHERE musical_mode = 1) / nullif(sum(mins) FILTER (WHERE musical_mode IS NOT NULL), 0) AS major FROM pm"
-    )
-    major = modes.get("major")
-    keys = ctx.rows(
-        "SELECT musical_key AS key, musical_mode AS mode, sum(mins) AS minutes FROM pm "
-        "WHERE musical_key >= 0 GROUP BY 1, 2 ORDER BY 3 DESC"
-    )
-    for k in keys:
-        k["label"] = f"{KEYS[k['key']]} {'major' if k['mode'] == 1 else 'minor'}"
-
-    def top_by(expr: str, order: str = "DESC") -> list[dict]:
-        rows = ctx.rows(
-            f"""
-            SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-                   any_value({expr}) AS value, count(*) FILTER (WHERE counted) AS streams
-            FROM pm WHERE {expr} IS NOT NULL GROUP BY tkey HAVING streams >= 3
-            ORDER BY value {order}, streams DESC LIMIT 6
-            """
-        )
-        for r in rows:
-            with_image("tracks", r)
-        return rows
-
-    split = ctx.row(
-        """
-        SELECT sum(mins) FILTER (WHERE energy >= 0.7 AND tempo >= 118) / nullif(sum(mins) FILTER (WHERE energy IS NOT NULL), 0) AS workout,
-               sum(mins) FILTER (WHERE energy <= 0.4) / nullif(sum(mins) FILTER (WHERE energy IS NOT NULL), 0) AS wind_down
-        FROM pm
-        """
-    )
-    avg_tempo = ctx.val(f"SELECT {wavg('tempo')} FROM pm")
-    return {
-        "tempo_histogram": tempo,
-        "avg_tempo": avg_tempo,
-        "pace": _label(avg_tempo, [(95, "Laid-back"), (112, "Steady"), (126, "Upbeat")], "Racing"),
-        "major_share": major,
-        "mode_label": _label(major, [(0.45, "Mostly minor"), (0.55, "Even split")], "Mostly major"),
-        "keys": keys[:12],
-        "most_danceable": top_by("danceability"),
-        "most_energetic": top_by("energy"),
-        "happiest": top_by("valence"),
-        "saddest": top_by("valence", "ASC"),
-        "workout_split": split,
-    }
-
-
-# ------------------------------------------------------------------ 10 Your deep cuts
+# ------------------------------------------------------------------ 09 Your deep cuts
 
 
 def deep_cuts(ctx: Ctx) -> dict[str, Any]:
