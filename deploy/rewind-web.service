@@ -9,8 +9,8 @@ Group=rewind
 WorkingDirectory=/opt/rewind/web
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
-# Keeps Node from taking memory the API needs on a 1 GB VM.
-Environment=NODE_OPTIONS=--max-old-space-size=192
+# NODE_OPTIONS (heap cap) comes from a drop-in sized by deploy/limits.sh, so Node leaves the
+# API its memory.
 ExecStart=/usr/bin/node /opt/rewind/web/server/index.mjs
 Restart=always
 RestartSec=3

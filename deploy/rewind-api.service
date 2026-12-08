@@ -8,10 +8,8 @@ User=rewind
 Group=rewind
 WorkingDirectory=/opt/rewind/Backend
 Environment=WRAPPED_DATA_DIR=/var/lib/rewind
-# Sized for a 1 GB VM: DuckDB spills to disk past this instead of being OOM-killed.
-# Raise both on a bigger server (e.g. 1500MB and 4 on 4 GB).
-Environment=WRAPPED_DUCKDB_MEMORY_LIMIT=350MB
-Environment=WRAPPED_DUCKDB_THREADS=2
+# WRAPPED_DUCKDB_MEMORY_LIMIT / _THREADS come from a drop-in that deploy.sh sizes to the
+# machine (deploy/limits.sh): DuckDB then spills to disk instead of being OOM-killed.
 # One worker only: DuckDB is single-writer.
 ExecStart=/opt/rewind/Backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 Restart=always

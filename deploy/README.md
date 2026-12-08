@@ -1,4 +1,4 @@
-# Deploying Rewind on a free Azure VM
+# Deploying Rewind on an Azure VM
 
 Runs Rewind on one small Ubuntu server: Caddy (HTTPS) in front, the API and the web app as
 systemd services that start on boot and restart if they crash.
@@ -12,25 +12,30 @@ browser ──https──▶ Caddy :443 ──/api/*──▶ API  127.0.0.1:800
 | --- | --- |
 | `setup-server.sh` | One-time server setup: swap, Caddy, Node 22, uv, the `rewind` user, services |
 | `deploy.sh` | Run on your laptop: builds the web app, copies everything over, restarts |
-| `rewind-api.service`, `rewind-web.service` | The two systemd services (memory limits sized for 1 GB) |
+| `rewind-api.service`, `rewind-web.service` | The two systemd services |
+| `limits.sh` | Sizes the memory limits to the server's RAM (run by `deploy.sh`) |
 | `Caddyfile` | HTTPS and routing; `DOMAIN` is filled in by `setup-server.sh` |
 
 ## Sizing
 
-The free **B2ats v2** VM (2 vCPU, 1 GB RAM) is enough for the soft launch. Measured with a heavy
-10-year history (~220k plays): with the limits in `rewind-api.service` the API peaks around
-430 MB and every page loads, slowest about 2 s. Uploads run one at a time. The 2 GB swap file
-means a spike slows the site down instead of crashing it.
+`deploy.sh` sizes the memory limits to the server's RAM on every deploy (`limits.sh`): DuckDB gets
+350 MB on a 1 GB VM and 40% of RAM above 2 GB (about 1.5 GB on 4 GB); Node's heap gets 192 MB or
+512 MB. After resizing the VM, just run `deploy.sh` again.
 
-Before a big launch day (Show HN, Product Hunt), resize to **B2s (4 GB)** in the portal
-(VM → Size; it reboots, data stays), and raise `WRAPPED_DUCKDB_MEMORY_LIMIT` to about `1500MB`
-and `WRAPPED_DUCKDB_THREADS` to `4` in `rewind-api.service`, then redeploy.
+- **B2als_v2 (2 vCPU, 4 GB, ~$31/month):** for launch weeks. Several heavy users at once.
+- **B2ats_v2 (2 vCPU, 1 GB, free for students):** for quiet weeks. Measured with a heavy 10-year
+  history (~220k plays): the API peaks around 430 MB and every page loads, slowest about 2 s.
+  Uploads run one at a time, and the 2 GB swap file means a spike slows the site down instead
+  of crashing it.
+
+Resize in the portal (VM → Size; it reboots for a couple of minutes, data stays), then redeploy.
 
 ## 1. Create the VM (Azure portal)
 
 1. **Create a resource → Virtual machine.**
 2. **Image:** Ubuntu Server 24.04 LTS, x64.
-3. **Size:** `B2ats v2`. The portal marks the sizes that are free with your subscription.
+3. **Size:** `B2als_v2` for launch, or the free `B2ats_v2` (see Sizing). Not `B2ts_v2`: same
+   1 GB as the free one, but paid.
 4. **Authentication:** SSH public key, username `azureuser`. Download the key if the portal
    generates one, and keep it safe.
 5. **Inbound ports:** allow SSH (22), HTTP (80), HTTPS (443).
@@ -93,7 +98,7 @@ du -sh /var/lib/rewind                           # database size
   when the API starts. To back it up, stop the API first (`sudo systemctl stop rewind-api`),
   copy `wrapped.duckdb*`, then start it again.
 - **Settings** are the `Environment=` lines in `deploy/rewind-api.service` (see
-  `Backend/.env.example` for all `WRAPPED_*` options). Change them there and run `deploy.sh`;
-  it reinstalls the service files.
+  `Backend/.env.example` for all `WRAPPED_*` options); memory limits are in `limits.sh`.
+  Change them there and run `deploy.sh`; it reinstalls the service files.
 - **Security updates:** Ubuntu installs them automatically (unattended-upgrades). Reboot now and
   then (`sudo reboot`); the services come back on their own.

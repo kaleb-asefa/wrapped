@@ -23,12 +23,21 @@ rsync -az --delete "$ROOT/Frontend/.output/" "$HOST:/opt/rewind/web/"
 
 echo "==> installing Python packages and services, restarting"
 # Python lives in /opt so the services' user can run the venv (home folders are private).
-ssh "$HOST" 'cd /opt/rewind/Backend \
-  && UV_PYTHON_INSTALL_DIR=/opt/rewind/python uv sync --frozen --no-dev -q \
-  && sudo install -m 644 ~/deploy/rewind-api.service ~/deploy/rewind-web.service /etc/systemd/system/ \
-  && sudo systemctl daemon-reload \
-  && sudo systemctl restart rewind-api rewind-web \
-  && sleep 3 && systemctl is-active rewind-api rewind-web'
+ssh "$HOST" bash -s <<'REMOTE'
+set -euo pipefail
+cd /opt/rewind/Backend
+UV_PYTHON_INSTALL_DIR=/opt/rewind/python uv sync --frozen --no-dev -q
+sudo install -m 644 ~/deploy/rewind-api.service ~/deploy/rewind-web.service /etc/systemd/system/
+for u in api web; do
+  sudo install -d "/etc/systemd/system/rewind-$u.service.d"
+  bash ~/deploy/limits.sh "$u" | sudo tee "/etc/systemd/system/rewind-$u.service.d/limits.conf" >/dev/null
+done
+grep -h '^Environment' /etc/systemd/system/rewind-*.service.d/limits.conf
+sudo systemctl daemon-reload
+sudo systemctl restart rewind-api rewind-web
+sleep 3
+systemctl is-active rewind-api rewind-web
+REMOTE
 
 echo "==> checking $SITE"
 curl -fsS -o /dev/null -w "home page: HTTP %{http_code}\n" "$SITE/"
