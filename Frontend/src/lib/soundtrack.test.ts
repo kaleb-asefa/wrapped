@@ -165,4 +165,9 @@ describe("planSoundtrack", () => {
     ]);
     expect(plan(10, (t) => (t < 2 ? drake : sza))).toEqual([[url("s1"), 0, 10]]);
   });
+
+  it("starts the music with the video, before any row is drawn at #1", () => {
+    const leader = (t: number) => (t < 0.5 ? undefined : sza) as typeof sza;
+    expect(plan(10, leader)).toEqual([[url("s1"), 0, 10]]);
+  });
 });

@@ -106,6 +106,26 @@ const smooth = (f: number) => (1 - Math.cos(f * Math.PI)) / 2;
 const HOLD = 0.35;
 const holdThenGlide = (f: number) => smooth(Math.min(1, Math.max(0, (f - HOLD) / (1 - HOLD))));
 
+/** The rank a line is drawn at, `t` periods in (of `max`): it holds, then glides to the next. */
+export function drawnRank(ranks: number[], t: number, max: number) {
+  if (t <= 0) return ranks[0]!;
+  if (t >= max) return ranks[max]!;
+  const i = Math.floor(t);
+  return ranks[i]! + (ranks[i + 1]! - ranks[i]!) * holdThenGlide(t - i);
+}
+
+/** The line drawn with the #1 badge at progress `p`, if any. It takes the lead late in a
+ *  period, once its glide passes the line before it, not when the period starts. */
+export function drawnLeader(items: AnyRow[], p: number, max: number) {
+  let best: AnyRow | undefined;
+  let bestRank = 1.5; // the badge shows #1 below this
+  for (const it of items) {
+    const r = drawnRank(it.ranks as number[], p, max);
+    if (r < bestRank) [best, bestRank] = [it, r];
+  }
+  return best;
+}
+
 /** Where "now" sits inside the sliding window (0 = left edge, 1 = right edge). */
 const FOCUS = 0.7;
 
@@ -140,12 +160,7 @@ export function rankScene(
         : p - focusOffset;
   const x = (i: number) => PAD.l + ((i - winStart) / span) * CW;
   const y = (r: number) => PAD.t + ((r - 1) / (slots - 1)) * CH;
-  const rankAt = (ranks: number[], t: number) => {
-    if (t <= 0) return ranks[0]!;
-    if (t >= max) return ranks[max]!;
-    const i = Math.floor(t);
-    return ranks[i]! + (ranks[i + 1]! - ranks[i]!) * holdThenGlide(t - i);
-  };
+  const rankAt = (ranks: number[], t: number) => drawnRank(ranks, t, max);
 
   /** SVG path data for a line up to "now" (also usable as a canvas Path2D). */
   const path = (ranks: number[]) => {

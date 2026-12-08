@@ -9,13 +9,13 @@ import {
   BAR_SECONDS,
   RACE_COLORS,
   buildSeries,
+  type Series,
   gridTicks,
-  leaderIndex,
   standings,
   stepSlots,
   targetSlots,
 } from "@/lib/race";
-import { RANK_SECONDS, lineColors, periodLabel, rankLeader, rankScene } from "@/lib/rank-scene";
+import { RANK_SECONDS, drawnLeader, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
 import { planSoundtrack } from "@/lib/soundtrack";
 import { VIDEO_FPS, VIDEO_H, VIDEO_W, loadImages, mixSoundtrack, renderVideo } from "@/lib/video";
 
@@ -208,6 +208,27 @@ function avatar(
 
 /* ------------------------------------------------------------------ bar race */
 
+/** Values, axis maximum and row positions (in lanes) at every frame. Rows spring up from
+ *  below the board during the intro and between places, like on the page. */
+export function barMotion(
+  series: Series[],
+  frames: number,
+  progressAt: (frame: number) => number,
+  top: number,
+) {
+  const slot = series.map(() => top);
+  const vel = series.map(() => 0);
+  let rank: number[] = [];
+  const out: { values: number[]; leader: number; slot: number[] }[] = [];
+  for (let f = 0; f < frames; f++) {
+    const st = standings(series, progressAt(f), rank);
+    rank = st.rank;
+    stepSlots(slot, vel, targetSlots(st.values, rank, top), 1 / VIDEO_FPS);
+    out.push({ values: st.values, leader: st.leader, slot: [...slot] });
+  }
+  return out;
+}
+
 export async function barRaceVideo(
   input: RaceVideoInput & { top: number },
   onProgress?: (f: number) => void,
@@ -220,6 +241,9 @@ export async function barRaceVideo(
     granularity === "week" ? BAR_SECONDS.week : BAR_SECONDS.month,
     speed,
   );
+  // Every frame's rows up front: the drawing uses them, and the music follows the row drawn
+  // at #1 (the springs and the bars crossing put it behind the period's standings).
+  const motion = barMotion(series, frames, progressAt, top);
   const {
     images,
     audio,
@@ -228,13 +252,14 @@ export async function barRaceVideo(
     items,
     kind,
     frames,
-    (f) => items[leaderIndex(series, Math.round(progressAt(f)))],
+    (f) => {
+      const slot = motion[f]!.slot;
+      const i = slot.indexOf(Math.min(...slot));
+      return slot[i]! < 0.5 ? items[i] : undefined; // the row labelled 1
+    },
     onProgress,
     signal,
   );
-  const slot = items.map(() => top);
-  const vel = items.map(() => 0);
-  let rank: number[] = [];
 
   const LEFT = M + 44; // after the rank gutter
   const RIGHT_PAD = 300; // room for the value label
@@ -252,12 +277,8 @@ export async function barRaceVideo(
     signal,
     draw: (ctx, frame) => {
       const p = progressAt(frame);
-      const st = standings(series, p, rank);
-      rank = st.rank;
-      // Rows spring up from below the board during the intro, like on the page.
-      stepSlots(slot, vel, targetSlots(st.values, rank, top), 1 / VIDEO_FPS);
-      const values = st.values;
-      const axisMax = Math.max(st.leader, 1);
+      const { values, leader, slot } = motion[frame]!;
+      const axisMax = Math.max(leader, 1);
       const now = periods[Math.min(periods.length - 1, Math.round(p))];
 
       background(ctx);
@@ -378,7 +399,8 @@ export async function rankRaceVideo(
     items,
     kind,
     frames,
-    (f) => rankLeader(items, Math.round(progressAt(f))),
+    // The music follows the line drawn at #1, which overtakes late in a period.
+    (f) => drawnLeader(items, progressAt(f), periods.length - 1),
     onProgress,
     signal,
   );

@@ -1,7 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import { timeline } from "./race-video";
-import { PALETTE, lineColors, rankScene } from "./rank-scene";
+import { buildSeries, standings } from "./race";
+import { barMotion, timeline } from "./race-video";
+import { PALETTE, drawnLeader, lineColors, rankScene } from "./rank-scene";
+
+describe("who is drawn at #1 (the video's music follows it)", () => {
+  it("rank race: a line overtakes late in the period, when its glide passes the other", () => {
+    const a = { k: "a", ranks: [1, 2] };
+    const b = { k: "b", ranks: [2, 1] };
+    // Halfway through the period b already leads the standings, but a is still drawn on top.
+    expect(drawnLeader([a, b], 0.6, 1)?.k).toBe("a");
+    expect(drawnLeader([a, b], 0.7, 1)?.k).toBe("b");
+  });
+
+  it("bar race: the top row changes after the bars cross, as the rows spring into place", () => {
+    const series = [buildSeries([10, 10]), buildSeries([0, 30])];
+    const at = (f: number) => f / 30; // one period a second
+    const motion = barMotion(series, 60, at, 5);
+    const first = (ok: (f: number) => boolean) => Array.from({ length: 60 }, (_, f) => f).find(ok)!;
+    const crossed = first((f) => standings(series, at(f)).rank[1] === 0);
+    const drawn = first(
+      (f) => motion[f]!.slot[1]! < 0.5 && motion[f]!.slot[1]! < motion[f]!.slot[0]!,
+    );
+    expect(drawn).toBeGreaterThan(crossed);
+    expect(drawn - crossed).toBeLessThan(30);
+  });
+});
 
 describe("video timeline", () => {
   it("holds the start, plays every period once, then holds the final standings", () => {

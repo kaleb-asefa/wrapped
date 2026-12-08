@@ -144,6 +144,8 @@ export function planSoundtrack(
     kept[1]!.start = kept[0]!.start;
     kept.shift();
   }
+  // The music starts with the video, even while the first rows are still rising into place.
+  if (kept[0]) kept[0].start = 0;
 
   const cues: Cue[] = [];
   const cursor = new Map<string, number>(); // a comeback gets a song it hasn't played yet
