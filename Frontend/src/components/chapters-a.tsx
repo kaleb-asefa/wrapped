@@ -64,7 +64,7 @@ export function ClimbChapter() {
         sub="How your favourites rose, fell and fought for the top spot."
       />
       <Panel
-        title={`Your top ${kind} lately`}
+        title={`Trending ${kind}`}
         info={
           <>
             The lines show who led your recent listening as of each {unit}, not who won that {unit}:
@@ -103,7 +103,7 @@ export function ClimbChapter() {
         </ChapterBody>
       </Panel>
       <Panel
-        title="Running totals"
+        title={`Top streamed ${raceKind}`}
         action={
           <Segmented
             size="sm"
