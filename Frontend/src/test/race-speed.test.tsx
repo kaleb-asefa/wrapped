@@ -45,17 +45,7 @@ describe("race speed", () => {
     ],
     [
       "rank race",
-      () => (
-        <RankVelocity
-          periods={periods}
-          items={items}
-          coverage={[1, 1, 1]}
-          periodTop={[null, null, null]}
-          periodMinutes={[0, 0, 0]}
-          granularity="month"
-          kind="artists"
-        />
-      ),
+      () => <RankVelocity periods={periods} items={items} granularity="month" kind="artists" />,
       video.rankRaceVideo,
     ],
   ] as const;

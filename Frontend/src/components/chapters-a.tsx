@@ -71,8 +71,7 @@ export function ClimbChapter() {
             every {unit} counts half as much as the one after it. So in October, October counts
             fully, September half, August a quarter. Every {unit}, all your {kind} compete for the
             10 lines. A newcomer has to beat a line already on the chart by a clear margin to take
-            its place, and then shows up that same {unit}; a line you stop playing drops off. The
-            line under the date names who you actually played most that {unit}.
+            its place, and then shows up that same {unit}; a line you stop playing drops off.
           </>
         }
         action={
@@ -93,9 +92,6 @@ export function ClimbChapter() {
               periods={d.periods}
               items={d.items}
               slots={d.slots}
-              coverage={d.coverage}
-              periodTop={d.period_top}
-              periodMinutes={d.period_minutes}
               granularity={d.granularity}
               kind={kind}
             />

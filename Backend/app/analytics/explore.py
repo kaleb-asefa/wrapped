@@ -134,9 +134,7 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
     Scores decay smoothly (recent periods weigh most), so lines glide instead of jumping when an
     old period leaves a fixed window. Who gets a line follows the challenger weights above. Drawn
     lines get their position in that order; off-chart periods are reported as `slots + 1` so lines
-    dive below the axis. `coverage` is the share of each period's decayed listening that the drawn
-    lines account for. `period_top` (most played that period, or null) and `period_minutes` say
-    what happened in the period itself, which the standings smooth over.
+    dive below the axis.
     """
     key = key_sql(kind)
     where = "WHERE album IS NOT NULL" if kind == "albums" else ""
@@ -160,26 +158,6 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
         SELECT i, k, s FROM scored WHERE s > 0
         """
     )
-    per_rows = ctx.rows(
-        f"""
-        WITH per AS ({per}),
-        raw AS (
-            SELECT date_trunc('{gran}', d) AS per, {key} AS k, {group_select(kind)}, sum(mins) AS m
-            FROM p {where} GROUP BY 1, 2
-        ),
-        top AS (
-            SELECT per, name, artist, m, sum(m) OVER (PARTITION BY per) AS tot,
-                   row_number() OVER (PARTITION BY per ORDER BY m DESC, k) AS r
-            FROM raw
-        ),
-        grid AS (
-            SELECT per.i, 0 AS k, coalesce(top.tot, 0) AS m, top.name, top.artist, top.m AS top_m
-            FROM per LEFT JOIN top ON top.per = per.per AND top.r = 1
-        )
-        SELECT m, name, artist, top_m, {decay} AS s FROM grid ORDER BY i
-        """
-    )
-    total = [r["s"] for r in per_rows]
     periods = [
         r["per"]
         for r in ctx.rows(
@@ -191,12 +169,9 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
     for r in rows:
         scores[r["i"]][r["k"]] = r["s"]
     ranks: dict[str, list[float]] = {}
-    coverage = []
     for i, drawn in enumerate(_pick_challenger(scores, slots)):
         for j, k in enumerate(drawn):
             ranks.setdefault(k, [slots + 1] * n)[i] = j + 1
-        shown = sum(scores[i][k] for k in drawn)
-        coverage.append(round(shown / total[i], 3) if total[i] else 0)
     info = _entities(ctx, kind, list(ranks))
     items = []
     for k, rk in ranks.items():
@@ -211,12 +186,6 @@ def climb(ctx: Ctx, kind: str = "artists", slots: int = 10) -> dict[str, Any]:
         "slots": slots,
         "periods": periods,
         "items": items,
-        "coverage": coverage,
-        "period_top": [
-            {"name": r["name"], "artist": r["artist"], "minutes": round(r["top_m"], 1)} if r["name"] else None
-            for r in per_rows
-        ],
-        "period_minutes": [round(r["m"], 1) for r in per_rows],
     }
 
 

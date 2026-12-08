@@ -354,11 +354,7 @@ def test_climb_follows_each_eras_favourites():
         assert 7 < line["Fling 05"][5] <= 10 and line["Fling 05"][7:] == [11] * 5
         # drawn lines are ranked against each other, so the top slot is always filled
         assert all(any(i["ranks"][p] == 1 for i in climb["items"]) for p in range(n))
-        assert len(climb["coverage"]) == n and all(0 < c <= 1 for c in climb["coverage"])
-        # what each month itself looked like: its most played artist and total minutes
-        assert climb["period_top"][0] == {"name": "Era", "artist": "Era", "minutes": 180.0}
-        assert climb["period_top"][5]["name"] == "Fling 05"
-        assert climb["period_minutes"][0] == (204 + 60) * 3
+        assert set(climb) == {"kind", "granularity", "slots", "periods", "items"}
         assert client.get("/api/explore/climb?kind=tracks", headers=h).status_code == 422
 
 
