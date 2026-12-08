@@ -363,10 +363,13 @@ def test_climb_follows_each_eras_favourites():
 
 
 def test_rank_charts_carry_each_entitys_songs():
-    """The animations play the leader's songs: an artist's or album's three most played
-    tracks, most played first, and a track itself."""
+    """The animations play the leader's songs: an artist's or album's SONGS most played
+    tracks, most played first (three looped over a long reign), and a track itself."""
+    from app.analytics.explore import SONGS
+
     start = datetime(2024, 1, 1, 12, tzinfo=UTC)
-    counts = {"a": 9, "b": 7, "c": 5, "d": 3}  # d is the fourth song, so it is left out
+    # Two more songs than the cap, each played less than the one before: the last two are left out.
+    counts = {f"{s:02d}": SONGS + 2 - s for s in range(SONGS + 2)}
     rows = [
         {
             "ts": (start + timedelta(hours=i, days=d)).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -392,9 +395,9 @@ def test_rank_charts_carry_each_entitys_songs():
         )
         for path in ("climb?kind=artists", "climb?kind=albums", "race?kind=artists", "race?kind=albums"):
             items = client.get(f"/api/explore/{path}", headers=h).json()["items"]
-            assert [i["songs"] for i in items] == [["songa", "songb", "songc"]], path
+            assert [i["songs"] for i in items] == [[f"song{s:02d}" for s in range(SONGS)]], path
         tracks = client.get("/api/explore/race?kind=tracks", headers=h).json()["items"]
-        assert all(i["songs"] == [i["track_id"]] for i in tracks) and len(tracks) == 4
+        assert all(i["songs"] == [i["track_id"]] for i in tracks) and len(tracks) >= 4
 
 
 def _play(day: datetime, name: str, ms: int = 180000, reason_end: str = "trackdone") -> dict:

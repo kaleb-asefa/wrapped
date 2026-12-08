@@ -47,9 +47,14 @@ def _period_grid_sql(gran: str) -> str:
     """
 
 
+# A long reign (an artist at #1 for most of all time) moves to a new song every 12 s of the
+# animation; three songs looped over and over, so give the soundtrack plenty to work through.
+SONGS = 20
+
+
 def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
     """Display fields per key, plus `songs`: the entity's most played track ids in the period
-    (up to 3; a track is its own one song), which the animations play while it leads."""
+    (up to SONGS; a track is its own one song), which the animations play while it leads."""
     if not keys:
         return {}
     key = key_sql(kind)
@@ -67,7 +72,7 @@ def _entities(ctx: Ctx, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]
             SELECT {key} AS k, track_id, sum(mins) AS m FROM p
             WHERE list_contains(?, {key}) AND track_id IS NOT NULL GROUP BY 1, 2
         )
-        SELECT k, list(track_id ORDER BY m DESC, track_id)[1:3] AS songs FROM t GROUP BY k
+        SELECT k, list(track_id ORDER BY m DESC, track_id)[1:{SONGS}] AS songs FROM t GROUP BY k
         """,
         [keys],
     ):
