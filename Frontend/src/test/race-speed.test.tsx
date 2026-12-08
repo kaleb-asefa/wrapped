@@ -50,6 +50,15 @@ describe("race speed", () => {
     ],
   ] as const;
 
+  // Opening on the last frame would give the ending away before the race is played.
+  it.each(charts)("%s opens on the first period, waiting to play", (_, chart) => {
+    render(chart());
+    expect(screen.getByText("January 2024")).toBeInTheDocument();
+    expect(screen.queryByText("March 2024")).not.toBeInTheDocument();
+    // the overlay play button, on top of the one in the controls
+    expect(screen.getAllByRole("button", { name: "Play" })).toHaveLength(2);
+  });
+
   it.each(charts)("%s offers 0.25× to 2× and starts at 0.5×", (_, chart) => {
     render(chart());
     const buttons = speedButtons();

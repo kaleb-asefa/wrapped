@@ -621,7 +621,7 @@ const AXIS_TOP = 18;
 const GAP = 8;
 const LANE = 44;
 
-/** Cumulative-minutes bar race; the final frame is the leaderboard for the period. */
+/** Cumulative-minutes bar race; it opens on the first period and ends on the period's leaderboard. */
 export function BarRace({
   periods,
   items,
@@ -653,7 +653,8 @@ export function BarRace({
   const tl = useTimeline(
     n,
     granularity === "week" ? BAR_SECONDS.week : BAR_SECONDS.month,
-    Math.max(0, n - 1),
+    // Start at the first period, like the rank race, so the ending isn't given away.
+    0,
     (dt, progress) => {
       const m = motion.current;
       const { values, rank } = standings(series, progress, m.rank);
@@ -868,6 +869,17 @@ export function BarRace({
             );
           })}
         </ol>
+        {!tl.playing && tl.progress === 0 && (
+          <button
+            onClick={tl.toggle}
+            className="absolute inset-0 z-20 grid place-items-center rounded-2xl bg-background/30 backdrop-blur-[2px] transition hover:bg-background/20"
+            aria-label="Play"
+          >
+            <span className="grid size-16 place-items-center rounded-full bg-primary text-primary-foreground shadow-glow">
+              <Play className="size-7 translate-x-0.5" />
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );
