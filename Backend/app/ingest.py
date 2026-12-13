@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import duckdb
+
 from . import db
 
 EXTENDED_COLUMNS = {
@@ -241,6 +243,35 @@ def _load(sid: str, uploads: list[tuple[str, bytes]], tz: str | None, source: st
     finally:
         cur.close()
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def touch_session(sid: str) -> None:
+    """Note a visit, so only sessions nobody opens expire. Written at most once a day."""
+    cur = db.cursor()
+    try:
+        cur.execute(
+            "UPDATE sessions SET seen = now()::TIMESTAMP "
+            "WHERE id = ? AND greatest(updated, seen) < now()::TIMESTAMP - to_days(1)",
+            [sid],
+        )
+    except duckdb.TransactionException:
+        pass  # a parallel request or upload is writing the same row, which counts as the visit
+    finally:
+        cur.close()
+
+
+def delete_expired(days: int) -> int:
+    """Delete sessions with no visit or upload for `days` days. Returns how many."""
+    cur = db.cursor()
+    try:
+        stale = cur.execute(
+            "SELECT id FROM sessions WHERE greatest(updated, seen) < now()::TIMESTAMP - to_days(?)", [days]
+        ).fetchall()
+    finally:
+        cur.close()
+    for (sid,) in stale:
+        delete_session(sid)
+    return len(stale)
 
 
 def delete_session(sid: str) -> None:

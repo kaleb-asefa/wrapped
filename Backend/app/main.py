@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import logging
@@ -31,21 +32,29 @@ class JSON(Response):
         return orjson.dumps(content, option=orjson.OPT_NON_STR_KEYS | orjson.OPT_SERIALIZE_NUMPY)
 
 
+async def _delete_expired() -> None:
+    removed = await run_in_threadpool(ingest.delete_expired, settings.session_ttl_days)
+    if removed:
+        log.info("removed %d expired sessions", removed)
+
+
+async def _daily_cleanup() -> None:
+    # The server runs for months between restarts, so cleaning up at startup alone would keep
+    # abandoned histories far past the 30 days the privacy page promises.
+    while True:
+        await asyncio.sleep(24 * 3600)
+        try:
+            await _delete_expired()
+        except Exception:
+            log.exception("session cleanup failed")  # try again tomorrow
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    cur = db.cursor()
-    try:
-        stale = cur.execute(
-            "SELECT id FROM sessions WHERE updated < now()::TIMESTAMP - to_days(?)",
-            [settings.session_ttl_days],
-        ).fetchall()
-    finally:
-        cur.close()
-    for (sid,) in stale:
-        ingest.delete_session(sid)
-    if stale:
-        log.info("removed %d expired sessions", len(stale))
+    await _delete_expired()
+    cleanup = asyncio.create_task(_daily_cleanup())
     yield
+    cleanup.cancel()
     await net.aclose()
     db.close()
 
@@ -121,6 +130,8 @@ def _session_info(sid: str) -> dict[str, Any]:
 async def session_status(x_session: SessionHeader = None):
     sid = _sid(x_session)
     info = await run_in_threadpool(_session_info, sid)
+    if info["loaded"]:
+        await run_in_threadpool(ingest.touch_session, sid)
     # Enrichment progress lives in memory: resume it after a server restart.
     # Already-fetched items are skipped, so this is a no-op once everything is cached.
     if info["loaded"] and info["enrichment"]["state"] == "idle":

@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     tz VARCHAR,
     source VARCHAR,
     created TIMESTAMP DEFAULT current_timestamp,
-    updated TIMESTAMP DEFAULT current_timestamp
+    updated TIMESTAMP DEFAULT current_timestamp, -- last upload
+    seen TIMESTAMP                               -- last visit, to the day (see ingest.touch_session)
 );
 CREATE TABLE IF NOT EXISTS plays (
     sid VARCHAR NOT NULL,
@@ -145,6 +146,7 @@ def connection() -> duckdb.DuckDBPyConnection:
             _con.execute(SCHEMA)
             # CREATE TABLE IF NOT EXISTS leaves older files without later columns.
             _con.execute("ALTER TABLE track_meta ADD COLUMN IF NOT EXISTS deezer_id BIGINT")
+            _con.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS seen TIMESTAMP")
         return _con
 
 

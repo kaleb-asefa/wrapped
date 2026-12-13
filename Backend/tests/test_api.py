@@ -1313,3 +1313,66 @@ def test_imports_run_one_at_a_time():
     assert done.wait(10)
     worker.join()
     ingest.delete_session("lock-test")
+
+
+def test_sessions_expire_after_the_last_visit():
+    from app import db, ingest
+
+    files = [("files", ("Streaming_History_Audio_2024.json", _fixture(days=5), "application/json"))]
+    visitor, gone, recent = (
+        {"X-Session": f"expiry-test-{n}-00000000"} for n in ("visitor", "gone", "recent")
+    )
+
+    def age(headers, days, seen_days=None):
+        db.cursor().execute(
+            "UPDATE sessions SET updated = now()::TIMESTAMP - to_days(?), "
+            "seen = now()::TIMESTAMP - to_days(?::INTEGER) WHERE id = ?",
+            [days, seen_days, headers["X-Session"]],
+        )
+
+    def loaded(client, headers):
+        return client.get("/api/session", headers=headers).json()["loaded"]
+
+    with TestClient(app) as client:
+        for h in (visitor, gone, recent):
+            upload(client, h, files)
+        age(visitor, 45, seen_days=20)
+        assert loaded(client, visitor)  # this visit restarts the 30 days
+        age(gone, 45, seen_days=31)
+        age(recent, 29)  # never visited since the upload: the upload counts
+        seen = db.cursor().execute(
+            "SELECT seen > now()::TIMESTAMP - to_days(1) FROM sessions WHERE id = ?", [visitor["X-Session"]]
+        )
+        assert seen.fetchone() == (True,)
+
+        assert ingest.delete_expired(30) == 1
+        assert not loaded(client, gone)
+        assert loaded(client, visitor) and loaded(client, recent)
+        left = db.cursor().execute("SELECT count(*) FROM plays WHERE sid = ?", [gone["X-Session"]]).fetchone()
+        assert left == (0,)
+        for h in (visitor, recent):
+            client.delete("/api/session", headers=h)
+
+
+def test_cleanup_repeats_while_the_server_runs(monkeypatch):
+    import asyncio
+
+    from app import main
+
+    runs = []
+
+    async def sleep(seconds):
+        if len(runs) == 2:
+            raise asyncio.CancelledError
+        assert seconds == 24 * 3600
+
+    async def cleanup():
+        runs.append(1)
+        if len(runs) == 1:
+            raise RuntimeError("one bad day must not stop the next")
+
+    monkeypatch.setattr(main.asyncio, "sleep", sleep)
+    monkeypatch.setattr(main, "_delete_expired", cleanup)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(main._daily_cleanup())
+    assert len(runs) == 2
