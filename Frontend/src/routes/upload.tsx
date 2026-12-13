@@ -5,6 +5,7 @@ import {
   FileArchive,
   FileJson,
   Info,
+  Lock,
   Loader2,
   Trash2,
   TriangleAlert,
@@ -182,6 +183,15 @@ function UploadPage() {
             <div className="flex gap-3">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
               <span>Re-uploading is safe: duplicate plays are detected and ignored.</span>
+            </div>
+            <div className="flex gap-3">
+              <Lock className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                Deleted about 30 days after your last visit, or whenever you want.{" "}
+                <Link to="/privacy" className="font-semibold underline underline-offset-4">
+                  What's stored
+                </Link>
+              </span>
             </div>
           </div>
 

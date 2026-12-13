@@ -251,7 +251,10 @@ function Landing() {
       </main>
 
       <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
-        <Heart className="mr-1 inline size-3 text-primary" /> Rewind. Not affiliated with Spotify.
+        <Heart className="mr-1 inline size-3 text-primary" /> Rewind. Not affiliated with Spotify.{" "}
+        <Link to="/privacy" className="underline underline-offset-4 hover:text-foreground">
+          Privacy
+        </Link>
       </footer>
     </div>
   );
