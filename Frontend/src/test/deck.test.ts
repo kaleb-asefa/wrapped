@@ -8,7 +8,10 @@ import type { DeckData } from "@/lib/deck/types";
 const api = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
 
 /** A 2D context that draws nothing and records every string passed to fillText. */
 function fakeCtx() {
@@ -104,6 +107,15 @@ describe("vibeOf", () => {
 });
 
 describe("buildDeck", () => {
+  it("shows the site's address on every card", () => {
+    vi.stubEnv("VITE_SITE_URL", "https://rewind.example.com");
+    for (const card of buildDeck(deckData())) {
+      const { ctx, texts } = fakeCtx();
+      card.render(ctx);
+      expect(texts, card.title).toContain("rewind.example.com");
+    }
+  });
+
   it("has nine portrait cards in the old story's order and a landscape recap per year", () => {
     const deck = buildDeck(deckData());
     expect(deck.map((c) => c.title)).toEqual([

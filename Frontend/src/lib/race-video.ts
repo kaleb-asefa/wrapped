@@ -16,6 +16,7 @@ import {
   targetSlots,
 } from "@/lib/race";
 import { RANK_SECONDS, drawnLeader, lineColors, periodLabel, rankScene } from "@/lib/rank-scene";
+import { shareMark } from "@/lib/site";
 import { planSoundtrack } from "@/lib/soundtrack";
 import { VIDEO_FPS, VIDEO_H, VIDEO_W, loadImages, mixSoundtrack, renderVideo } from "@/lib/video";
 
@@ -134,7 +135,7 @@ function header(ctx: CanvasRenderingContext2D, title: string, sub: string, now: 
   ctx.textAlign = "left";
   ctx.fillStyle = C.primary;
   ctx.font = `700 22px ${MONO}`;
-  ctx.fillText("REWIND", M, M + 4);
+  ctx.fillText(shareMark(), M, M + 4);
   ctx.fillStyle = C.fg;
   ctx.font = `800 56px ${SANS}`;
   ctx.fillText(fit(ctx, title, room), M, M + 70);

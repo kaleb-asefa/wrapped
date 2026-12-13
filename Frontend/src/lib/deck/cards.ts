@@ -4,12 +4,13 @@
  * The deck (cards, recaps, story controls) comes from rewind-v2. The intro and the yearly
  * recaps keep v2's dark-and-green look (v2.ts); every other card has the old Wrapped story's:
  * one soft diagonal gradient per card, the serif "Rewind." logo, small letter-spaced kickers
- * in white/70, white type for names and white/70–80 for the rest, and "made with rewind" at
+ * in white/70, white type for names and white/70–80 for the rest, and the site's address at
  * the foot. Those are laid out in the old story's CSS units (432×768, Tailwind sizes) and
  * scaled 2.5× onto the 1080×1920 canvas.
  */
 import { duration, fmt, hue } from "@/lib/format";
 import { trackPreview } from "@/lib/preview";
+import { shareMark } from "@/lib/site";
 
 import { LANDSCAPE, PORTRAIT } from "./size";
 import type { Card, DeckData, DeckItem, Mood } from "./types";
@@ -189,7 +190,7 @@ interface Block {
 
 /**
  * A portrait card the way the old story drew a slide: gradient, logo top-left, content
- * stacked and centred between pt-16 and pb-10, "made with rewind" at the foot.
+ * stacked and centred between pt-16 and pb-10, the site's address at the foot.
  */
 function portrait(
   ctx: CanvasRenderingContext2D,
@@ -216,11 +217,9 @@ function portrait(
     y += b.h;
   }
   align("center");
-  p.font(400, 10);
-  p.ls(1);
-  ctx.fillStyle = white(0.5);
-  ctx.fillText("MADE WITH REWIND", CSS.w / 2, CSS.h - 20 - 7);
-  p.ls(0);
+  p.font(600, 13);
+  ctx.fillStyle = white(0.75);
+  ctx.fillText(shareMark(), CSS.w / 2, CSS.h - 20 - 7);
   ctx.restore();
 }
 

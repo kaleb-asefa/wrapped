@@ -1,9 +1,4 @@
-/**
- * Public address of the site, e.g. https://rewind.example.com. Baked in at build time like
- * API_PROXY_TARGET. Link previews (WhatsApp, X, Discord, iMessage) ignore relative image URLs,
- * so og:image and og:url are only complete once this is set.
- */
-const SITE_URL = (import.meta.env.VITE_SITE_URL as string | undefined) ?? "";
+import { siteUrl } from "./site";
 
 const TITLE = "Rewind — Your whole Spotify history, decoded";
 // For search results; the preview cards get the shorter line.
@@ -13,11 +8,13 @@ const CARD_DESCRIPTION = "Way more than Wrapped. Every stream since day one.";
 const IMAGE = "/og.jpg";
 const IMAGE_ALT = "Rewind. Your whole Spotify history, every year, not just this one.";
 
-export function siteHead(url: string = SITE_URL) {
-  const siteUrl = url.replace(/\/$/, "");
-  const image = `${siteUrl}${IMAGE}`;
+export function siteHead() {
+  // Link previews (WhatsApp, X, Discord, iMessage) ignore relative image URLs, so og:image and
+  // og:url are only complete once the site's address is set.
+  const url = siteUrl();
+  const image = `${url}${IMAGE}`;
   // Every page shows the visitor's own data, so a shared link always previews as the home page.
-  const page = siteUrl ? [{ property: "og:url", content: `${siteUrl}/` }] : [];
+  const page = url ? [{ property: "og:url", content: `${url}/` }] : [];
 
   return {
     meta: [

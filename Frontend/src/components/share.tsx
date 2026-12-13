@@ -14,6 +14,7 @@ import {
 import type { AnyRow } from "@/lib/api";
 import { duration, fmt } from "@/lib/format";
 import { exportNode } from "@/lib/share-files";
+import { shareMark } from "@/lib/site";
 
 export function ShareActions({
   target,
@@ -124,8 +125,8 @@ export function TopShareCard({
           </li>
         ))}
       </ol>
-      <div className="relative text-center text-[10px] tracking-widest text-white/40 uppercase">
-        made with rewind
+      <div className="relative text-center text-xs font-semibold tracking-wide text-white/70">
+        {shareMark()}
       </div>
     </div>
   );

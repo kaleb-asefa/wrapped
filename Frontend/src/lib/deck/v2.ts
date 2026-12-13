@@ -1,8 +1,10 @@
 /**
  * rewind-v2's own intro and yearly recap cards, kept in v2's dark-and-green look (the user
  * prefers these two that way; every other card uses the old story's look, see cards.ts).
- * Copied unchanged from v2's share deck renderers.
+ * Copied from v2's share deck renderers; only the site's address beside the logo is new.
  */
+import { shareMark } from "@/lib/site";
+
 import { LANDSCAPE, PORTRAIT } from "./size";
 import type { DeckData, DeckItem, Recap } from "./types";
 
@@ -82,6 +84,10 @@ function painter(ctx: CanvasRenderingContext2D, CW: number, CH: number) {
     ctx.font = `800 42px ${FONT}`;
     ctx.fillStyle = WHITE;
     ctx.fillText("Rewind", x + 42, y);
+    const after = x + 42 + ctx.measureText("Rewind").width + 22;
+    ctx.font = `600 26px ${FONT}`;
+    ctx.fillStyle = GRAY;
+    ctx.fillText(shareMark(), after, y);
   };
   const cover = (
     img: HTMLImageElement | null | undefined,

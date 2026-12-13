@@ -141,7 +141,7 @@ LISTENING", "2025 LISTENING"); each recap is 1920×1080 with top tiles, activity
 totals and never skipped (the latest three years on All time, the year itself on a year).
 Every other card has the old Wrapped story's look: one soft diagonal gradient per card (the
 old six: green, pink, amber, blue, teal, red), the serif "Rewind." logo, small letter-spaced
-kickers in white/70, white names, white/70–80 for the rest, "made with rewind" at the foot,
+kickers in white/70, white names, white/70–80 for the rest, the site's address at the foot (`shareMark()`, on every shared image),
 laid out in the old 432×768 CSS units and scaled onto 1080×1920. Order: intro, minutes, top
 genre, top artist, top artists, song of the period, top songs, top albums, vibe, most played vs most chosen (from `/api/played`, shown only when they differ), recaps. The
 preview canvas is the exported image, scaled to fit the window with its controls. It plays like a story: progress

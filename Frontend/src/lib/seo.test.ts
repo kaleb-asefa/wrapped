@@ -5,9 +5,12 @@ function content(meta: ReturnType<typeof siteHead>["meta"], key: string) {
     ?.content;
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("siteHead", () => {
   it("points link previews at the absolute image and page once the site URL is known", () => {
-    const { meta } = siteHead("https://rewind.example.com/");
+    vi.stubEnv("VITE_SITE_URL", "https://rewind.example.com/");
+    const { meta } = siteHead();
 
     expect(content(meta, "og:image")).toBe("https://rewind.example.com/og.jpg");
     expect(content(meta, "twitter:image")).toBe("https://rewind.example.com/og.jpg");
@@ -19,14 +22,15 @@ describe("siteHead", () => {
   });
 
   it("falls back to a relative image and no og:url without a site URL", () => {
-    const { meta } = siteHead("");
+    vi.stubEnv("VITE_SITE_URL", "");
+    const { meta } = siteHead();
 
     expect(content(meta, "og:image")).toBe("/og.jpg");
     expect(content(meta, "og:url")).toBeUndefined();
   });
 
   it("links the favicon and the home-screen icon", () => {
-    const hrefs = siteHead("").links.map((l) => l.href);
+    const hrefs = siteHead().links.map((l) => l.href);
 
     expect(hrefs).toEqual(["/favicon.ico", "/apple-touch-icon.png"]);
   });
