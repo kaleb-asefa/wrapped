@@ -2,7 +2,7 @@
 
 Private analytics for a user's Spotify streaming history export. No accounts: each browser
 gets an anonymous session id (`X-Session` header, stored in localStorage). All sessions share
-one DuckDB file; sessions idle for 30 days are deleted at startup.
+one DuckDB file; sessions not visited for 30 days are deleted (checked daily).
 
 ## Stack
 

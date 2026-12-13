@@ -51,7 +51,7 @@ Every page respects the period picker: all time, last 30/90/180/365 days, or any
   Video files are skipped, timestamps are converted to the uploader's timezone, and duplicates are
   ignored so re-uploading is safe.
 * **Storage:** one DuckDB file (`Backend/data/wrapped.duckdb`). Each browser gets an anonymous
-  session id (`X-Session` header); sessions idle for 30 days are deleted at startup.
+  session id (`X-Session` header); sessions not visited for 30 days are deleted (checked daily).
 * **Enrichment** (background, free, no API keys): ReccoBeats → audio features + popularity,
   Deezer → release dates, BPM, artwork, previews, MusicBrainz → genres. Results are cached and
   shared across sessions. The header shows progress; Sound/Taste chapters fill in automatically.

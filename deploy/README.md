@@ -94,8 +94,8 @@ free -h                                          # memory and swap use
 du -sh /var/lib/rewind                           # database size
 ```
 
-- **Data** lives in `/var/lib/rewind/wrapped.duckdb`. Sessions idle for 30 days are deleted
-  when the API starts. To back it up, stop the API first (`sudo systemctl stop rewind-api`),
+- **Data** lives in `/var/lib/rewind/wrapped.duckdb`. Sessions not visited for 30 days are
+  deleted by a daily check. To back it up, stop the API first (`sudo systemctl stop rewind-api`),
   copy `wrapped.duckdb*`, then start it again.
 - **Settings** are the `Environment=` lines in `deploy/rewind-api.service` (see
   `Backend/.env.example` for all `WRAPPED_*` options); memory limits are in `limits.sh`.
