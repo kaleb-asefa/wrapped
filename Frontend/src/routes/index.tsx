@@ -22,6 +22,7 @@ import { motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { BuiltBy } from "@/components/contact";
 import { Cover, Kicker } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
@@ -250,7 +251,10 @@ function Landing() {
         </section>
       </main>
 
-      <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
+      <footer className="border-t border-border/60 px-6 py-8 text-center text-xs text-muted-foreground">
+        <p className="mb-3 text-sm">
+          <BuiltBy />
+        </p>
         <Heart className="mr-1 inline size-3 text-primary" /> Rewind. Not affiliated with Spotify.{" "}
         <Link to="/privacy" className="underline underline-offset-4 hover:text-foreground">
           Privacy

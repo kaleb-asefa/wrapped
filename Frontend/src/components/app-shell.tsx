@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { BuiltBy } from "@/components/contact";
 import { Cover, Kicker, Loading, NoDataCta } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
@@ -298,7 +299,10 @@ export function AppShell({ children, wide }: { children: ReactNode; wide?: boole
               </Link>
             </span>
           </div>
-          <span className="text-center">Metadata from ReccoBeats, Deezer & MusicBrainz</span>
+          <div className="flex flex-col gap-1 text-center md:text-right">
+            <BuiltBy />
+            <span>Metadata from ReccoBeats, Deezer & MusicBrainz</span>
+          </div>
         </div>
       </footer>
     </div>

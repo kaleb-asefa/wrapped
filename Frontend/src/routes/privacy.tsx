@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { BuiltBy } from "@/components/contact";
 import { Kicker } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 
@@ -84,6 +85,13 @@ function PrivacyPage() {
           <p>
             The server logs technical details, such as IP addresses and the pages requested, to keep
             the site working.
+          </p>
+        </Section>
+
+        <Section title="Questions">
+          <p>Ask about your data, or anything else, on Telegram or by email.</p>
+          <p>
+            <BuiltBy />
           </p>
         </Section>
 
