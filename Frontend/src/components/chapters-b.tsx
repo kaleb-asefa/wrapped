@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, Moon, Sparkles, Sun } from "lucide-react";
-import { useState } from "react";
+import { Moon, Sparkles, Sun } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -293,7 +292,6 @@ export function DiscoveryChapter() {
 
 export function ForgottenFavourites({ d }: { d: AnyRow }) {
   const tracks: AnyRow[] = d.tracks;
-  const links = tracks.filter((t) => t.track_id).map((t) => spotifyTrackUrl(t.track_id));
   return (
     <Panel
       title="Songs you forgot you loved"
@@ -303,7 +301,6 @@ export function ForgottenFavourites({ d }: { d: AnyRow }) {
           {d.quiet_days} days before your history ends, most played first.
         </>
       }
-      action={links.length > 0 && <CopyLinks links={links} />}
     >
       {tracks.length ? (
         <div className="grid gap-x-6 sm:grid-cols-2">
@@ -329,29 +326,6 @@ export function ForgottenFavourites({ d }: { d: AnyRow }) {
         </p>
       )}
     </Panel>
-  );
-}
-
-const spotifyTrackUrl = (id: string) => `https://open.spotify.com/track/${id}`;
-
-/** Spotify desktop adds every track when a list of track links is pasted into a playlist, so
- *  this gets the songs back without asking for a Spotify login. */
-function CopyLinks({ links }: { links: string[] }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(links.join("\n"));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-  return (
-    <button
-      onClick={copy}
-      title="Paste into a Spotify desktop playlist to add them all"
-      className="flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm font-semibold transition hover:bg-primary/15 hover:text-primary"
-    >
-      {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-      {copied ? "Copied" : "Copy Spotify links"}
-    </button>
   );
 }
 

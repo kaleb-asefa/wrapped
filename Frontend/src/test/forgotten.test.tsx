@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ForgottenFavourites } from "@/components/chapters-b";
 
@@ -19,14 +19,8 @@ const track = (name: string, track_id: string | null) => ({
   quiet_days: 140,
 });
 
-afterEach(() => {
-  Reflect.deleteProperty(navigator, "clipboard");
-});
-
 describe("ForgottenFavourites", () => {
-  it("copies a Spotify link for every song that has a track id", async () => {
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  it("lists the songs with no count, caption or copy button", () => {
     render(
       <ForgottenFavourites
         d={{
@@ -37,16 +31,11 @@ describe("ForgottenFavourites", () => {
         }}
       />,
     );
-    // only the title and the songs: no count, caption or track-record line
+    expect(screen.getByText("Three")).toBeTruthy();
     expect(screen.queryByText(/37 songs/)).toBeNull();
     expect(screen.queryByText(/top 3 shown/)).toBeNull();
     expect(screen.queryByText(/got played again/)).toBeNull();
-    expect(screen.getByText("Three")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByText("Copy Spotify links")));
-    expect(writeText).toHaveBeenCalledWith(
-      "https://open.spotify.com/track/abc\nhttps://open.spotify.com/track/def",
-    );
-    expect(screen.getByText("Copied")).toBeTruthy();
+    expect(screen.queryByText("Copy Spotify links")).toBeNull();
   });
 
   it("says so plainly when nothing has gone quiet", () => {
