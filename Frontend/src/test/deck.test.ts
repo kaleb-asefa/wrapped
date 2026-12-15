@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildDeck, LANDSCAPE, PORTRAIT, vibeOf } from "@/lib/deck/cards";
-import { heatLevels, loadDeckData, recapYears } from "@/lib/deck/data";
+import { heatLevels, loadDeckData, openingSong, recapYears } from "@/lib/deck/data";
 import type { DeckData } from "@/lib/deck/types";
 
 const api = vi.hoisted(() => vi.fn());
@@ -53,6 +53,7 @@ const deckData = (): DeckData => ({
   totalMinutes: 63152,
   vibe: "intense",
   choice: null,
+  opener: null,
   obsession: null,
   recaps: [
     {
@@ -180,6 +181,17 @@ describe("buildDeck", () => {
     ]);
   });
 
+  it("opens with the opening song under the first four cards", () => {
+    const d = deckData();
+    d.opener = item("Session 32", { trackId: "s32" });
+    d.tracks[0]!.trackId = "snooze";
+    const audio = buildDeck(d).map((c) => c.audio ?? null);
+    expect(audio.slice(0, 5)).toEqual([
+      ...Array(4).fill("/api/preview/track?id=s32"),
+      "/api/preview/track?id=snooze",
+    ]);
+  });
+
   it("keeps the #1 song playing when the top album has no known track", () => {
     const d = deckData();
     d.tracks[0]!.trackId = "snooze";
@@ -295,6 +307,48 @@ describe("buildDeck", () => {
     expect(deck).toHaveLength(1);
     deck[0]?.render(ctx);
     expect(texts.join(" ")).toContain("Nothing to share yet");
+  });
+});
+
+describe("openingSong", () => {
+  const row = (id: string, rank: number) => ({ id, name: id, rank, track_id: id });
+  const serve = (byPlays: object[], byMinutes: object[]) =>
+    api.mockImplementation(async (_: string, { params }: { params: { metric?: string } }) => ({
+      items: params.metric === "streams" ? byPlays : byMinutes,
+    }));
+
+  it("picks the most played song the minutes chart ranks lowest, past the top 5", async () => {
+    // Session 32 is played often but short, so minutes put it far down.
+    serve(
+      [
+        row("nobody", 1),
+        row("snooze", 2),
+        row("open-arms", 3),
+        row("session-32", 4),
+        row("exchange", 5),
+      ],
+      [
+        row("open-arms", 1),
+        row("nobody", 2),
+        row("snooze", 3),
+        row("exchange", 8),
+        row("session-32", 43),
+      ],
+    );
+    expect((await openingSong(new QueryClient(), "all"))?.trackId).toBe("session-32");
+    expect(api).toHaveBeenCalledWith("/api/top/tracks", {
+      params: { period: "all", metric: "streams", limit: 10 },
+    });
+  });
+
+  it("ranks a song past the minutes list lowest, keeping play order on ties", async () => {
+    serve([row("a", 1), row("b", 2), row("c", 3)], [row("a", 1)]);
+    expect((await openingSong(new QueryClient(), "all"))?.trackId).toBe("b");
+  });
+
+  it("never picks a song from the top 5 and has none without other songs", async () => {
+    serve([row("a", 1), row("b", 2)], [row("a", 1), row("b", 5)]);
+    expect(await openingSong(new QueryClient(), "all")).toBeNull();
   });
 });
 

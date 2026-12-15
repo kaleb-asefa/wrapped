@@ -597,6 +597,8 @@ export function buildDeck(d: DeckData | null): Card[] {
   // from it and keeps it through genre and vibe: four cards are 26 s, about a 30 s preview.
   const top = d.tracks[0]?.trackId;
   const song = top ? trackPreview(top) : null;
+  // The first four cards get their own song (26 s), so the story doesn't open in silence.
+  const opener = d.opener?.trackId ? trackPreview(d.opener.trackId) : null;
   const albumTop = d.albums[0]?.trackId;
   const albumSong = albumTop ? trackPreview(albumTop) : song;
   const playsLine = (it: DeckItem) =>
@@ -607,20 +609,26 @@ export function buildDeck(d: DeckData | null): Card[] {
       .filter(Boolean)
       .join(" · ");
   return [
-    card("Intro", (c) => cardIntro(c, d)),
-    card("Minutes", (c) => cardMinutes(c, d, 1)),
-    card("Top artist", (c) =>
-      cardHero(c, 2, "Your top artist", d.artists[0], {
-        circle: true,
-        nameSize: 36,
-        line: d.artists[0] ? playsLine(d.artists[0]) : "",
-      }),
+    card("Intro", (c) => cardIntro(c, d), opener),
+    card("Minutes", (c) => cardMinutes(c, d, 1), opener),
+    card(
+      "Top artist",
+      (c) =>
+        cardHero(c, 2, "Your top artist", d.artists[0], {
+          circle: true,
+          nameSize: 36,
+          line: d.artists[0] ? playsLine(d.artists[0]) : "",
+        }),
+      opener,
     ),
-    card("Top artists", (c) =>
-      cardList(c, 3, "Your top artists", d.artists, {
-        circle: true,
-        sub: (it) => duration(it.minutes),
-      }),
+    card(
+      "Top artists",
+      (c) =>
+        cardList(c, 3, "Your top artists", d.artists, {
+          circle: true,
+          sub: (it) => duration(it.minutes),
+        }),
+      opener,
     ),
     card(
       "Top song",

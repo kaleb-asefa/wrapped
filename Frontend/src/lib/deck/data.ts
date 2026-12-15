@@ -95,6 +95,33 @@ async function loadRecap(qc: QueryClient, year: number): Promise<Recap | null> {
   };
 }
 
+/** How many of the most played songs the opening song is drawn from. */
+const OPENER_POOL = 10;
+
+/**
+ * The song under the first cards: of the songs played most often, the one the minutes chart
+ * ranks lowest, leaving out the top 5 the deck shows later. A short song played over and over
+ * sits far down a chart ranked by minutes, so it never gets a card of its own; this gives it
+ * the opening. A song beyond the fetched minutes ranking counts as ranked lowest; ties keep
+ * the play-count order.
+ */
+export async function openingSong(qc: QueryClient, period: string): Promise<DeckItem | null> {
+  const [byPlays, byMinutes] = await Promise.all([
+    safe(
+      fetchApi<AnyRow>(qc, "/api/top/tracks", { period, metric: "streams", limit: OPENER_POOL }),
+    ),
+    safe(fetchApi<AnyRow>(qc, "/api/top/tracks", { period, limit: 50 })),
+  ]);
+  const minutesRank = new Map<string, number>(
+    ((byMinutes?.items ?? []) as AnyRow[]).map((r) => [r.id, r.rank]),
+  );
+  const rankOf = (r: AnyRow) => minutesRank.get(r.id) ?? Infinity;
+  let best: AnyRow | null = null;
+  for (const r of (byPlays?.items ?? []) as AnyRow[])
+    if (rankOf(r) > 5 && (!best || rankOf(r) > rankOf(best))) best = r;
+  return item(best);
+}
+
 /** Years that get a recap card: every year for all time, newest first; the year itself for a
  *  year. */
 export function recapYears(period: string, years: readonly number[]): number[] {
@@ -112,11 +139,12 @@ export async function loadDeckData(
     ["artists", "tracks", "albums", "genres"].map((k) => top(qc, k, period)),
   );
   if (!artists?.length && !tracks?.length) return null;
-  const [ov, sound, played, sup, recaps] = await Promise.all([
+  const [ov, sound, played, sup, opener, recaps] = await Promise.all([
     safe(fetchApi<AnyRow>(qc, "/api/overview", { period })),
     safe(fetchApi<AnyRow>(qc, "/api/explore/sound", { period })),
     safe(fetchApi<PlayedData>(qc, "/api/played", { period })),
     safe(fetchApi<AnyRow[]>(qc, "/api/superlatives", { period })),
+    openingSong(qc, period),
     Promise.all(recapYears(period, years).map((y) => loadRecap(qc, y))),
   ]);
   const t = ov?.totals ?? {};
@@ -135,6 +163,7 @@ export async function loadDeckData(
     totalMinutes: ov?.totals?.minutes ?? 0,
     vibe: sound?.headline ?? null,
     choice: chosen && mostPlayed ? { mostPlayed, chosen } : null,
+    opener,
     obsession: (obsession?.plays ?? 0) >= OBSESSION_MIN ? obsession : null,
     recaps: recaps.filter(
       (r): r is Recap => r !== null && (period !== "all" || r.heat.active_days >= RECAP_MIN_DAYS),

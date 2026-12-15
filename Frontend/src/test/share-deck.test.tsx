@@ -16,6 +16,7 @@ const data: DeckData = {
   totalMinutes: 100,
   vibe: null,
   choice: null,
+  opener: null,
   obsession: null,
   recaps: [],
 };

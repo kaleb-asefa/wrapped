@@ -58,6 +58,8 @@ export interface DeckData {
   /** Most played track vs the one chosen most; null when they are the same song: then there is
    *  no difference between played and picked to show. */
   choice: { mostPlayed: DeckItem; chosen: DeckItem } | null;
+  /** Plays under the first cards, before the #1 song is revealed (see `openingSong`). */
+  opener: DeckItem | null;
   /** The most plays of one song in a single day; null below OBSESSION_MIN plays. */
   obsession: DeckItem | null;
   recaps: Recap[];
