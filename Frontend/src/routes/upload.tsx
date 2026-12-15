@@ -178,11 +178,7 @@ function UploadPage() {
           <div className="glass space-y-3 rounded-3xl p-5 text-sm">
             <div className="flex gap-3">
               <Info className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
-                Times are converted to your timezone (
-                <b>{typeof window !== "undefined" ? tz() : ""}</b>) so the listening clock matches
-                your day.
-              </span>
+              <span>Play times will use your current timezone.</span>
             </div>
             <div className="flex gap-3">
               <TriangleAlert className="mt-0.5 size-4 shrink-0 text-chart-3" />
