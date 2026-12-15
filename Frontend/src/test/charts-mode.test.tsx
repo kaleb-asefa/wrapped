@@ -89,7 +89,7 @@ class SeenObserver {
   disconnect() {}
 }
 
-describe("Most skipped superlative", () => {
+describe("Standouts: most skipped", () => {
   it("shows skips out of plays, so a rate reads as a rate", async () => {
     vi.stubGlobal("IntersectionObserver", SeenObserver);
     vi.stubGlobal(
@@ -122,6 +122,7 @@ describe("Most skipped superlative", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText("skips of 66 plays")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Standouts" })).toBeInTheDocument();
     expect(screen.getByText("62")).toBeInTheDocument();
   });
 });

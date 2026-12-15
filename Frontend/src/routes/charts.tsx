@@ -278,7 +278,7 @@ function Charts() {
       )}
 
       <section ref={sup.ref}>
-        <h2 className="text-2xl font-black tracking-tight">Superlatives</h2>
+        <h2 className="text-2xl font-black tracking-tight">Standouts</h2>
         <p className="text-muted-foreground">The stories hidden in your history.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {sup.data?.map((card, i) => (
