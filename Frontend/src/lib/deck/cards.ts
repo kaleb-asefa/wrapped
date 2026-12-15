@@ -8,7 +8,7 @@
  * the foot. Those are laid out in the old story's CSS units (432×768, Tailwind sizes) and
  * scaled 2.5× onto the 1080×1920 canvas.
  */
-import { duration, fmt, hue } from "@/lib/format";
+import { date, duration, fmt, hue } from "@/lib/format";
 import { trackPreview } from "@/lib/preview";
 import { shareMark } from "@/lib/site";
 
@@ -583,8 +583,8 @@ export function cardLoading(ctx: CanvasRenderingContext2D) {
 }
 
 /** The deck: the old story's cards with the tops first (artists, songs, albums, each a hero
- *  card then its top 5), then genre and vibe, then one landscape recap per year. Backgrounds
- *  cycle so neighbouring cards never share one. */
+ *  card then its top 5), then genre, vibe and the song stories, then one landscape recap per
+ *  year. Backgrounds cycle so neighbouring cards never share one. */
 export function buildDeck(d: DeckData | null): Card[] {
   const card = (title: string, render: Card["render"], audio?: string | null): Card => ({
     title,
@@ -655,11 +655,25 @@ export function buildDeck(d: DeckData | null): Card[] {
     ),
     card("Top genre", (c) => cardGenre(c, d, 2), albumSong),
     card("Your vibe", (c) => cardVibe(c, d, 3), albumSong),
+    ...(d.obsession
+      ? [
+          card(
+            "Obsession",
+            (c) =>
+              cardHero(c, 4, "Obsession of the day", d.obsession!, {
+                nameSize: 30,
+                sub: d.obsession!.artist ?? "",
+                line: `Played ${fmt(d.obsession!.plays)} times on ${date(d.obsession!.date, { month: "long" })}.`,
+              }),
+            d.obsession.trackId ? trackPreview(d.obsession.trackId) : null,
+          ),
+        ]
+      : []),
     ...(d.choice
       ? [
           card(
             "Most chosen",
-            (c) => cardChoice(c, d.choice!, 4),
+            (c) => cardChoice(c, d.choice!, 5),
             d.choice.chosen.trackId ? trackPreview(d.choice.chosen.trackId) : null,
           ),
         ]

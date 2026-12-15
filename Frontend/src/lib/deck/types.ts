@@ -13,6 +13,8 @@ export interface DeckItem {
   image?: string | null;
   /** Spotify track id, for the song preview. */
   trackId?: string | null;
+  /** The day it happened (the obsession card). */
+  date?: string | null;
   img?: HTMLImageElement | null;
 }
 
@@ -55,6 +57,8 @@ export interface DeckData {
   vibe: Mood | null;
   /** Most played track vs the one chosen most; null when they are the same song. */
   choice: { mostPlayed: DeckItem; chosen: DeckItem } | null;
+  /** The most plays of one song in a single day; null below OBSESSION_MIN plays. */
+  obsession: DeckItem | null;
   recaps: Recap[];
 }
 

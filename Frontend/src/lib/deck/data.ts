@@ -6,7 +6,8 @@ import { api, imgSrc, type AnyRow, type PlayedData } from "@/lib/api";
 
 import type { DeckData, DeckItem, HeatDay, Recap } from "./types";
 
-const RECAP_YEARS = 3; // most recent years that get their own recap card (all-time deck)
+/** Two plays of a song in one day is no obsession: below this the card is left out. */
+export const OBSESSION_MIN = 3;
 
 type Params = Record<string, string | number>;
 
@@ -57,6 +58,7 @@ function item(r: AnyRow | null | undefined): DeckItem | null {
     picked: r.picked ?? null,
     image: r.image ?? null,
     trackId: r.track_id ?? null,
+    date: r.date ?? null,
   };
 }
 
@@ -91,9 +93,10 @@ async function loadRecap(qc: QueryClient, year: number): Promise<Recap | null> {
   };
 }
 
-/** Years that get a recap card: the latest three for all time, the year itself for a year. */
+/** Years that get a recap card: every year for all time, newest first; the year itself for a
+ *  year. */
 export function recapYears(period: string, years: readonly number[]): number[] {
-  if (period === "all") return [...years].sort((a, b) => b - a).slice(0, RECAP_YEARS);
+  if (period === "all") return [...years].sort((a, b) => b - a);
   return /^\d{4}$/.test(period) && years.includes(Number(period)) ? [Number(period)] : [];
 }
 
@@ -107,16 +110,18 @@ export async function loadDeckData(
     ["artists", "tracks", "albums", "genres"].map((k) => top(qc, k, period)),
   );
   if (!artists?.length && !tracks?.length) return null;
-  const [ov, sound, played, recaps] = await Promise.all([
+  const [ov, sound, played, sup, recaps] = await Promise.all([
     safe(fetchApi<AnyRow>(qc, "/api/overview", { period })),
     safe(fetchApi<AnyRow>(qc, "/api/explore/sound", { period })),
     safe(fetchApi<PlayedData>(qc, "/api/played", { period })),
+    safe(fetchApi<AnyRow[]>(qc, "/api/superlatives", { period })),
     Promise.all(recapYears(period, years).map((y) => loadRecap(qc, y))),
   ]);
   const t = ov?.totals ?? {};
   const fav = played?.favourite;
   const chosen = item(fav?.chosen);
   const mostPlayed = item(fav?.most_played);
+  const obsession = item(sup?.find((c) => c.id === "obsession")?.items?.[0]);
   return {
     label,
     subtitle: `${period === "all" ? "ALL-TIME" : label.toUpperCase()} LISTENING`,
@@ -128,6 +133,7 @@ export async function loadDeckData(
     totalMinutes: ov?.totals?.minutes ?? 0,
     vibe: sound?.headline ?? null,
     choice: chosen && mostPlayed ? { mostPlayed, chosen } : null,
+    obsession: (obsession?.plays ?? 0) >= OBSESSION_MIN ? obsession : null,
     recaps: recaps.filter((r): r is Recap => r !== null),
   };
 }
@@ -149,10 +155,13 @@ function loadImage(path: string | null | undefined): Promise<HTMLImageElement | 
 export async function attachCovers(d: DeckData, onUpdate: () => void): Promise<void> {
   const fromRecaps = (key: "artist" | "track" | "album" | "loyal") =>
     d.recaps.map((r) => r[key]).filter((x): x is DeckItem => !!x);
-  const choice = d.choice ? [d.choice.mostPlayed, d.choice.chosen] : [];
+  const songs = [
+    ...(d.choice ? [d.choice.mostPlayed, d.choice.chosen] : []),
+    ...(d.obsession ? [d.obsession] : []),
+  ];
   const groups = [
     [...d.artists, ...fromRecaps("artist")],
-    [...d.tracks, ...fromRecaps("track"), ...fromRecaps("loyal"), ...choice],
+    [...d.tracks, ...fromRecaps("track"), ...fromRecaps("loyal"), ...songs],
     [...d.albums, ...fromRecaps("album")],
   ];
   await Promise.all(

@@ -53,6 +53,7 @@ const deckData = (): DeckData => ({
   totalMinutes: 63152,
   vibe: "intense",
   choice: null,
+  obsession: null,
   recaps: [
     {
       year: 2025,
@@ -90,8 +91,10 @@ describe("heatLevels", () => {
 });
 
 describe("recapYears", () => {
-  it("recaps the latest three years for all time and the year itself for a year", () => {
-    expect(recapYears("all", [2022, 2023, 2024, 2025, 2026])).toEqual([2026, 2025, 2024]);
+  it("recaps every year, newest first, for all time and the year itself for a year", () => {
+    expect(recapYears("all", [2022, 2024, 2023, 2025, 2026])).toEqual([
+      2026, 2025, 2024, 2023, 2022,
+    ]);
     expect(recapYears("2024", [2023, 2024])).toEqual([2024]);
     expect(recapYears("2019", [2023, 2024])).toEqual([]);
     expect(recapYears("last90", [2024])).toEqual([]);
@@ -136,7 +139,12 @@ describe("buildDeck", () => {
   });
 
   it("never puts two neighbouring portrait cards on the same background", () => {
-    const deck = buildDeck(deckData()).slice(1, 10); // the intro has its own look
+    const d = deckData();
+    d.obsession = item("Snooze", { plays: 23, date: "2025-03-14" });
+    d.choice = { mostPlayed: item("Open Arms"), chosen: item("Nobody Gets Me") };
+    // The intro and the recaps have their own look.
+    const deck = buildDeck(d).filter((c) => c.title !== "Intro" && c.h === PORTRAIT.h);
+    expect(deck.map((c) => c.title)).toContain("Obsession");
     const firstFill = (render: (c: CanvasRenderingContext2D) => void) => {
       const stops: string[] = [];
       const { ctx } = fakeCtx();
@@ -262,6 +270,25 @@ describe("buildDeck", () => {
     expect(texts).toContain("Picked by you 58 of 168 plays.");
   });
 
+  it("tells the obsession of the day after the vibe, playing that song", () => {
+    const d = deckData();
+    d.obsession = item("Kill Bill", { plays: 23, date: "2025-03-14", trackId: "kb" });
+    const deck = buildDeck(d);
+    expect(deck.map((c) => c.title).slice(9)).toEqual(["Your vibe", "Obsession", "2025"]);
+    const card = deck[10]!;
+    expect(card.audio).toBe("/api/preview/track?id=kb");
+    const { ctx, texts } = fakeCtx();
+    card.render(ctx);
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "OBSESSION OF THE DAY",
+        "Kill Bill",
+        "SZA",
+        "Played 23 times on March 14, 2025.",
+      ]),
+    );
+  });
+
   it("shows a single 'nothing to share' card without data", () => {
     const { ctx, texts } = fakeCtx();
     const deck = buildDeck(null);
@@ -303,6 +330,12 @@ describe("loadDeckData", () => {
       },
     },
     "/api/superlatives": [
+      {
+        id: "obsession",
+        items: [
+          { name: "Kill Bill", artist: "SZA", value: 23, date: "2025-03-14", track_id: "kb" },
+        ],
+      },
       { id: "never_skipped", items: [{ name: "Saturn", artist: "SZA", value: 41 }] },
     ],
   };
@@ -335,6 +368,12 @@ describe("loadDeckData", () => {
     expect(d?.recaps[0]?.loyal).toMatchObject({ name: "Saturn", plays: 41 });
     expect(d?.choice?.mostPlayed).toMatchObject({ name: "Open Arms", plays: 142, picked: 33 });
     expect(d?.choice?.chosen).toMatchObject({ name: "Nobody Gets Me", trackId: "ngm", picked: 58 });
+    expect(d?.obsession).toMatchObject({
+      name: "Kill Bill",
+      plays: 23,
+      date: "2025-03-14",
+      trackId: "kb",
+    });
     expect(api).toHaveBeenCalledWith("/api/top/artists", {
       params: { period: "all", limit: 5 },
     });
@@ -348,6 +387,20 @@ describe("loadDeckData", () => {
     expect(d?.recaps).toEqual([]);
     const y = await loadDeckData(new QueryClient(), "2025", "2025", [2025]);
     expect(y?.subtitle).toBe("2025 LISTENING");
+  });
+
+  it("leaves the obsession out when no song was played three times in a day", async () => {
+    respond();
+    const sup = responses["/api/superlatives"];
+    responses["/api/superlatives"] = [
+      { id: "obsession", items: [{ name: "Kill Bill", artist: "SZA", value: 2 }] },
+    ];
+    try {
+      const d = await loadDeckData(new QueryClient(), "all", "All time", []);
+      expect(d?.obsession).toBeNull();
+    } finally {
+      responses["/api/superlatives"] = sup;
+    }
   });
 
   it("returns null when there is nothing to show", async () => {
