@@ -165,6 +165,16 @@ function UploadPage() {
             </code>{" "}
             account exports work too.
           </p>
+          <p className="text-muted-foreground">
+            Don't have your file yet?{" "}
+            <Link
+              to="/"
+              hash="get-your-data"
+              className="font-semibold text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              Get it from Spotify
+            </Link>
+          </p>
           <div className="glass space-y-3 rounded-3xl p-5 text-sm">
             <div className="flex gap-3">
               <Info className="mt-0.5 size-4 shrink-0 text-primary" />
