@@ -2,6 +2,8 @@ import { zipSync, type Zippable } from "fflate";
 import { toBlob } from "html-to-image";
 import { toast } from "sonner";
 
+import { downloadBlob } from "./download";
+
 const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const TITLE = "My Rewind";
 
@@ -31,12 +33,7 @@ export async function zipFiles(files: File[], name: string): Promise<File> {
  *  permission or a save location once per file. */
 async function download(files: File[], archive: string) {
   const file = files.length === 1 && files[0] ? files[0] : await zipFiles(files, archive);
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  downloadBlob(file, file.name);
 }
 
 /** Whether this browser can put image files in the share sheet (phones, mostly). */

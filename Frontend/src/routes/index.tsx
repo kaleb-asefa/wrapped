@@ -13,6 +13,7 @@ import {
   Lock,
   Mail,
   MousePointerClick,
+  Send,
   Sparkles,
   Upload,
   Zap,
@@ -24,6 +25,7 @@ import { useEffect, useState } from "react";
 
 import { BuiltBy } from "@/components/contact";
 import { Cover } from "@/components/kit";
+import { ExportReminder } from "@/components/reminder";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
 import { api, type AnyRow } from "@/lib/api";
@@ -100,7 +102,12 @@ const STEPS = [
     t: "Request Extended streaming history",
     d: "Tick “Extended streaming history” — that's your full lifetime data.",
   },
-  { icon: Mail, t: "Wait for the email", d: "Spotify says up to 30 days; it's often just a few." },
+  {
+    icon: Mail,
+    t: "Wait for the email",
+    d: "It usually takes 2–4 days.",
+    extra: <ExportReminder />,
+  },
   {
     icon: Upload,
     t: "Drop the files here",
@@ -225,7 +232,7 @@ function Landing() {
               It's free and takes two minutes to request.
             </p>
             <div className="mt-8 grid gap-6 md:grid-cols-4">
-              {STEPS.map(({ icon: I, t, d }, i) => (
+              {STEPS.map(({ icon: I, t, d, extra }, i) => (
                 <div key={t}>
                   <div className="flex items-center gap-3">
                     <span className="grid size-10 place-items-center rounded-full bg-brand-gradient font-black text-primary-foreground">
@@ -235,17 +242,28 @@ function Landing() {
                   </div>
                   <h3 className="mt-4 font-bold">{t}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">{d}</p>
+                  {extra}
                 </div>
               ))}
             </div>
-            <a
-              href="https://www.spotify.com/account/privacy/"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-8 inline-flex items-center gap-2 font-semibold text-primary hover:underline"
-            >
-              Open Spotify privacy settings <ArrowRight className="size-4" />
-            </a>
+            <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3">
+              <a
+                href="https://www.spotify.com/account/privacy/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 font-semibold text-primary hover:underline"
+              >
+                Open Spotify privacy settings <ArrowRight className="size-4" />
+              </a>
+              <a
+                href="https://t.me/data_science_ethiopia"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+              >
+                <Send className="size-4" /> Updates on Telegram
+              </a>
+            </div>
           </div>
         </section>
       </main>

@@ -27,12 +27,13 @@ import {
 import { toast } from "sonner";
 
 import { Cover, Empty } from "@/components/kit";
+import { downloadBlob } from "@/lib/download";
 import { imgSrc, type AnyRow } from "@/lib/api";
 import { barRaceVideo, rankRaceVideo } from "@/lib/race-video";
 import { RANK_SECONDS, lineColors, periodLabel, rankLeader, rankScene } from "@/lib/rank-scene";
 import { usePeriod } from "@/lib/session";
 import { useSoundtrack } from "@/lib/soundtrack";
-import { VideoUnsupportedError, downloadBlob } from "@/lib/video";
+import { VideoUnsupportedError } from "@/lib/video";
 import {
   BAR_SECONDS,
   RACE_COLORS,

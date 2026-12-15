@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -67,6 +67,19 @@ describe("Landing page", () => {
     expect(screen.getByText("Far beyond a top-5 list")).toBeInTheDocument();
     expect(screen.getByText("Your Wrapped, minus the shuffle")).toBeInTheDocument();
     expect(screen.getByText("Get your full history")).toBeInTheDocument();
+  });
+
+  it("offers a calendar reminder and the Telegram channel while the export is on its way", () => {
+    renderLanding(false);
+    expect(screen.getByText("It usually takes 2–4 days.")).toBeInTheDocument();
+    const href = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+    expect(href("Google Calendar")).toContain("https://calendar.google.com/");
+    expect(href("Updates on Telegram")).toBe("https://t.me/data_science_ethiopia");
+
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Apple / Outlook" }));
+    expect(click).toHaveBeenCalledOnce();
   });
 
   // Visitors upload to the owner's deployment, so "your own server" would be untrue for them.
