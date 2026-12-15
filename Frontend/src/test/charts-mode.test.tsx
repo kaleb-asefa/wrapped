@@ -68,9 +68,11 @@ describe("Charts raw / weighted toggle", () => {
     expect(screen.queryByText(/picked/)).toBeNull();
 
     await act(async () => fireEvent.click(screen.getByText("Weighted")));
-    await screen.findAllByText("picked 12 of 40");
+    expect((await screen.findAllByTitle(/with every play counted/)).length).toBe(2);
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes("mode=weighted"))).toBe(true);
-    expect(screen.getAllByTitle(/with every play counted/).length).toBe(2);
+    // A row shows only its time: "picked 12 of 40", plays, shares and skip rates read as
+    // contradicting the weighted total, so they stay off the chart.
+    expect(screen.queryByText(/picked|plays|skipped|%/)).toBeNull();
   });
 });
 

@@ -36,7 +36,7 @@ import {
 import { ShareDialog, TopShareCard } from "@/components/share";
 import { api, apiUrl, sessionId, type AnyRow, type Entity, type Mode } from "@/lib/api";
 import { useLazyApi } from "@/lib/lazy";
-import { date, duration, fmt, pct } from "@/lib/format";
+import { date, duration, fmt } from "@/lib/format";
 import { usePeriod } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -402,25 +402,12 @@ function ChartRow({
           right={
             <div className="hidden w-40 sm:block">
               <HBar value={value} max={max} />
-              <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
-                <span>{item.share != null ? pct(item.share, 1) : ""}</span>
-                {item.skip_rate != null && <span>{pct(item.skip_rate)} skipped</span>}
-              </div>
             </div>
           }
         />
       </div>
-      <div className="min-w-20 text-right text-sm tabular-nums">
-        <div className="font-bold">
-          {metric === "streams" ? fmt(item.streams) : duration(item.minutes)}
-        </div>
-        <div className="text-xs whitespace-nowrap text-muted-foreground">
-          {weighted && item.picked != null
-            ? `picked ${fmt(item.picked)} of ${fmt(item.raw_streams)}`
-            : metric === "streams"
-              ? duration(item.minutes)
-              : `${fmt(item.streams)} plays`}
-        </div>
+      <div className="min-w-20 text-right text-sm font-bold tabular-nums">
+        {metric === "streams" ? fmt(item.streams) : duration(item.minutes)}
       </div>
     </div>
   );
