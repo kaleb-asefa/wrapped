@@ -289,26 +289,6 @@ describe("buildDeck", () => {
     );
   });
 
-  it("says so when the most played song is also the most chosen", () => {
-    const d = deckData();
-    d.choice = {
-      mostPlayed: item("Hours In Silence", { plays: 33, picked: 19, trackId: "his" }),
-      chosen: null,
-    };
-    const card = buildDeck(d).find((c) => c.title === "Most chosen")!;
-    expect(card.audio).toBe("/api/preview/track?id=his");
-    const { ctx, texts } = fakeCtx();
-    card.render(ctx);
-    expect(texts).toEqual(
-      expect.arrayContaining([
-        "MOST PLAYED AND MOST CHOSEN",
-        "Hours In Silence",
-        "Picked by you 19 of 33 plays.",
-      ]),
-    );
-    expect(texts).not.toContain("MOST PLAYED");
-  });
-
   it("shows a single 'nothing to share' card without data", () => {
     const { ctx, texts } = fakeCtx();
     const deck = buildDeck(null);
@@ -435,24 +415,16 @@ describe("loadDeckData", () => {
     }
   }
 
-  it("keeps the most chosen card when the most played song is also the most chosen", async () => {
+  it("leaves the most chosen card out when the most played song is also the most chosen", async () => {
     const most = { name: "Too Fast", artist: "SZA", plays: 25, picked: 11, weighted_rank: 1 };
     await withResponses(
       { "/api/played": { favourite: { most_played: most, chosen: null } } },
       async () => {
         const d = await loadDeckData(new QueryClient(), "2025", "2025", [2025]);
-        expect(d?.choice).toEqual({
-          mostPlayed: expect.objectContaining({ name: "Too Fast" }),
-          chosen: null,
-        });
+        expect(d?.choice).toBeNull();
+        expect(buildDeck(d).map((c) => c.title)).not.toContain("Most chosen");
       },
     );
-    // No chosen song because the most picked one had too few picks: nothing to say.
-    const other = { favourite: { most_played: { ...most, weighted_rank: 3 }, chosen: null } };
-    await withResponses({ "/api/played": other }, async () => {
-      const d = await loadDeckData(new QueryClient(), "2025", "2025", [2025]);
-      expect(d?.choice).toBeNull();
-    });
   });
 
   it("recaps only years with 30 active days in the all-time deck, but always the chosen year", async () => {

@@ -599,18 +599,6 @@ export function buildDeck(d: DeckData | null): Card[] {
   const song = top ? trackPreview(top) : null;
   const albumTop = d.albums[0]?.trackId;
   const albumSong = albumTop ? trackPreview(albumTop) : song;
-  // When the most played song is also the one picked most, the card says so with that song
-  // alone, as the Played page does.
-  const choiceCard = (c: CanvasRenderingContext2D) => {
-    const { mostPlayed: most, chosen } = d.choice!;
-    if (chosen) return cardChoice(c, most, chosen, 5);
-    cardHero(c, 5, "Most played and most chosen", most, {
-      nameSize: 30,
-      sub: most.artist ?? "",
-      line: `Picked by you ${fmt(most.picked)} of ${fmt(most.plays)} plays.`,
-    });
-  };
-  const chosenId = d.choice && (d.choice.chosen ?? d.choice.mostPlayed).trackId;
   const playsLine = (it: DeckItem) =>
     [
       it.minutes != null ? duration(it.minutes) : "",
@@ -681,7 +669,13 @@ export function buildDeck(d: DeckData | null): Card[] {
         ]
       : []),
     ...(d.choice
-      ? [card("Most chosen", choiceCard, chosenId ? trackPreview(chosenId) : null)]
+      ? [
+          card(
+            "Most chosen",
+            (c) => cardChoice(c, d.choice!.mostPlayed, d.choice!.chosen, 5),
+            d.choice.chosen.trackId ? trackPreview(d.choice.chosen.trackId) : null,
+          ),
+        ]
       : []),
     ...d.recaps.map((r) => ({
       title: String(r.year),

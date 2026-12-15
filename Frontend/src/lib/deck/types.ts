@@ -55,8 +55,9 @@ export interface DeckData {
   totalMinutes: number;
   /** Explore's mood: the quadrant holding the most listening minutes. */
   vibe: Mood | null;
-  /** Most played track vs the one chosen most; `chosen` is null when they are the same song. */
-  choice: { mostPlayed: DeckItem; chosen: DeckItem | null } | null;
+  /** Most played track vs the one chosen most; null when they are the same song: then there is
+   *  no difference between played and picked to show. */
+  choice: { mostPlayed: DeckItem; chosen: DeckItem } | null;
   /** The most plays of one song in a single day; null below OBSESSION_MIN plays. */
   obsession: DeckItem | null;
   recaps: Recap[];
