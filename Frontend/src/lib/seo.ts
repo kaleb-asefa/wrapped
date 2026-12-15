@@ -36,9 +36,10 @@ export function siteHead() {
       { name: "twitter:image", content: image },
       { name: "twitter:image:alt", content: IMAGE_ALT },
     ],
+    // Browsers cache tab icons for a long time: bump v= whenever the icon changes.
     links: [
-      { rel: "icon", href: "/favicon.ico", sizes: "48x48" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "icon", href: "/favicon.ico?v=2", sizes: "48x48" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=2" },
     ],
   };
 }

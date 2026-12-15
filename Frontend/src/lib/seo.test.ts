@@ -32,6 +32,6 @@ describe("siteHead", () => {
   it("links the favicon and the home-screen icon", () => {
     const hrefs = siteHead().links.map((l) => l.href);
 
-    expect(hrefs).toEqual(["/favicon.ico", "/apple-touch-icon.png"]);
+    expect(hrefs).toEqual(["/favicon.ico?v=2", "/apple-touch-icon.png?v=2"]);
   });
 });
