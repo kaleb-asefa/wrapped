@@ -23,7 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { BuiltBy } from "@/components/contact";
-import { Cover, Kicker } from "@/components/kit";
+import { Cover } from "@/components/kit";
 import { Logo, ThemeToggle } from "@/components/theme-toggle";
 import { useScrolled } from "@/hooks/use-scrolled";
 import { api, type AnyRow } from "@/lib/api";
@@ -161,8 +161,7 @@ function Landing() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, ease: "easeOut" }}
               >
-                <Kicker>A life in songs</Kicker>
-                <h1 className="mt-6 font-display text-[clamp(5.5rem,15vw,12rem)] leading-[0.8] tracking-tight">
+                <h1 className="font-display text-[clamp(5.5rem,15vw,12rem)] leading-[0.8] tracking-tight">
                   Rewind<span className="text-primary">.</span>
                 </h1>
                 <p className="mt-10 max-w-xl font-display text-3xl leading-tight md:text-4xl">

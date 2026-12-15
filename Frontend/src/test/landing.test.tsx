@@ -55,8 +55,8 @@ describe("Landing page", () => {
       screen.getByText("Charts, moods, habits and your own Wrapped from your Spotify history."),
     ).toBeInTheDocument();
     expect(screen.getByText(/Rewind my history/)).toBeInTheDocument();
-    // The label and the corner mark frame the shorter block, so the hero doesn't look cropped.
-    expect(screen.getByText("A life in songs")).toBeInTheDocument();
+    // The corner mark frames the shorter block, so the hero doesn't look cropped.
+    expect(screen.queryByText("A life in songs")).toBeNull();
     expect(screen.getByText("Every stream since day one")).toBeInTheDocument();
     expect(screen.queryByText(/Some songs take you/)).toBeNull();
     expect(screen.queryByText("How to get your data")).toBeNull();
