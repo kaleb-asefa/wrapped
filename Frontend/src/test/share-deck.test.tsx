@@ -80,14 +80,14 @@ afterEach(() => {
 describe("ShareDeck story controls", () => {
   it("moves with the arrow keys and stops at either end", async () => {
     await renderDeck();
-    expect(counter()).toBe("1 / 9");
+    expect(counter()).toBe("1 / 10");
     fireEvent.keyDown(document, { key: "ArrowLeft" });
-    expect(counter()).toBe("1 / 9");
+    expect(counter()).toBe("1 / 10");
     fireEvent.keyDown(document, { key: "ArrowRight" });
     fireEvent.keyDown(document, { key: "ArrowRight" });
-    expect(counter()).toBe("3 / 9");
+    expect(counter()).toBe("3 / 10");
     for (let i = 0; i < 12; i++) fireEvent.keyDown(document, { key: "ArrowRight" });
-    expect(counter()).toBe("9 / 9");
+    expect(counter()).toBe("10 / 10");
   });
 
   it("advances on its own and pauses with space", async () => {
@@ -95,13 +95,13 @@ describe("ShareDeck story controls", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6600);
     });
-    expect(counter()).toBe("2 / 9");
+    expect(counter()).toBe("2 / 10");
     fireEvent.keyDown(document.body, { key: " " });
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);
     });
-    expect(counter()).toBe("2 / 9");
+    expect(counter()).toBe("2 / 10");
     fireEvent.keyDown(document.body, { key: " " });
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
   });
@@ -113,9 +113,9 @@ describe("ShareDeck story controls", () => {
     );
     fireEvent.click(right!);
     fireEvent.click(right!);
-    expect(counter()).toBe("3 / 9");
+    expect(counter()).toBe("3 / 10");
     fireEvent.click(left!);
-    expect(counter()).toBe("2 / 9");
+    expect(counter()).toBe("2 / 10");
   });
 });
 
@@ -131,13 +131,14 @@ describe("ShareDeck song", () => {
 
   it("starts the top song on its card and keeps it going on the next ones", async () => {
     await renderDeck();
-    await forward(4); // card 5: Top artists
+    await forward(3); // card 4: Top artists
     expect(player.play).not.toHaveBeenCalled();
 
-    await forward(1); // card 6: Top song
+    await forward(1); // card 5: Top song
     expect(player.play).toHaveBeenCalledExactlyOnceWith("/api/preview/track?id=snooze");
 
-    await forward(2); // card 8: Top albums
+    // No albums here, so the album cards keep the top song instead of restarting anything.
+    await forward(4); // card 9: Top genre
     expect(player.play).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(document.body, { key: " " });
@@ -167,8 +168,8 @@ describe("ShareDeck song", () => {
 
   it("starts loading the deck's songs as soon as it opens, long before their card", async () => {
     await renderDeck();
-    expect(counter()).toBe("1 / 9");
-    // Four cards share the top song: it is loaded once.
+    expect(counter()).toBe("1 / 10");
+    // Every song card shares the top song here: it is loaded once.
     expect(player.prime).toHaveBeenCalledExactlyOnceWith("/api/preview/track?id=snooze");
   });
 

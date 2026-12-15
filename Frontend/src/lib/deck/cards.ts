@@ -582,8 +582,9 @@ export function cardLoading(ctx: CanvasRenderingContext2D) {
   ]);
 }
 
-/** The deck in the old story's order, each card on the gradient the old story gave it: nine
- *  portrait cards, then one landscape recap per year. */
+/** The deck: the old story's cards with the tops first (artists, songs, albums, each a hero
+ *  card then its top 5), then genre and vibe, then one landscape recap per year. Backgrounds
+ *  cycle so neighbouring cards never share one. */
 export function buildDeck(d: DeckData | null): Card[] {
   const card = (title: string, render: Card["render"], audio?: string | null): Card => ({
     title,
@@ -592,11 +593,14 @@ export function buildDeck(d: DeckData | null): Card[] {
     audio,
   });
   if (!d) return [card("Rewind", cardNoData)];
-  // The #1 song starts on its own card (not earlier, which would give it away) and plays on
-  // through the next three: four cards are 26 s, about the length of a 30 s preview.
+  // The #1 song starts on its own card (not earlier, which would give it away) and plays
+  // through its list. The #1 album's card then switches to the song the listener played most
+  // from it and keeps it through genre and vibe: four cards are 26 s, about a 30 s preview.
   const top = d.tracks[0]?.trackId;
   const song = top ? trackPreview(top) : null;
-  const artistLine = (it: DeckItem) =>
+  const albumTop = d.albums[0]?.trackId;
+  const albumSong = albumTop ? trackPreview(albumTop) : song;
+  const playsLine = (it: DeckItem) =>
     [
       it.minutes != null ? duration(it.minutes) : "",
       it.streams != null ? `${fmt(it.streams)} plays` : "",
@@ -606,16 +610,15 @@ export function buildDeck(d: DeckData | null): Card[] {
   return [
     card("Intro", (c) => cardIntro(c, d)),
     card("Minutes", (c) => cardMinutes(c, d, 1)),
-    card("Top genre", (c) => cardGenre(c, d, 2)),
     card("Top artist", (c) =>
-      cardHero(c, 3, "Your top artist", d.artists[0], {
+      cardHero(c, 2, "Your top artist", d.artists[0], {
         circle: true,
         nameSize: 36,
-        line: d.artists[0] ? artistLine(d.artists[0]) : "",
+        line: d.artists[0] ? playsLine(d.artists[0]) : "",
       }),
     ),
     card("Top artists", (c) =>
-      cardList(c, 4, "Your top artists", d.artists, {
+      cardList(c, 3, "Your top artists", d.artists, {
         circle: true,
         sub: (it) => duration(it.minutes),
       }),
@@ -623,7 +626,7 @@ export function buildDeck(d: DeckData | null): Card[] {
     card(
       "Top song",
       (c) =>
-        cardHero(c, 5, "Your song of the period", d.tracks[0], {
+        cardHero(c, 4, "Your song of the period", d.tracks[0], {
           nameSize: 30,
           sub: d.tracks[0]?.artist ?? "",
           line: d.tracks[0]?.streams != null ? `Played ${fmt(d.tracks[0].streams)} times.` : "",
@@ -632,20 +635,31 @@ export function buildDeck(d: DeckData | null): Card[] {
     ),
     card(
       "Top songs",
-      (c) => cardList(c, 0, "Your top songs", d.tracks, { sub: (it) => it.artist ?? "" }),
+      (c) => cardList(c, 5, "Your top songs", d.tracks, { sub: (it) => it.artist ?? "" }),
       song,
+    ),
+    card(
+      "Top album",
+      (c) =>
+        cardHero(c, 0, "Your top album", d.albums[0], {
+          nameSize: 30,
+          sub: d.albums[0]?.artist ?? "",
+          line: d.albums[0] ? playsLine(d.albums[0]) : "",
+        }),
+      albumSong,
     ),
     card(
       "Top albums",
       (c) => cardList(c, 1, "Your top albums", d.albums, { sub: (it) => it.artist ?? "" }),
-      song,
+      albumSong,
     ),
-    card("Your vibe", (c) => cardVibe(c, d, 2), song),
+    card("Top genre", (c) => cardGenre(c, d, 2), albumSong),
+    card("Your vibe", (c) => cardVibe(c, d, 3), albumSong),
     ...(d.choice
       ? [
           card(
             "Most chosen",
-            (c) => cardChoice(c, d.choice!, 3),
+            (c) => cardChoice(c, d.choice!, 4),
             d.choice.chosen.trackId ? trackPreview(d.choice.chosen.trackId) : null,
           ),
         ]

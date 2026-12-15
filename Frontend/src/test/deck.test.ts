@@ -116,40 +116,67 @@ describe("buildDeck", () => {
     }
   });
 
-  it("has nine portrait cards in the old story's order and a landscape recap per year", () => {
+  it("puts the tops first, then genre and vibe, and a landscape recap per year", () => {
     const deck = buildDeck(deckData());
     expect(deck.map((c) => c.title)).toEqual([
       "Intro",
       "Minutes",
-      "Top genre",
       "Top artist",
       "Top artists",
       "Top song",
       "Top songs",
+      "Top album",
       "Top albums",
+      "Top genre",
       "Your vibe",
       "2025",
     ]);
-    expect(deck.slice(0, 9).every((c) => c.w === PORTRAIT.w && c.h === PORTRAIT.h)).toBe(true);
-    expect([deck[9]?.w, deck[9]?.h]).toEqual([LANDSCAPE.w, LANDSCAPE.h]);
+    expect(deck.slice(0, 10).every((c) => c.w === PORTRAIT.w && c.h === PORTRAIT.h)).toBe(true);
+    expect([deck[10]?.w, deck[10]?.h]).toEqual([LANDSCAPE.w, LANDSCAPE.h]);
   });
 
-  it("plays the #1 song from its own card through Your vibe, and each recap its year's song", () => {
+  it("never puts two neighbouring portrait cards on the same background", () => {
+    const deck = buildDeck(deckData()).slice(1, 10); // the intro has its own look
+    const firstFill = (render: (c: CanvasRenderingContext2D) => void) => {
+      const stops: string[] = [];
+      const { ctx } = fakeCtx();
+      (ctx as unknown as Record<string, unknown>).createLinearGradient = () => ({
+        addColorStop: (_: number, c: string) => stops.push(c),
+      });
+      render(ctx);
+      return stops[0];
+    };
+    const fills = deck.map((c) => firstFill(c.render));
+    fills.slice(1).forEach((f, i) => expect(f, deck[i + 1]?.title).not.toBe(fills[i]));
+  });
+
+  it("plays the #1 song on its cards, the #1 album's most played song through Your vibe", () => {
     const d = deckData();
     d.tracks[0]!.trackId = "snooze";
-    d.recaps[0]!.track!.trackId = "kill-bill";
+    d.albums[0]!.trackId = "kill-bill";
+    d.recaps[0]!.track!.trackId = "saturn";
+    const song = "/api/preview/track?id=snooze";
+    const album = "/api/preview/track?id=kill-bill";
     expect(buildDeck(d).map((c) => c.audio ?? null)).toEqual([
       null,
       null,
       null,
       null,
-      null,
-      "/api/preview/track?id=snooze",
-      "/api/preview/track?id=snooze",
-      "/api/preview/track?id=snooze",
-      "/api/preview/track?id=snooze",
-      "/api/preview/track?id=kill-bill",
+      song,
+      song,
+      album,
+      album,
+      album,
+      album,
+      "/api/preview/track?id=saturn",
     ]);
+  });
+
+  it("keeps the #1 song playing when the top album has no known track", () => {
+    const d = deckData();
+    d.tracks[0]!.trackId = "snooze";
+    const deck = buildDeck(d);
+    expect(deck.find((c) => c.title === "Top album")?.audio).toBe("/api/preview/track?id=snooze");
   });
 
   it("writes the top artist and top song cards like the old story", () => {
@@ -158,12 +185,12 @@ describe("buildDeck", () => {
     d.tracks[0] = { name: "Hours In Silence", artist: "Drake", minutes: 120, streams: 33 };
     const deck = buildDeck(d);
     const a = fakeCtx();
-    deck[3]?.render(a.ctx);
+    deck[2]?.render(a.ctx);
     expect(a.texts).toEqual(
       expect.arrayContaining(["YOUR TOP ARTIST", "Drake", "51 h · 788 plays"]),
     );
     const s = fakeCtx();
-    deck[5]?.render(s.ctx);
+    deck[4]?.render(s.ctx);
     expect(s.texts).toEqual(
       expect.arrayContaining([
         "YOUR SONG OF THE PERIOD",
@@ -171,6 +198,18 @@ describe("buildDeck", () => {
         "Drake",
         "Played 33 times.",
       ]),
+    );
+  });
+
+  it("gives the top album its own card before the top 5", () => {
+    const d = deckData();
+    d.albums[0] = { name: "SOS", artist: "SZA", minutes: 1500, streams: 412 };
+    const { ctx, texts } = fakeCtx();
+    buildDeck(d)
+      .find((c) => c.title === "Top album")
+      ?.render(ctx);
+    expect(texts).toEqual(
+      expect.arrayContaining(["YOUR TOP ALBUM", "SOS", "SZA", "25 h · 412 plays"]),
     );
   });
 
@@ -212,8 +251,8 @@ describe("buildDeck", () => {
       chosen: item("Nobody Gets Me", { plays: 168, picked: 58, trackId: "ngm" }),
     };
     const deck = buildDeck(d);
-    expect(deck.map((c) => c.title).slice(8)).toEqual(["Your vibe", "Most chosen", "2025"]);
-    const card = deck[9]!;
+    expect(deck.map((c) => c.title).slice(9)).toEqual(["Your vibe", "Most chosen", "2025"]);
+    const card = deck[10]!;
     expect(card.audio).toContain("ngm");
     const { ctx, texts } = fakeCtx();
     card.render(ctx);
