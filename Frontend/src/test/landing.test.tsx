@@ -62,10 +62,14 @@ describe("Landing page", () => {
     expect(screen.queryByText("How to get your data")).toBeNull();
   });
 
-  it("keeps the features and the steps to get your data", () => {
+  it("shows real Wrapped cards instead of a feature grid, then the steps to get your data", () => {
     renderLanding(false);
-    expect(screen.getByText("Far beyond a top-5 list")).toBeInTheDocument();
-    expect(screen.getByText("Your Wrapped, minus the shuffle")).toBeInTheDocument();
+    expect(screen.getByText("Your own Wrapped")).toBeInTheDocument();
+    for (const card of ["top artist", "top albums", "top song"]) {
+      expect(screen.getByAltText(`Wrapped card: ${card}`)).toBeInTheDocument();
+    }
+    expect(screen.queryByText("Far beyond a top-5 list")).toBeNull();
+    expect(screen.queryByText("Your Wrapped, minus the shuffle")).toBeNull();
     expect(screen.getByText("Get your full history")).toBeInTheDocument();
   });
 

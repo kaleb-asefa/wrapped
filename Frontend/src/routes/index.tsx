@@ -2,21 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   ArrowUpRight,
-  AudioLines,
-  BarChart3,
   CalendarHeart,
-  Clock,
-  Compass,
-  Download,
-  GitCompareArrows,
   Heart,
   Lock,
   Mail,
   MousePointerClick,
   Send,
-  Sparkles,
   Upload,
-  Zap,
 } from "lucide-react";
 import { motion } from "motion/react";
 
@@ -43,52 +35,20 @@ export const Route = createFileRoute("/")({
   component: Landing,
 });
 
-const FEATURES = [
+// Captured from a real Wrapped deck (no sample numbers). Later images stack on top, so the
+// front card goes last.
+const DECK = [
   {
-    icon: MousePointerClick,
-    t: "Your Wrapped, minus the shuffle",
-    d: "What you started yourself, next to what played: the songs shuffle carried and the ones you pick.",
+    src: "/landing/wrapped-top-artist.webp",
+    alt: "Wrapped card: top artist",
+    tilt: "-translate-x-[34%] -rotate-6 sm:-translate-x-[58%] sm:-rotate-12",
   },
   {
-    icon: BarChart3,
-    t: "Charts with rank movement",
-    d: "Top artists, tracks, albums and genres for any period — with ▲▼ moves versus the period before.",
+    src: "/landing/wrapped-top-albums.webp",
+    alt: "Wrapped card: top albums",
+    tilt: "translate-x-[34%] rotate-6 sm:translate-x-[58%] sm:rotate-12",
   },
-  {
-    icon: Zap,
-    t: "Animated bar races",
-    d: "Watch your top 8 change month by month, and your totals build up.",
-  },
-  {
-    icon: AudioLines,
-    t: "Mood & sound analysis",
-    d: "Energy, positivity, tempo, keys and danceability for your library, on a mood map you can explore.",
-  },
-  {
-    icon: Clock,
-    t: "Listening rhythm",
-    d: "A 24h listening clock, chronotype, weekday×hour heatmap, streaks and a calendar of every day.",
-  },
-  {
-    icon: Compass,
-    t: "Discovery & loyalty",
-    d: "New artists per month, comebacks, artists gaining momentum and your ride-or-dies.",
-  },
-  {
-    icon: Sparkles,
-    t: "Your own Wrapped",
-    d: "A story-mode recap with a listening personality — for any year, any range, any day.",
-  },
-  {
-    icon: GitCompareArrows,
-    t: "Compare periods",
-    d: "Put two years side by side: totals, top artists, habits and what changed.",
-  },
-  {
-    icon: Download,
-    t: "Share & export",
-    d: "Download share cards as images and export everything to CSV.",
-  },
+  { src: "/landing/wrapped-top-song.webp", alt: "Wrapped card: top song", tilt: "-translate-y-3" },
 ];
 
 const STEPS = [
@@ -197,32 +157,39 @@ function Landing() {
           />
         </section>
 
-        <section id="features" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-16">
-          <h2 className="text-center text-3xl font-black tracking-tight md:text-4xl">
-            Far beyond a top-5 list
-          </h2>
-          <p className="mx-auto mt-2 max-w-xl text-center text-muted-foreground">
-            11 Explore chapters, 8 superlatives, story-mode Wrapped and detail pages for every
-            artist, album and track.
-          </p>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map(({ icon: I, t, d }, i) => (
-              <motion.div
-                key={t}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: (i % 3) * 0.08 }}
-                className="glass rounded-3xl p-6 transition hover:-translate-y-1"
-              >
-                <div className="grid size-11 place-items-center rounded-2xl bg-primary/15 text-primary">
-                  <I className="size-5" />
-                </div>
-                <h3 className="mt-4 font-bold">{t}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{d}</p>
-              </motion.div>
-            ))}
+        <section
+          id="wrapped"
+          className="mx-auto grid max-w-7xl scroll-mt-24 items-center gap-12 px-6 py-16 md:grid-cols-[2fr_3fr]"
+        >
+          <div>
+            <h2 className="text-3xl font-black tracking-tight md:text-4xl">Your own Wrapped</h2>
+            <p className="mt-3 max-w-sm text-muted-foreground">
+              Top artist, songs, albums and your vibe as story cards, for any year or range. Save
+              each one as an image.
+            </p>
           </div>
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+            className="relative mx-auto grid h-[20rem] w-full max-w-md place-items-center sm:h-[28rem]"
+          >
+            {DECK.map(({ src, alt, tilt }) => (
+              <img
+                key={src}
+                src={src}
+                alt={alt}
+                width={540}
+                height={958}
+                loading="lazy"
+                className={cn(
+                  "absolute h-full w-auto rounded-[1.25rem] shadow-2xl ring-1 ring-white/10",
+                  tilt,
+                )}
+              />
+            ))}
+          </motion.div>
         </section>
 
         <section id="get-your-data" className="mx-auto max-w-7xl scroll-mt-10 px-6 py-16">
