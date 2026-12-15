@@ -73,6 +73,10 @@ describe("Charts raw / weighted toggle", () => {
     // A row shows only its time: "picked 12 of 40", plays, shares and skip rates read as
     // contradicting the weighted total, so they stay off the chart.
     expect(screen.queryByText(/picked|plays|skipped|%/)).toBeNull();
+
+    // On streams a bare number reads as nothing; it says what it counts.
+    await act(async () => fireEvent.click(screen.getByText("Streams")));
+    expect(await screen.findAllByText("30 plays")).toHaveLength(2);
   });
 });
 
