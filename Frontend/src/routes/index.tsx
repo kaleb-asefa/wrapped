@@ -122,13 +122,13 @@ function Landing() {
               <div className="grain absolute inset-0" />
             </div>
 
-            <div className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-6 pt-28 pb-32">
+            <div className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-6 pt-32 pb-12">
               <motion.div
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, ease: "easeOut" }}
               >
-                <h1 className="font-display text-[clamp(5.5rem,15vw,12rem)] leading-[0.8] tracking-tight">
+                <h1 className="font-display text-[clamp(5.5rem,min(15vw,24svh),12rem)] leading-[0.8] tracking-tight">
                   Rewind<span className="text-primary">.</span>
                 </h1>
                 <p className="mt-10 max-w-xl font-display text-3xl leading-tight md:text-4xl">
@@ -264,7 +264,7 @@ function HeroMemory() {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.8, delay: 0.4 }}
-      className="absolute right-6 bottom-28 hidden max-w-sm flex-col items-end text-right md:flex lg:right-10"
+      className="absolute right-6 bottom-12 hidden max-w-sm flex-col items-end text-right md:flex lg:right-10"
     >
       {track ? (
         <>
