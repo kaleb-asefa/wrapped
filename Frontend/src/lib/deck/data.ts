@@ -8,6 +8,8 @@ import type { DeckData, DeckItem, HeatDay, Recap } from "./types";
 
 /** Two plays of a song in one day is no obsession: below this the card is left out. */
 export const OBSESSION_MIN = 3;
+/** The all-time deck skips years with fewer active days, like the first days of an export. */
+export const RECAP_MIN_DAYS = 30;
 
 type Params = Record<string, string | number>;
 
@@ -121,6 +123,9 @@ export async function loadDeckData(
   const fav = played?.favourite;
   const chosen = item(fav?.chosen);
   const mostPlayed = item(fav?.most_played);
+  // The API's chosen is null both when the most played song is also the one picked most and
+  // when the most picked one has too few picks to count; only the first is the same song.
+  const same = fav?.most_played.weighted_rank === 1;
   const obsession = item(sup?.find((c) => c.id === "obsession")?.items?.[0]);
   return {
     label,
@@ -132,9 +137,11 @@ export async function loadDeckData(
     genres: genres ?? [],
     totalMinutes: ov?.totals?.minutes ?? 0,
     vibe: sound?.headline ?? null,
-    choice: chosen && mostPlayed ? { mostPlayed, chosen } : null,
+    choice: mostPlayed && (chosen || same) ? { mostPlayed, chosen } : null,
     obsession: (obsession?.plays ?? 0) >= OBSESSION_MIN ? obsession : null,
-    recaps: recaps.filter((r): r is Recap => r !== null),
+    recaps: recaps.filter(
+      (r): r is Recap => r !== null && (period !== "all" || r.heat.active_days >= RECAP_MIN_DAYS),
+    ),
   };
 }
 
@@ -156,7 +163,7 @@ export async function attachCovers(d: DeckData, onUpdate: () => void): Promise<v
   const fromRecaps = (key: "artist" | "track" | "album" | "loyal") =>
     d.recaps.map((r) => r[key]).filter((x): x is DeckItem => !!x);
   const songs = [
-    ...(d.choice ? [d.choice.mostPlayed, d.choice.chosen] : []),
+    ...(d.choice ? [d.choice.mostPlayed, d.choice.chosen].filter((x) => x !== null) : []),
     ...(d.obsession ? [d.obsession] : []),
   ];
   const groups = [

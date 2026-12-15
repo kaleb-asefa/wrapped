@@ -486,8 +486,7 @@ function cardVibe(ctx: CanvasRenderingContext2D, d: DeckData, bg: number) {
 
 /** Play counts include whatever autoplay and shuffle chose; this card sets the most played song
  *  against the one the listener started themselves most (plays weighted by how they began). */
-function cardChoice(ctx: CanvasRenderingContext2D, c: NonNullable<DeckData["choice"]>, bg: number) {
-  const { mostPlayed: most, chosen } = c;
+function cardChoice(ctx: CanvasRenderingContext2D, most: DeckItem, chosen: DeckItem, bg: number) {
   portrait(ctx, bg, (p, al) => {
     const row = 64;
     const mostRow: Block = {
@@ -600,6 +599,18 @@ export function buildDeck(d: DeckData | null): Card[] {
   const song = top ? trackPreview(top) : null;
   const albumTop = d.albums[0]?.trackId;
   const albumSong = albumTop ? trackPreview(albumTop) : song;
+  // When the most played song is also the one picked most, the card says so with that song
+  // alone, as the Played page does.
+  const choiceCard = (c: CanvasRenderingContext2D) => {
+    const { mostPlayed: most, chosen } = d.choice!;
+    if (chosen) return cardChoice(c, most, chosen, 5);
+    cardHero(c, 5, "Most played and most chosen", most, {
+      nameSize: 30,
+      sub: most.artist ?? "",
+      line: `Picked by you ${fmt(most.picked)} of ${fmt(most.plays)} plays.`,
+    });
+  };
+  const chosenId = d.choice && (d.choice.chosen ?? d.choice.mostPlayed).trackId;
   const playsLine = (it: DeckItem) =>
     [
       it.minutes != null ? duration(it.minutes) : "",
@@ -670,13 +681,7 @@ export function buildDeck(d: DeckData | null): Card[] {
         ]
       : []),
     ...(d.choice
-      ? [
-          card(
-            "Most chosen",
-            (c) => cardChoice(c, d.choice!, 5),
-            d.choice.chosen.trackId ? trackPreview(d.choice.chosen.trackId) : null,
-          ),
-        ]
+      ? [card("Most chosen", choiceCard, chosenId ? trackPreview(chosenId) : null)]
       : []),
     ...d.recaps.map((r) => ({
       title: String(r.year),

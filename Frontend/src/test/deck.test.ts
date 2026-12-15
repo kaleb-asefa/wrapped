@@ -289,6 +289,26 @@ describe("buildDeck", () => {
     );
   });
 
+  it("says so when the most played song is also the most chosen", () => {
+    const d = deckData();
+    d.choice = {
+      mostPlayed: item("Hours In Silence", { plays: 33, picked: 19, trackId: "his" }),
+      chosen: null,
+    };
+    const card = buildDeck(d).find((c) => c.title === "Most chosen")!;
+    expect(card.audio).toBe("/api/preview/track?id=his");
+    const { ctx, texts } = fakeCtx();
+    card.render(ctx);
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "MOST PLAYED AND MOST CHOSEN",
+        "Hours In Silence",
+        "Picked by you 19 of 33 plays.",
+      ]),
+    );
+    expect(texts).not.toContain("MOST PLAYED");
+  });
+
   it("shows a single 'nothing to share' card without data", () => {
     const { ctx, texts } = fakeCtx();
     const deck = buildDeck(null);
@@ -401,6 +421,50 @@ describe("loadDeckData", () => {
     } finally {
       responses["/api/superlatives"] = sup;
     }
+  });
+
+  /** Runs `fn` with some responses swapped out, restoring them afterwards. */
+  async function withResponses(swap: Record<string, unknown>, fn: () => Promise<void>) {
+    const saved = Object.fromEntries(Object.keys(swap).map((k) => [k, responses[k]]));
+    Object.assign(responses, swap);
+    try {
+      respond();
+      await fn();
+    } finally {
+      Object.assign(responses, saved);
+    }
+  }
+
+  it("keeps the most chosen card when the most played song is also the most chosen", async () => {
+    const most = { name: "Too Fast", artist: "SZA", plays: 25, picked: 11, weighted_rank: 1 };
+    await withResponses(
+      { "/api/played": { favourite: { most_played: most, chosen: null } } },
+      async () => {
+        const d = await loadDeckData(new QueryClient(), "2025", "2025", [2025]);
+        expect(d?.choice).toEqual({
+          mostPlayed: expect.objectContaining({ name: "Too Fast" }),
+          chosen: null,
+        });
+      },
+    );
+    // No chosen song because the most picked one had too few picks: nothing to say.
+    const other = { favourite: { most_played: { ...most, weighted_rank: 3 }, chosen: null } };
+    await withResponses({ "/api/played": other }, async () => {
+      const d = await loadDeckData(new QueryClient(), "2025", "2025", [2025]);
+      expect(d?.choice).toBeNull();
+    });
+  });
+
+  it("recaps only years with 30 active days in the all-time deck, but always the chosen year", async () => {
+    const ov = responses["/api/overview"] as { totals: object };
+    const thin = { ...ov, totals: { ...ov.totals, active_days: 3 } };
+    await withResponses({ "/api/overview": thin }, async () => {
+      expect((await loadDeckData(new QueryClient(), "all", "All time", [2022]))?.recaps).toEqual(
+        [],
+      );
+      const year = await loadDeckData(new QueryClient(), "2022", "2022", [2022]);
+      expect(year?.recaps.map((r) => r.year)).toEqual([2022]);
+    });
   });
 
   it("returns null when there is nothing to show", async () => {
