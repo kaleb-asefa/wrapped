@@ -462,7 +462,10 @@ function SuperlativeCard({ card }: { card: AnyRow }) {
         <span className="text-brand-gradient text-4xl font-black tabular-nums">
           {fmt(it.value)}
         </span>
-        <span className="text-xs text-muted-foreground">{card.value_label}</span>
+        <span className="text-xs text-muted-foreground">
+          {card.value_label}
+          {card.id === "skipped" && ` of ${fmt(it.plays)} plays`}
+        </span>
       </div>
       {it.date && <div className="text-xs text-muted-foreground">{date(it.date)}</div>}
       <div className="mt-auto flex items-center gap-1 pt-4">

@@ -12,6 +12,30 @@ from .common import (
     with_image,
 )
 
+# Raw skip counts crown the songs you play most: a favourite with 190 plays collects more skips
+# than a song you skip every time. Rank by skip rate instead, pulled toward the period's own skip
+# rate as if each song had SKIP_PRIOR more plays at that rate, so 2 skips in 2 plays can't win.
+SKIP_PRIOR = 10
+SKIP_MIN_PLAYS = 5
+
+
+def most_skipped(ctx: Ctx, limit: int) -> list[dict[str, Any]]:
+    """Songs skipped more often than the period's average, highest smoothed skip rate first."""
+    return ctx.rows(
+        f"""
+        WITH t AS (
+            SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
+                   count(*) AS plays, count(*) FILTER (WHERE skip) AS skips
+            FROM p GROUP BY tkey HAVING count(*) >= {SKIP_MIN_PLAYS}
+        ),
+        b AS (SELECT avg(skip::INT) AS base FROM p)
+        SELECT t.*, skips / plays AS skip_rate FROM t, b WHERE skips / plays > base
+        ORDER BY (skips + {SKIP_PRIOR} * base) / (plays + {SKIP_PRIOR}) DESC, plays DESC, k
+        LIMIT ?
+        """,
+        [limit],
+    )
+
 
 def top_one(ctx: Ctx, kind: str, table: str = "p") -> dict[str, Any] | None:
     where = "WHERE album IS NOT NULL" if kind == "albums" else ""
@@ -91,14 +115,7 @@ def overview(ctx: Ctx) -> dict[str, Any]:
         ORDER BY skip_rate DESC, plays DESC LIMIT 1
         """
     )
-    hated_track = ctx.row(
-        """
-        SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-               count(*) AS plays, count(*) FILTER (WHERE skip) AS skips
-        FROM p GROUP BY tkey HAVING count(*) >= 5
-        ORDER BY skips DESC, plays DESC LIMIT 1
-        """
-    )
+    hated_track = next(iter(most_skipped(ctx, 1)), None)
     top = {
         "artist": top_one(ctx, "artists"),
         "track": top_one(ctx, "tracks"),
@@ -288,19 +305,15 @@ def superlatives(ctx: Ctx) -> list[dict[str, Any]]:
         ),
         value_label="in a row",
     )
+    skipped = most_skipped(ctx, 10)
+    for it in skipped:
+        it["value"] = it["skips"]
     card(
         "skipped",
         "Most skipped",
-        "Songs you just couldn't commit to",
+        "The highest share of plays you skipped",
         "skip",
-        ctx.rows(
-            """
-            SELECT tkey AS k, mode(track) AS name, mode(artist) AS artist, mode(track_id) AS track_id,
-                   count(*) FILTER (WHERE skip) AS value, count(*) AS plays
-            FROM p GROUP BY tkey HAVING count(*) FILTER (WHERE skip) >= 2
-            ORDER BY value DESC, plays DESC LIMIT 10
-            """
-        ),
+        skipped,
         value_label="skips",
     )
     card(

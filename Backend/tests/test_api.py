@@ -179,6 +179,32 @@ def test_weighted_mode_ranks_by_how_plays_started():
         assert client.get("/api/top/tracks?mode=bogus", headers=h).status_code == 422
 
 
+def test_most_skipped_ranks_by_skip_rate_not_skip_count():
+    t0 = datetime(2025, 3, 1, 12, tzinfo=UTC)
+    at = (t0 + timedelta(minutes=5 * i) for i in range(200))
+    # A favourite collects the most skips (12 of 40) yet is skipped about as often as anything else.
+    rows = [_started(next(at), "Favourite", "trackdone", shuffle=True, skipped=i < 12) for i in range(40)]
+    rows += [_started(next(at), "Hated", "trackdone", shuffle=True, skipped=i < 5) for i in range(6)]
+    rows += [_started(next(at), "Filler", "clickrow", shuffle=False) for _ in range(20)]
+    # Two skips in two plays is too little to go on.
+    rows += [_started(next(at), "Twice", "trackdone", shuffle=True, skipped=True) for _ in range(2)]
+    with TestClient(app) as client:
+        h = {"X-Session": "skipped-session"}
+        upload(
+            client,
+            h,
+            [("files", ("Streaming_History_Audio_2025.json", orjson.dumps(rows), "application/json"))],
+        )
+        cards = {c["id"]: c for c in client.get("/api/superlatives", headers=h).json()}
+        assert [(i["name"], i["value"], i["plays"]) for i in cards["skipped"]["items"]] == [
+            ("Hated", 5, 6),
+            ("Favourite", 12, 40),
+        ]
+        track = client.get("/api/overview", headers=h).json()["most_skipped_track"]
+        assert (track["name"], track["skips"], track["plays"]) == ("Hated", 5, 6)
+        assert track["skip_rate"] == pytest.approx(5 / 6)
+
+
 def test_favourite_needs_a_different_song_you_picked_often():
     t0 = datetime(2025, 3, 1, 12, tzinfo=UTC)
     rows = [_started(t0 + timedelta(minutes=5 * i), "Only", "clickrow", shuffle=False) for i in range(8)]

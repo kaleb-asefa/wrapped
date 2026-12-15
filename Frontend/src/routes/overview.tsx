@@ -191,7 +191,7 @@ function Overview() {
               <Skipped
                 title="Most skipped track"
                 value={data.most_skipped_track.name}
-                sub={`${data.most_skipped_track.artist} · ${fmt(data.most_skipped_track.skips)} skips`}
+                sub={`${data.most_skipped_track.artist} · skipped ${pct(data.most_skipped_track.skip_rate)} of ${fmt(data.most_skipped_track.plays)} plays`}
                 image={data.most_skipped_track.image}
               />
             )}

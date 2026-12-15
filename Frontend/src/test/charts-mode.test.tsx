@@ -73,3 +73,49 @@ describe("Charts raw / weighted toggle", () => {
     expect(screen.getAllByTitle(/with every play counted/).length).toBe(2);
   });
 });
+
+class SeenObserver {
+  constructor(private cb: IntersectionObserverCallback) {}
+  observe(el: Element) {
+    this.cb([{ isIntersecting: true, target: el } as IntersectionObserverEntry], this as never);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+describe("Most skipped superlative", () => {
+  it("shows skips out of plays, so a rate reads as a rate", async () => {
+    vi.stubGlobal("IntersectionObserver", SeenObserver);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).includes("/api/superlatives"))
+          return new Response(
+            JSON.stringify([
+              {
+                id: "skipped",
+                title: "Most skipped",
+                subtitle: "The highest share of plays you skipped",
+                icon: "skip",
+                kind: "tracks",
+                value_label: "skips",
+                items: [{ k: "grey", name: "Grey", artist: "Yung Filly", value: 62, plays: 66 }],
+              },
+            ]),
+          );
+        return new Response(JSON.stringify({ items: [row("Open Arms", 1, 1)], total: 1 }));
+      }),
+    );
+    const Charts = (Route as unknown as { options: { component: ComponentType } }).options
+      .component;
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <Charts />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("skips of 66 plays")).toBeInTheDocument();
+    expect(screen.getByText("62")).toBeInTheDocument();
+  });
+});
