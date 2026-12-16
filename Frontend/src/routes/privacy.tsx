@@ -83,8 +83,8 @@ function PrivacyPage() {
 
         <Section title="Server logs">
           <p>
-            The server logs technical details, such as IP addresses and the pages requested, to keep
-            the site working.
+            Visits aren't logged. When something breaks, the server logs the error, without your IP
+            address.
           </p>
         </Section>
 

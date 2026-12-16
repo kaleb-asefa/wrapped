@@ -97,6 +97,8 @@ du -sh /var/lib/rewind                           # database size
 - **Data** lives in `/var/lib/rewind/wrapped.duckdb`. Sessions not visited for 30 days are
   deleted by a daily check. To back it up, stop the API first (`sudo systemctl stop rewind-api`),
   copy `wrapped.duckdb*`, then start it again.
+- **Logs** hold errors, not visits: no access log, and no IP addresses or song names. The
+  journal keeps two weeks. After changing `Caddyfile` or `setup-server.sh`, run step 3 again.
 - **Settings** are the `Environment=` lines in `deploy/rewind-api.service` (see
   `Backend/.env.example` for all `WRAPPED_*` options); memory limits are in `limits.sh`.
   Change them there and run `deploy.sh`; it reinstalls the service files.

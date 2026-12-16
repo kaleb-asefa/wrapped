@@ -22,6 +22,9 @@ from .analytics import explore, extras, overview
 from .config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# At INFO httpx logs every lookup with the song or artist in its URL: a record of what people
+# listen to that would outlive their session.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("wrapped")
 
 

@@ -11,7 +11,9 @@ Environment=WRAPPED_DATA_DIR=/var/lib/rewind
 # WRAPPED_DUCKDB_MEMORY_LIMIT / _THREADS come from a drop-in that deploy.sh sizes to the
 # machine (deploy/limits.sh): DuckDB then spills to disk instead of being OOM-killed.
 # One worker only: DuckDB is single-writer.
-ExecStart=/opt/rewind/Backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+# No access log: cover requests carry artist and track names, so it would tie what people
+# listen to to their IP address and outlive their session.
+ExecStart=/opt/rewind/Backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
 Restart=always
 RestartSec=3
 PrivateTmp=true

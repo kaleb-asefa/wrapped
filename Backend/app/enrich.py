@@ -116,7 +116,8 @@ async def _run(sid: str) -> None:
         )
         st.update(state="done", stage=None, done=st["total"])
     except Exception:  # never let enrichment take the API down
-        log.exception("enrichment failed for %s", sid)
+        # The id alone opens the session, so log only enough of it to tell runs apart.
+        log.exception("enrichment failed for %s…", sid[:8])
         st.update(state="error", stage=None)
 
 

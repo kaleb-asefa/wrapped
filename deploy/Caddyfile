@@ -1,4 +1,17 @@
 # setup-server.sh replaces DOMAIN. Caddy fetches and renews the HTTPS certificate itself.
+{
+	# Errors are logged without the request: it holds the visitor's IP address, session id and the
+	# page or song asked for.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
+}
+
 DOMAIN {
 	encode zstd gzip
 

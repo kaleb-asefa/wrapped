@@ -36,6 +36,12 @@ install -d -o rewind -g rewind -m 750 /var/lib/rewind
 # Code is owned by the deploy user (deploy.sh rsyncs into it) and only read by the services.
 install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 755 /opt/rewind /opt/rewind/Backend /opt/rewind/web /opt/rewind/python
 
+echo "==> keep system logs for two weeks"
+install -d /etc/systemd/journald.conf.d
+# Only finished journal files expire, so start a new one daily.
+printf '[Journal]\nMaxRetentionSec=14day\nMaxFileSec=1day\n' >/etc/systemd/journald.conf.d/rewind.conf
+systemctl restart systemd-journald
+
 echo "==> services"
 install -m 644 "$HERE/rewind-api.service" "$HERE/rewind-web.service" /etc/systemd/system/
 systemctl daemon-reload

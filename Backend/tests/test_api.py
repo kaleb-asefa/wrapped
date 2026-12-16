@@ -5,6 +5,7 @@ app). To also run every endpoint against a real export, point WRAPPED_TEST_EXPOR
 of Streaming_History_*.json files.
 """
 
+import logging
 import os
 import random
 from datetime import UTC, datetime, timedelta
@@ -1402,3 +1403,8 @@ def test_cleanup_repeats_while_the_server_runs(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(main._daily_cleanup())
     assert len(runs) == 2
+
+
+def test_lookups_are_not_logged():
+    # httpx logs full URLs, which hold the songs and artists people listen to.
+    assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
